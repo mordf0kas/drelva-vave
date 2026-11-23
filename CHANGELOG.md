@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Breaks darker (deeper kick, fatter snare low in its band, duller hats, more CRUNCH by default) and
+  a new machine, Reese (id 14): three detuned saws turning over, a resonant low-pass breathing with a
+  slow LFO and each note, DRIVE, on its own half-time line of long sliding notes.
+- Presets: the buffer is 1024 bytes (a Breaks preset is 531; six large machines overflowed 512 and
+  wrote past it), and packing stops before the end of the buffer.
+
 - LOAD is a list: turning KNOB 4 on MIX opens a list over the picture with only the machines no other
   track holds (and EMPTY); the middle one loads when the knob rests 0.7 s or on OCT-/OCT+. A turn no
   longer takes a machine from another track (Diogo's request).

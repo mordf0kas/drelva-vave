@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio */
+/* Reese: the drum and bass bass. Three saws a little apart (DETUNE) beat against each other so the
+ * tone turns over and over; a resonant low-pass breathes with a slow LFO (MOVE, RATE) and opens with
+ * each note (ENV); DRIVE grinds it. It plays its own half-time line, long notes that slide into each
+ * other, in a dark scale from SEED: NOTES sets how many in two bars, SLIDE how often they glide.
+ * SEQ rolls a new line; the keys move the root. Notes rise over a few milliseconds and the saws are
+ * never restarted: no clicks. */
+#include "../dv.h"
+#include "../dv_dsp.h"
+#include "../dv_gfx.h"
+
+#define NSTEP 32
+enum { DETUNE, CUTOFF, RESO, DRIVE, ENV, MOVE, RATE, DECAY, SEED, NOTES, SLIDE, SCALE, OCTAVE, LEVEL, NPARAM };
+static const char *const SCALES[3] = {"MINOR", "PHRYG", "ROOT+5"};
+static const char *const RATES[4] = {"1 BAR", "2 BAR", "4 BAR", "8 BAR"};
+static const dv_param_t PARAMS[NPARAM] = {
+    {"DETUNE", 0, 100, 45, 0}, {"CUTOFF", 0, 100, 35, 0}, {"RESO", 0, 100, 40, 0}, {"DRIVE", 0, 100, 35, 0},
+    {"ENV", 0, 100, 45, 0},    {"MOVE", 0, 100, 40, 0},   {"RATE", 0, 3, 1, RATES}, {"DECAY", 0, 100, 70, 0},
+    {"SEED", 0, 127, 9, 0},    {"NOTES", 1, 8, 4, 0},     {"SLIDE", 0, 100, 40, 0}, {"SCALE", 0, 2, 1, SCALES},
+    {"OCTAVE", -1, 1, 0, 0},   {"LEVEL", 0, 100, 80, 0},
+};
+static const int8_t LAYOUT[4][4] = {{DETUNE, CUTOFF, RESO, DRIVE}, {ENV, MOVE, RATE, DECAY},
+                                    {SEED, NOTES, SLIDE, SCALE}, {OCTAVE, LEVEL, -1, -1}};
+static const char *const PAGES[4] = {"REESE", "MOVE", "LINE", "VOICE"};
+
+static int16_t values[NPARAM];
+static int8_t line_note[NSTEP];                  /* semitones, or -128: holds what was playing */
+static uint8_t line_slide[NSTEP];
+static volatile uint8_t at, regen = 1;
+static volatile int8_t root;
+static struct { float detune, cutoff_oct, res, drive, env_amt, move, decay, level; } k;
+static struct {
+    float ph[3], hz, target, glide, amp, peak, att, fenv, lfo, lfo_inc;
+    dv_svf2_t filter;
+} v;
+
+static void generate(void)
+{
+    static const int8_t scales[3][5] = {{0, 3, 5, 7, 10}, {0, 1, 3, 7, 8}, {0, 0, 7, -5, 12}};
+    dv_rng_t r = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
+    for (int i = 0; i < NSTEP; i++) { line_note[i] = -128; line_slide[i] = 0; }
+    int n = values[NOTES];
+    for (int i = 0; i < n; i++) {
+        int pos = i == 0 ? 0 : (int)(dv_rng_u32(&r) % (NSTEP / 2u)) * 2;   /* on the eighths */
+        uint32_t x = dv_rng_u32(&r);
+        line_note[pos] = (int8_t)(i == 0 ? 0 : scales[values[SCALE]][x % 5u]);
+        line_slide[pos] = (uint8_t)((int)((x >> 8) % 100u) < values[SLIDE] && i);
+    }
+}
+
+static void update(void)
+{
+    k.detune = (float)values[DETUNE] * 0.00025f;                 /* up to 2.5 % apart */
+    k.cutoff_oct = (float)values[CUTOFF] * 0.06f;
+    k.res = (float)values[RESO] * 1.1f;
+    k.drive = 1.0f + (float)values[DRIVE] * 0.06f;
+    k.env_amt = (float)values[ENV] * 0.04f;
+    k.move = (float)values[MOVE] * 0.025f;
+    k.decay = dv_decay_ms(200.0f * dv_exp2((float)values[DECAY] * 0.05f));
+    float l = (float)values[LEVEL] * 0.01f;
+    k.level = l * l;
+}
+
+static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); generate(); }
+static void reset(void) { at = 0; }
+static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
+static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+
+static void step(unsigned s16, float step_len)
+{
+    (void)s16;
+    static const float bars[4] = {1, 2, 4, 8};
+    if (regen) { regen = 0; generate(); }
+    v.lfo_inc = 1.0f / (bars[values[RATE]] * 16.0f * step_len);
+    /* half-time: the 32 steps of the line take four bars */
+    static uint8_t half;
+    if ((half++ & 1u) == 0u) return;
+    int8_t n = line_note[at];
+    if (n != -128) {
+        int semis = n + root + 12 * values[OCTAVE];
+        v.target = 41.2f * dv_exp2((float)semis * (1.0f / 12.0f));        /* E1-ish root area */
+        v.glide = line_slide[at] ? 0.0004f : 0.02f;
+        if (!line_slide[at]) { v.peak = 0.8f; v.att = 132.0f; v.fenv = 1.0f; }
+    }
+    at = (uint8_t)((at + 1u) % NSTEP);
+}
+
+static void render(float *out, unsigned n)
+{
+    float inv = 1.0f / (float)DV_FS;
+    v.lfo += v.lfo_inc * (float)n;
+    if (v.lfo >= 1.0f) v.lfo -= 1.0f;
+    float oct = k.cutoff_oct + k.move * dv_sin(v.lfo) + k.env_amt * v.fenv;
+    dv_svf2_set(&v.filter, 50.0f * dv_exp2(dv_clampf(oct, 0.0f, 7.0f)), k.res);
+    v.fenv *= 0.985f;
+    for (unsigned i = 0; i < n; i++) {
+        if (v.att > 0.0f) { v.amp += (v.peak - v.amp) / v.att; v.att -= 1.0f; } else v.amp *= k.decay;
+        if (v.hz <= 0.0f) v.hz = v.target;
+        v.hz += (v.target - v.hz) * v.glide;
+        float sum = 0.0f;
+        static const float spread[3] = {-1.0f, 0.0f, 1.0f};
+        for (int o = 0; o < 3; o++) {
+            float inc = v.hz * (1.0f + spread[o] * k.detune) * inv;
+            v.ph[o] += inc; if (v.ph[o] >= 1.0f) v.ph[o] -= 1.0f;
+            sum += dv_saw_blep(v.ph[o], inc);
+        }
+        float x = dv_svf2_lp(&v.filter, sum * 0.35f);
+        out[i] = dv_softclip(dv_softclip(x * k.drive) * v.amp * k.level * 1.4f);
+    }
+}
+
+/* the line over its four bars: a bar per note (its height the pitch), a slide drawn as a ramp; the
+   step playing in white; under it, the filter breathing */
+static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
+{
+    (void)s16;
+    int cell = w / NSTEP, base = y + h - 12;
+    int8_t last = 0;
+    for (int i = 0; i < NSTEP; i++) {
+        int8_t n = line_note[i];
+        if (n != -128) last = n;
+        int hgt = 6 + (last + 6) * (h - 22) / 20;
+        uint16_t c = i == at - 1 || (at == 0 && i == NSTEP - 1) ? DV_C_TEXT : n != -128 ? DV_C_LIME : DV_C_DEEP;
+        dv_fill(fb, x + i * cell, base - hgt, cell - 1, 3, c);
+        if (n != -128 && line_slide[i]) dv_fill(fb, x + i * cell, base - hgt + 3, 1, 4, DV_C_TEXT);
+    }
+    int wv = (int)((0.5f + 0.5f * dv_sin(v.lfo)) * (float)(w - 8));
+    dv_fill(fb, x, y + h - 5, wv, 2, DV_C_FAINT);
+}
+
+const dv_machine_t DV_REESE = {
+    "REESE", "REESE", 14, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
+    action, key, visual,
+};

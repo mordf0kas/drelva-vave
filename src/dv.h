@@ -14,7 +14,7 @@
 #define DV_TRACKS 6u
 #define DV_LCD 240u
 #define DV_PRESETS 8u
-#define DV_PRESET_BYTES 512u
+#define DV_PRESET_BYTES 1024u           /* six tracks of the biggest machines and the master fit (about 600 B) */
 #define DV_STORE_SLOTS (DV_PRESETS + 1u)   /* the presets, then the system settings */
 
 /* panel ids, as the FM-1 key matrix reports them */
@@ -121,6 +121,6 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size);
 int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
 
-extern const dv_machine_t DV_BLEEPS, DV_BREAKS, DV_ELASTICO, DV_FABRICA, DV_MASTER, DV_MINI_ATLANTIS, DV_MINI_AXIOM, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_SISMO_BOX, DV_STAB_BOX,
+extern const dv_machine_t DV_BLEEPS, DV_BREAKS, DV_ELASTICO, DV_REESE, DV_FABRICA, DV_MASTER, DV_MINI_ATLANTIS, DV_MINI_AXIOM, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_SISMO_BOX, DV_STAB_BOX,
     DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA;
 #endif

@@ -21,8 +21,8 @@ static const char *const SPEEDS[2] = {"X1", "X2"};
 static const dv_param_t PARAMS[NPARAM] = {
     {"STYLE", 0, 3, 1, STYLES}, {"SEED", 0, 127, 5, 0}, {"SPEED", 0, 1, 1, SPEEDS}, {"SWING", 0, 100, 20, 0},
     {"CHOP", 0, 100, 25, 0},    {"STUTTER", 0, 100, 15, 0}, {"FILL", 0, 100, 50, 0}, {"HUMAN", 0, 100, 30, 0},
-    {"KICK", 0, 100, 75, 0},    {"SNARE", 0, 100, 80, 0}, {"HATS", 0, 100, 60, 0},  {"RIDE", 0, 100, 35, 0},
-    {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 45, 0}, {"CRUNCH", 0, 100, 20, 0}, {"BRIGHT", 0, 100, 55, 0},
+    {"KICK", 0, 100, 75, 0},    {"SNARE", 0, 100, 80, 0}, {"HATS", 0, 100, 50, 0},  {"RIDE", 0, 100, 20, 0},
+    {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 55, 0}, {"CRUNCH", 0, 100, 40, 0}, {"BRIGHT", 0, 100, 25, 0},
 };
 static const int8_t LAYOUT[4][4] = {{STYLE, SEED, SPEED, SWING}, {CHOP, STUTTER, FILL, HUMAN},
                                     {L_KICK, L_SNARE, L_HATS, L_RIDE}, {TUNE, DECAY, CRUNCH, BRIGHT}};
@@ -135,9 +135,10 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS, tune = k.tune;
-    dv_svf_set(&v.s_band, 1800.0f + 2500.0f * k.bright, 0.5f);
-    dv_svf_set(&v.h_high, 6000.0f + 3000.0f * k.bright, 0.4f);
-    float k_decay = dv_decay_ms(90.0f * k.decay), s_decay = dv_decay_ms(70.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
+    /* dark by default: a deep kick, a fat snare low in its band, dull hats; BRIGHT opens them */
+    dv_svf_set(&v.s_band, 900.0f + 2600.0f * k.bright, 0.55f);
+    dv_svf_set(&v.h_high, 3800.0f + 4500.0f * k.bright, 0.45f);
+    float k_decay = dv_decay_ms(150.0f * k.decay), s_decay = dv_decay_ms(95.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
     for (unsigned i = 0; i < n; i++) {
         if (v.pending > 0.0f && (v.pending -= 1.0f) <= 0.0f) play_slice(v.pending_slice, v.slice_len);
         if (v.ratchets && (v.ratchet_left -= 1.0f) <= 0.0f) {
@@ -152,13 +153,13 @@ static void render(float *out, unsigned n)
         if (v.r_att > 0.0f) { v.r_env += (v.vel_r - v.r_env) / v.r_att; v.r_att -= 1.0f; } else v.r_env *= r_decay;
         /* kick: a sine that drops from about 160 Hz to 50 */
         v.k_pitch *= 0.9993f;
-        v.k_phase += (50.0f + 110.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
+        v.k_phase += (42.0f + 100.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
         float kick = dv_sin(v.k_phase) * v.k_env;
         /* snare: a body at ~190 Hz and noise through a band */
         float noise = dv_rng_bipolar(&rng);
-        v.s_phase += 190.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
+        v.s_phase += 165.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
         dv_svf_lp(&v.s_band, noise);
-        float snare = (dv_sin(v.s_phase) * 0.45f + v.s_band.band * 1.2f) * v.s_env;
+        float snare = (dv_sin(v.s_phase) * 0.7f + v.s_band.band * 1.3f) * v.s_env;
         /* hats: noise, high-passed */
         float hl = dv_svf_lp(&v.h_high, noise);
         float hats = (noise - hl - 0.4f * v.h_high.band) * v.h_env * 0.6f;

@@ -34,7 +34,7 @@
 /* The OSes in one image: the platform picks one at power-on (dv_set_os) before dv_init. Each has its
  * machines, its switch-on tracks and mix, and (on the device) its own presets. */
 static const dv_machine_t *const MACHINES_BRK[] = {   /* Breaks: the break, and the machines that sit over it */
-    &DV_BLEEPS, &DV_BREAKS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_AXIOM, &DV_PRISMA, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
+    &DV_BLEEPS, &DV_BREAKS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_AXIOM, &DV_PRISMA, &DV_REESE, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
 static const dv_machine_t *const MACHINES_DV[] = {
     &DV_BLEEPS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
 #ifndef DV_DEFAULT_OS
@@ -113,6 +113,7 @@ static unsigned preset_pack(uint8_t *p)
     at = put16(p, at, bpm);
     for (unsigned t = 0; t <= DV_TRACKS; t++) {
         const dv_machine_t *m = tracks[t].machine;
+        if (at + 3u + 2u * NMIX + (m ? 2u * m->nparams : 0u) > DV_PRESET_BYTES) return 0;   /* never past the buffer */
         p[at++] = m ? m->id : 0;
         p[at++] = m ? m->nparams : 0;
         p[at++] = tracks[t].mute;
@@ -178,11 +179,11 @@ void dv_init(void)
     bpm = os ? 86 : 134;                        /* Breaks: half-time; the break plays at x2 (172) */
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
         {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
-        {&DV_BREAKS, &DV_STAB_BOX, &DV_TEXTURA, &DV_FABRICA, &DV_BLEEPS, &DV_PRISMA, &DV_MASTER, &DV_SYSTEM}};
+        {&DV_BREAKS, &DV_REESE, &DV_MINI_AXIOM, &DV_FABRICA, &DV_BLEEPS, &DV_ELASTICO, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send */
     static const int16_t mixes[2][DV_TRACKS + 2u][NMIX] = {
         {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
-        {{85, 0, 8}, {55, 30, 20}, {48, 0, 45}, {50, 15, 10}, {45, 35, 15}, {52, 10, 30}, {100, 0, 0}, {100, 0, 0}}};
+        {{85, 0, 10}, {75, 0, 0}, {45, 20, 45}, {48, 15, 15}, {40, 35, 20}, {45, 25, 20}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[NMIX] = mixes[os ? 1 : 0];
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
@@ -285,7 +286,7 @@ void dv_buttons(uint32_t held)
             preset_scan();
         } else {
             unsigned size = preset_pack(preset_data);
-            if (dv_store_write(preset_slot, preset_data, size)) {
+            if (size && dv_store_write(preset_slot, preset_data, size)) {
                 preset_used |= (uint8_t)(1u << preset_slot);
                 say("SAVED");
             } else {

@@ -40,7 +40,8 @@ press(ex, BTN.SAVE);                       // open
 ex.web_encoder(ENC.SELECT, 1); ex.web_encoder(ENC.SELECT, 1);   // slot 3
 press(ex, BTN.SAVE);                       // store
 const stored = new Uint8Array(ex.memory.buffer, ex.web_store(), ex.web_store_size()).slice();
-const used = stored[2 * 514] | stored[2 * 514 + 1] << 8;
+const SLOT = 2 + 1024;   // emu/dv_web.c: 2 bytes of length, then DV_PRESET_BYTES
+const used = stored[2 * SLOT] | stored[2 * SLOT + 1] << 8;
 
 ex.web_encoder(ENC.KNOB1, -3); ex.web_encoder(ENC.KNOB3, 3);    // Sismo Box: rumble, weight
 press(ex, BTN.SCL);
