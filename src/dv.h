@@ -83,6 +83,11 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
 int dv_setting(unsigned which);
 void dv_system_save(void);                 /* writes the settings if they changed */
 void dv_set_load(int cpu_percent, unsigned late);
+/* the modulation matrix (dv_mod.c): call from the main loop often (it acts at most every 5 ms) */
+void dv_mod_tick(void);
+int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value);   /* a modulated knob's own value */
+int16_t dv_mod_saved(const dv_machine_t *m, int param);                     /* what a preset keeps */
+void dv_mod_forget(void);                                                   /* the values in place are the bases */
 void dv_set_bluetooth(const char *status, int connected);   /* the radio's state for SYSTEM; 0: the setting alone */   /* the platform's audio load, shown on SYSTEM; -1: unknown */
 
 /* for the machines and the master section */

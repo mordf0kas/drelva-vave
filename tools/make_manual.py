@@ -504,7 +504,7 @@ def build():
 
     # ---- 7
     add(Paragraph("7. Master", S["h1"]))
-    add(Table([[[p("Press <b>ARP</b>. The Master works like a track: six pages, four knobs. Only the stereo mix "
+    add(Table([[[p("Press <b>ARP</b>. The Master works like a track: eleven pages, four knobs. Only the stereo mix "
                    "goes through it; the separate track outputs stay dry."),
                  table([
                      ["Page", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"],
@@ -518,6 +518,9 @@ def build():
                       "DRIVE", "PUMP how far each beat ducks every track except the one holding Sismo Box", "-"],
                      ["GLUE", "AMOUNT threshold, ratio and make-up together", "RELEASE", "CHAOS lets the release wander",
                       "MIX 0 is off"],
+                     ["LFO 1 to 4", "SHAPE Sine, Tri, Saw, Square, S&H, Drunk", "RATE 1/16 to 32 bars, locked to the tempo",
+                      "DEPTH", "TARGET any knob of tracks 1 to 6 (T2 CUTOFF: track 2's CUTOFF); OFF"],
+                     ["EVOLVE", "EVOLVE the chance, each bar, that an LFO changes on its own", "SEED", "-", "-"],
                  ], [18, 27, 24, 27, 24]),
                  Spacer(1, 4),
                  p("What reaches the delay and the reverb is set per track, on its MIX page. With all sends at 0 "
@@ -527,7 +530,10 @@ def build():
                    "The order is delay and reverb, MOD, CORPUS, GLUE, FILTER, DRIVE. CORPUS rings like a struck bar: four "
                    "modes tuned to NOTE, so the mix picks up a pitch; set NOTE to the key of the song. GLUE is Axiom's "
                    "chaos compressor on the whole mix: with CHAOS up its release moves on its own, so the pumping breathes "
-                   "instead of repeating.")],
+                   "instead of repeating. <b>LFOs:</b> a knob an LFO moves keeps its own value: it shows it, you can still "
+                   "turn it, and presets keep it; the LFO swings the sound around it by DEPTH. With EVOLVE up, once a bar "
+                   "one LFO may change its rate, shape, depth or (above 60) its target by itself, and you see the knobs "
+                   "move. On the LFO pages the picture shows the four LFOs swinging.")],
                 picture("master", *PLAY, "b10", "r3.3")]], colWidths=[122 * mm, 48 * mm],
               style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (0, 0), 8)])))

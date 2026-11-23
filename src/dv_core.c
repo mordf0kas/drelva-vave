@@ -67,6 +67,7 @@ static float message_left = 0.0f, message_age;     /* seconds; the text slides i
 
 
 #define playing dv_is_playing()
+const dv_machine_t *dv_track_machine(unsigned track) { return track < DV_TRACKS ? tracks[track].machine : 0; }
 int dv_machine_page(const dv_machine_t *m)
 {
     for (unsigned t = 0; t <= DV_TRACKS; t++)       /* the master too */
@@ -103,13 +104,14 @@ static unsigned preset_pack(uint8_t *p)
         p[at++] = m ? m->nparams : 0;
         p[at++] = tracks[t].mute;
         for (unsigned i = 0; i < NMIX; i++) at = put16(p, at, tracks[t].mix[i]);
-        for (unsigned i = 0; m && i < m->nparams; i++) at = put16(p, at, m->values[i]);
+        for (unsigned i = 0; m && i < m->nparams; i++) at = put16(p, at, dv_mod_saved(m, (int)i));
     }
     return at;
 }
 
 static int preset_unpack(const uint8_t *p, unsigned size)
 {
+    dv_mod_forget();                            /* what loads are the knobs' own values */
     unsigned at = 4;
     if (size < 6u || p[0] != 'D' || p[1] != 'V' || p[2] != PRESET_VERSION) return 0;
     bpm = (int16_t)get16(p, at); at += 2u;
@@ -238,7 +240,7 @@ static const dv_param_t *knob_param(track_t *t, unsigned kn, int16_t **value)
     if (!t->machine) return 0;
     int p = t->machine->layout[t->page][kn];
     if (p < 0) return 0;
-    *value = &t->machine->values[p];
+    *value = dv_mod_value(t->machine, p, &t->machine->values[p]);   /* an LFO's target: its own value */
     return &t->machine->params[p];
 }
 

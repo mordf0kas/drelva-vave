@@ -118,6 +118,7 @@ EXPORT(web_render) void web_render(uint32_t n)        /* n frames (<= 1024) into
             for (uint32_t t = 0; t < DV_TRACKS; t++) stem_ring[t][r] = stems[t][i];
         }
         samples += DV_BLOCK;
+        dv_mod_tick();                                 /* (the device: from its main loop) */
         if (++blocks % 10u == 0u) draw();              /* about every 14.5 ms */
     }
     for (uint32_t i = 0; i < n; i++) {

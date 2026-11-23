@@ -246,6 +246,7 @@ static void drelva_input(void)
 {
     static uint32_t buttons_seen = 0xFFFFFFFFu, notes_seen = 0xFFFFFFFFu;
     uint32_t e;
+    dv_mod_tick();                               /* the LFOs (it acts at most every 5 ms of audio) */
     if (fm1_in.buttons != buttons_seen) { buttons_seen = fm1_in.buttons; dv_buttons(buttons_seen); }
     if (fm1_in.notes != notes_seen) { notes_seen = fm1_in.notes; dv_keys(notes_seen); }
     for (e = 0; e < FM1_NENC; e++) {

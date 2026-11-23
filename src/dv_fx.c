@@ -16,27 +16,52 @@
 #include "dv.h"
 #include "dv_dsp.h"
 #include "dv_gfx.h"
+#include "dv_mod.h"
 
 /* new parameters go at the end: presets store the values in this order */
 enum { D_TIME, D_FEEDBACK, D_TONE, D_RETURN, R_SIZE, R_DAMP, R_RETURN, O_FILTER, O_DRIVE, O_PUMP,
        M_TYPE, M_RATE, M_DEPTH, M_MIX, C_NOTE, C_DECAY, C_BRIGHT, C_MIX, G_AMOUNT, G_RELEASE, G_CHAOS, G_MIX,
+       LFO1 /* SHAPE, RATE, DEPTH, TARGET for LFO 1..4 (dv_mod.c) */, LFO_EVOLVE = LFO1 + 16, LFO_SEED,
        NPARAM };
 static const char *const TIMES[6] = {"1/16", "1/8", "3/16", "1/4", "3/8", "1/2"};
 static const char *const MOD_TYPES[3] = {"CHORUS", "FLANGER", "PHASER"};
 static const char *const NOTES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const dv_param_t PARAMS[NPARAM] = {
+static const char *const SHAPES[DV_MOD_SHAPES] = {"SINE", "TRI", "SAW", "SQUARE", "S&H", "DRUNK"};
+static const char *const RATES[DV_MOD_RATES] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BAR", "4 BAR", "8 BAR", "16 BAR", "32 BAR"};
+#define TARGETS_MAX 320
+static const char *target_names[4][TARGETS_MAX + 1];    /* every entry: the LFO's current label (dv_mod.c) */
+#define LFO_PARAMS(N) {"SHAPE", 0, DV_MOD_SHAPES - 1, 0, SHAPES}, {"RATE", 0, DV_MOD_RATES - 1, 4, RATES}, \
+                      {"DEPTH", 0, 100, 40, 0}, {"TARGET", 0, 0, 0, target_names[N]}
+static dv_param_t PARAMS[NPARAM] = {   /* (TARGET's range follows the tracks: dv_fx_mod_target_max) */
     {"TIME", 0, 5, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
     {"SIZE", 0, 100, 68, 0},   {"DAMP", 0, 100, 50, 0},   {"RETURN", 0, 100, 60, 0},
     {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 12, 0}, {"PUMP", 0, 100, 35, 0},
     {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"MIX", 0, 100, 0, 0},
     {"NOTE", 0, 11, 9, NOTES},  {"DECAY", 0, 100, 55, 0}, {"BRIGHT", 0, 100, 40, 0}, {"MIX", 0, 100, 0, 0},
     {"AMOUNT", 0, 100, 40, 0},  {"RELEASE", 0, 100, 35, 0}, {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},
+    LFO_PARAMS(0), LFO_PARAMS(1), LFO_PARAMS(2), LFO_PARAMS(3),
+    {"EVOLVE", 0, 100, 0, 0}, {"SEED", 0, 127, 1, 0},
 };
-static const int8_t LAYOUT[6][4] = {
+#define NPAGE 11
+#define PAGE_LFO1 6
+static const int8_t LAYOUT[NPAGE][4] = {
     {D_TIME, D_FEEDBACK, D_TONE, D_RETURN}, {R_SIZE, R_DAMP, R_RETURN, -1}, {M_TYPE, M_RATE, M_DEPTH, M_MIX},
-    {C_NOTE, C_DECAY, C_BRIGHT, C_MIX},     {O_FILTER, O_DRIVE, O_PUMP, -1}, {G_AMOUNT, G_RELEASE, G_CHAOS, G_MIX}};
-static const char *const PAGES[6] = {"DELAY", "REVERB", "MOD", "CORPUS", "OUTPUT", "GLUE"};
+    {C_NOTE, C_DECAY, C_BRIGHT, C_MIX},     {O_FILTER, O_DRIVE, O_PUMP, -1}, {G_AMOUNT, G_RELEASE, G_CHAOS, G_MIX},
+    {LFO1, LFO1 + 1, LFO1 + 2, LFO1 + 3}, {LFO1 + 4, LFO1 + 5, LFO1 + 6, LFO1 + 7},
+    {LFO1 + 8, LFO1 + 9, LFO1 + 10, LFO1 + 11}, {LFO1 + 12, LFO1 + 13, LFO1 + 14, LFO1 + 15},
+    {LFO_EVOLVE, LFO_SEED, -1, -1}};
+static const char *const PAGES[NPAGE] = {"DELAY", "REVERB", "MOD", "CORPUS", "OUTPUT", "GLUE", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "EVOLVE"};
 static int16_t values[NPARAM];
+
+int16_t *dv_fx_mod_values(void) { return &values[LFO1]; }
+void dv_fx_mod_target_max(unsigned lfo, int max)
+{
+    PARAMS[LFO1 + lfo * 4u + 3u].max = (int16_t)(max > TARGETS_MAX ? TARGETS_MAX : max);
+}
+void dv_fx_mod_target_label(unsigned lfo, const char *label)
+{
+    for (unsigned i = 0; i <= TARGETS_MAX; i++) target_names[lfo][i] = label;
+}
 
 /* The delay, reverb and modulation lines (about 196 KB) do not fit in the device's static RAM,
    so the platform hands over one block with dv_fx_attach() before audio starts. Until then the
@@ -129,6 +154,7 @@ static void update(void)
 
 static void init(void)
 {
+    for (unsigned l = 0; l < 4u; l++) dv_fx_mod_target_label(l, "OFF");
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     update();
 }
@@ -314,7 +340,21 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int glue_page = dv_machine_page(&DV_MASTER) == 5;
+    int page = dv_machine_page(&DV_MASTER);
+    if (page >= PAGE_LFO1) {                     /* the four LFOs as they move; the one on this page in lime */
+        for (unsigned i = 0; i < 4u; i++) {
+            int cy = y + 6 + (int)i * (h - 8) / 4, row = (h - 8) / 4 - 2;
+            int on = values[LFO1 + i * 4u + 3u] > 0 && values[LFO1 + i * 4u + 2u] > 0;
+            float o = dv_mod_lfo(i);
+            dv_rrect(fb, x, cy, w, row, 3, DV_C_BASE);
+            dv_fill(fb, x + w / 2, cy + 1, 1, row - 2, DV_C_LINE);
+            int px = x + w / 2 + (int)(o * (float)(w / 2 - 6));
+            uint16_t c = !on ? DV_C_LINE : page == PAGE_LFO1 + (int)i ? DV_C_LIME : DV_C_DEEP;
+            dv_rrect(fb, px - 3, cy + 1, 6, row - 2, 2, c);
+        }
+        return;
+    }
+    int glue_page = page == 5;
     unsigned bars = DV_TRACKS + 2u + (glue_page ? 1u : 0u);
     int slot = w / (int)bars;
     for (unsigned t = 0; t < bars; t++) {
@@ -333,5 +373,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_MASTER = {
-    "MASTER", "MASTER", 100, NPARAM, 6, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual,
+    "MASTER", "MASTER", 100, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual,
 };

@@ -1,0 +1,156 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio */
+/* The modulation matrix: four LFOs on the Master's LFO pages, each moving one knob of any track
+ * (TARGET), and EVOLVE, which now and then changes them on its own, once a bar.
+ *
+ * A modulated knob keeps its own value: the knob shows it, turning it moves it and presets save it
+ * (dv_mod_value, dv_mod_saved); what the machine plays is that value plus the LFO. The matrix runs in
+ * the main loop (dv_mod_tick, about every 10 ms): it writes the moved value and calls the machine's
+ * update(), as a knob turn does, never from the audio path. */
+#include "dv.h"
+#include "dv_dsp.h"
+#include "dv_clock.h"
+#include "dv_mod.h"
+
+#define NLFO 4u
+typedef struct {
+    const dv_machine_t *m;          /* what it moves now; 0: nothing */
+    int16_t param, base;
+    float phase, out, held, walk;
+} lfo_t;
+static lfo_t lfo[NLFO];
+static uint32_t last_now;
+static float bar_samples;
+static dv_rng_t rng = {0x5EED1234u};
+static int16_t seed_seen = -1;
+static char label[NLFO][16];
+
+/* the 4 LFOs' parameters live in the Master (dv_fx.c): SHAPE, RATE, DEPTH, TARGET each, then EVOLVE, SEED */
+static const float RATE_STEPS[DV_MOD_RATES] = {1, 2, 4, 8, 16, 32, 64, 128, 256, 512};   /* in 1/16 */
+
+int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value)
+{
+    for (unsigned i = 0; i < NLFO; i++)
+        if (lfo[i].m && lfo[i].m == m && lfo[i].param == param) return &lfo[i].base;
+    return value;
+}
+
+int16_t dv_mod_saved(const dv_machine_t *m, int param) { return *dv_mod_value(m, param, &m->values[param]); }
+
+void dv_mod_forget(void)
+{
+    for (unsigned i = 0; i < NLFO; i++) lfo[i].m = 0;   /* the values in place are the bases (a preset was loaded) */
+}
+
+float dv_mod_lfo(unsigned i) { return i < NLFO ? lfo[i].out : 0.0f; }
+
+/* TARGET n (1..): the n-th parameter counting through tracks 1 to 6 */
+static int resolve(int n, const dv_machine_t **m, int *param, unsigned *track)
+{
+    for (unsigned t = 0; t < DV_TRACKS && n > 0; t++) {
+        const dv_machine_t *mm = dv_track_machine(t);
+        if (!mm) continue;
+        if (n <= mm->nparams) { *m = mm; *param = n - 1; *track = t; return 1; }
+        n -= mm->nparams;
+    }
+    return 0;
+}
+
+static int targets(void)
+{
+    int n = 0;
+    for (unsigned t = 0; t < DV_TRACKS; t++) { const dv_machine_t *m = dv_track_machine(t); if (m) n += m->nparams; }
+    return n;
+}
+
+static void release(lfo_t *l)
+{
+    if (!l->m) return;
+    l->m->values[l->param] = l->base;
+    l->m->update();
+    l->m = 0;
+}
+
+static float shape(unsigned kind, lfo_t *l, int wrapped)
+{
+    float p = l->phase;
+    switch (kind) {
+    case 0: return dv_sin(p);
+    case 1: return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+    case 2: return 2.0f * p - 1.0f;
+    case 3: return p < 0.5f ? 1.0f : -1.0f;
+    case 4: if (wrapped) l->held = dv_rng_bipolar(&rng); return l->held;          /* sample and hold */
+    default:                                                                        /* drunk: a slow walk */
+        if (wrapped) l->walk = dv_clampf(l->walk + dv_rng_bipolar(&rng) * 0.5f, -1.0f, 1.0f);
+        l->held += (l->walk - l->held) * 0.08f;
+        return l->held;
+    }
+}
+
+/* EVOLVE: once a bar, with that chance, one LFO changes a little on its own (the knobs move) */
+static void evolve(int16_t *v)
+{
+    if ((float)(dv_rng_u32(&rng) % 100u) >= (float)v[DV_MOD_EVOLVE]) return;
+    unsigned i = dv_rng_u32(&rng) % NLFO;
+    int16_t *l = v + i * 4u;
+    switch (dv_rng_u32(&rng) % 4u) {
+    case 0: l[1] = (int16_t)dv_clampf((float)(l[1] + (dv_rng_u32(&rng) & 1u ? 1 : -1)), 0.0f, (float)(DV_MOD_RATES - 1)); break;
+    case 1: l[0] = (int16_t)(dv_rng_u32(&rng) % DV_MOD_SHAPES); break;
+    case 2: l[2] = (int16_t)dv_clampf((float)(l[2] + (int)(dv_rng_u32(&rng) % 31u) - 15), 5.0f, 100.0f); break;
+    default: {
+        int n = targets();
+        if (n > 0 && (l[3] || v[DV_MOD_EVOLVE] > 60)) l[3] = (int16_t)(1 + (int)(dv_rng_u32(&rng) % (uint32_t)n));
+        break;
+    }
+    }
+}
+
+void dv_mod_tick(void)
+{
+    int16_t *v = dv_fx_mod_values();
+    uint32_t now = dv_clock_now();
+    float dt = (float)(now - last_now);
+    if (dt < (float)DV_FS * 0.005f) return;         /* at most every 5 ms */
+    last_now = now;
+    if (v[DV_MOD_SEED] != seed_seen) { seed_seen = v[DV_MOD_SEED]; rng.s = 0x5EED1234u ^ ((uint32_t)seed_seen * 2654435761u); }
+    float step_len = dv_clock_step_len() > 1.0f ? dv_clock_step_len() : (float)DV_FS * 15.0f / 134.0f;
+    if (dv_is_playing()) {
+        bar_samples += dt;
+        if (bar_samples >= step_len * 16.0f) { bar_samples -= step_len * 16.0f; evolve(v); }
+    }
+    int n = targets();
+    for (unsigned i = 0; i < NLFO; i++) {
+        lfo_t *l = &lfo[i];
+        int16_t *p = v + i * 4u;
+        dv_fx_mod_target_max(i, n);
+        const dv_machine_t *m = 0;
+        int param = 0;
+        unsigned track = 0;
+        int on = p[3] > 0 && p[3] <= n && p[2] > 0 && resolve(p[3], &m, &param, &track);
+        if (p[3] > 0 && resolve(p[3], &m, &param, &track)) {
+            char *s = label[i];
+            const char *name = m->params[param].name;
+            *s++ = 'T'; *s++ = (char)('1' + track); *s++ = ' ';
+            for (int c = 0; name[c] && c < 11; c++) *s++ = name[c];
+            *s = 0;
+        } else {
+            label[i][0] = 'O'; label[i][1] = 'F'; label[i][2] = 'F'; label[i][3] = 0;
+        }
+        dv_fx_mod_target_label(i, label[i]);
+        if (!on) { release(l); continue; }
+        if (l->m != m || l->param != param) {        /* a new target: give the old one back, take the new */
+            release(l);
+            l->m = m; l->param = (int16_t)param; l->base = m->values[param];
+        }
+        l->phase += dt / (RATE_STEPS[p[1]] * step_len);
+        int wrapped = l->phase >= 1.0f;
+        if (wrapped) l->phase -= (float)(int)l->phase;
+        l->out = shape((unsigned)p[0], l, wrapped);
+        const dv_param_t *d = &m->params[param];
+        float span = (float)(d->max - d->min) * 0.5f * (float)p[2] * 0.01f;
+        int target = (int)((float)l->base + l->out * span + (l->out >= 0.0f ? 0.5f : -0.5f));
+        if (target < d->min) target = d->min;
+        if (target > d->max) target = d->max;
+        if (m->values[param] != target) { m->values[param] = (int16_t)target; m->update(); }
+    }
+}

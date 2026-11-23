@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Modulation matrix: four LFOs on new Master pages (LFO 1-4: SHAPE Sine/Tri/Saw/Square/S&H/Drunk, RATE
+  1/16 to 32 bars locked to the tempo, DEPTH, TARGET any knob of tracks 1-6) and EVOLVE (a chance, each
+  bar, that an LFO changes on its own; SEED). A modulated knob keeps its own value: shown, editable and
+  saved by presets; the matrix runs in the main loop (`src/dv_mod.c`), never in the audio path. With the
+  LFOs off the sound is bit-identical.
+
 - New machine, Bleeps (id 11), from the Drelvarom program: a sine that drops onto each note with a
   pitch envelope, a soft low-pass, its own tempo-locked echo with a dark feedback, on an eight-stage
   ML-185-style sequencer (pitch, length, gate mode, accent; SEQ rolls a pattern in a dark scale). The
