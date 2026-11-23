@@ -56,6 +56,10 @@ void dv_encoder(unsigned id, int delta);
 void dv_midi_realtime(uint8_t status);
 /* one block: DV_TRACKS dry mono stems of DV_BLOCK samples, and the stereo mix with the effects */
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right);
+/* Screen. The platform calls dv_ui_tick() once per frame (it advances every animation by
+ * the audio time rendered since the last call), then dv_draw(), which only reads state and
+ * may run more than once per frame (band drawing). */
+void dv_ui_tick(void);
 void dv_draw(uint16_t *fb);                /* host-order RGB565 */
 uint32_t dv_led_buttons(void);
 uint32_t dv_led_keys(void);
@@ -77,6 +81,10 @@ void dv_system_save(void);                 /* writes the settings if they change
 int dv_is_playing(void);
 int dv_clock_is_external(void);
 int dv_machine_page(const dv_machine_t *m); /* the page shown of the track holding m; -1 if not on a track */
+float dv_step_phase(void);                 /* 0..1 through the current 1/16; 0 when stopped */
+float dv_ui_dt(void);                      /* seconds the last dv_ui_tick() covered (at most 0.05) */
+float dv_ui_time(void);                    /* seconds of UI time, for slow motion in pictures */
+float dv_ease(float now, float target, float tau);   /* one UI step of a smooth follow, tau in s */
 float dv_meter(unsigned track);            /* recent peak of a track, 0..1 */
 float dv_meter_out(unsigned channel);      /* recent peak of the mix, left / right */
 

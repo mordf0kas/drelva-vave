@@ -178,14 +178,21 @@ static void render(float *out, unsigned n)
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s)
 {
     int bw = (w - 3 * 8) / 16, top = h - 12;
+    float pos = s < 16u ? (float)s + dv_step_phase() : -9.0f, kick = s < 16u ? dv_clampf(v.kick_env, 0.0f, 1.0f) : 0.0f;
     for (int i = 0; i < 16; i++) {
         int bx = x + i * bw + (i / 4) * 8;
-        int bh = 4 + groove[i] * (top - 4) / 255;
         int now = i == (int)(s & 15u);
-        dv_rrect(fb, bx, y, bw - 3, top, 3, DV_C_BASE);                       /* the slot */
-        dv_rrect(fb, bx, y + top - bh, bw - 3, bh, 3, now ? DV_C_TEXT : groove[i] > 200 ? DV_C_LIME : DV_C_DEEP);
+        float behind = pos - (float)i;                                         /* steps since this bar played */
+        if (behind < 0.0f) behind += 16.0f;
+        float trail = s < 16u && behind < 3.0f ? 1.0f - behind / 3.0f : 0.0f;
+        int bh = 4 + groove[i] * (top - 4) / 255;
+        if (now) bh += (int)(kick * (float)(top - bh) * 0.6f);                 /* the kick pushes it up */
+        uint16_t c = groove[i] > 200 ? DV_C_LIME : DV_C_DEEP;
+        dv_rrect(fb, bx, y, bw - 3, top, 3, dv_mix565(DV_C_BASE, DV_C_LINE, trail * 0.6f));   /* the slot */
+        dv_rrect(fb, bx, y + top - bh, bw - 3, bh, 3, dv_mix565(c, DV_C_TEXT, now ? 1.0f : trail));
         if ((i & 3) == 0)
-            dv_disc(fb, (float)bx + (float)(bw - 3) * 0.5f, (float)(y + top) + 7.5f, 2.5f, now ? DV_C_TEXT : DV_C_LIME);
+            dv_disc(fb, (float)bx + (float)(bw - 3) * 0.5f, (float)(y + top) + 7.5f, 2.5f + (now ? kick * 1.5f : 0.0f),
+                    now ? DV_C_TEXT : DV_C_LIME);
     }
 }
 

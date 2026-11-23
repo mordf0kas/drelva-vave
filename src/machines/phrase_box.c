@@ -307,7 +307,11 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     int by = y + h - 16, lx = x + (len - lead) * w / len;
     dv_rrect(fb, x, by, w, 10, 4, DV_C_BASE);
     dv_rrect(fb, lx, by, x + w - lx, 10, 4, DV_C_LINE);                    /* the lead before the line */
-    if (s16 < 16u) dv_rrect(fb, x, by, 6 + (s + 1) * (w - 6) / len, 10, 4, s >= len - lead ? DV_C_TEXT : DV_C_LIME);
+    if (s16 < 16u) {
+        float done = ((float)s + dv_step_phase()) / (float)len;
+        uint16_t c = s >= len - lead ? dv_mix565(DV_C_LIME, DV_C_TEXT, 0.5f + 0.5f * dv_sin(dv_ui_time() * 1.2f)) : DV_C_LIME;
+        dv_rrect(fb, x, by, 6 + (int)(done * (float)(w - 6)), 10, 4, c);   /* past the line it breathes */
+    }
     dv_fill(fb, lx, by - 3, 2, 16, DV_C_DIM);
 }
 

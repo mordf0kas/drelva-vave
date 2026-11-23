@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Screen animation, timed by the audio rendered (the same on the device at any frame rate):
+  the track highlight slides, knobs glide to new values, beat lamps glow and fill through the
+  beat, meters fall smoothly with a peak mark, messages slide in and fade. Sismo Box bars jump
+  with the real kick and leave a trail; Perc Box has a gliding playhead and hits that flash;
+  Phrase Box's bar moves smoothly and breathes past the line; Textura shimmers.
+- The platform calls `dv_ui_tick()` once per frame before `dv_draw()`; drawing only reads.
+- `tools/anim_frames.mjs` + `tools/anim_gif.py` record the screen as a GIF.
 - Master delay and reverb memory now comes from the platform (`dv_fx_attach`), so it can live
   in the device's SRAM pool instead of static RAM; the sound is bit-identical.
 - SYSTEM: with USB OUT on TRACKS, 24 bits sends the six tracks only (full-speed USB has no room

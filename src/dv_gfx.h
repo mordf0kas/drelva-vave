@@ -21,6 +21,7 @@ typedef struct { uint16_t offset; uint8_t width, advance; } dv_glyph_t;
 typedef struct { const uint8_t *data; const dv_glyph_t *glyphs; uint8_t height; } dv_font_t;
 extern const dv_font_t *const DV_FONT_SMALL, *const DV_FONT_MEDIUM, *const DV_FONT_LARGE;
 
+uint16_t dv_mix565(uint16_t a, uint16_t b, float t);   /* a at 0, b at 1 */
 void dv_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c);
 void dv_frame(uint16_t *fb, int x, int y, int w, int h, uint16_t c);
 /* anti-aliased shapes; coordinates in pixels, angles in turns clockwise from 12 o'clock */

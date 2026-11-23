@@ -48,6 +48,7 @@ EXPORT(web_store_gen) uint32_t web_store_gen(void) { return store_gen; }
 
 static void draw(void)
 {
+    dv_ui_tick();
     dv_draw(frame);
     int changed = 0;
     uint32_t bright = (uint32_t)dv_setting(DV_SET_BRIGHT);   /* the backlight, as the device would dim it */

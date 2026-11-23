@@ -105,7 +105,9 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     for (int i = 0; i < 34; i++) {
         float d = ((float)i - centre) / spread;
         float shape = 1.0f / (1.0f + d * d * d * d);
-        int bh = 3 + (int)(shape * open * (float)(h - 6));
+        float shimmer = 1.0f + 0.08f * shape * dv_sin(dv_ui_time() * (0.31f + 0.017f * (float)i) + (float)i * 0.37f);
+        int bh = 3 + (int)(shape * open * shimmer * (float)(h - 6));
+        if (bh > h) bh = h;
         dv_rrect(fb, x + i * 6, y + h - bh, 4, bh, 2, shape > 0.6f ? DV_C_LIME : shape > 0.15f ? DV_C_DEEP : DV_C_LINE);
     }
     (void)w;

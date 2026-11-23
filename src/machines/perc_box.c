@@ -147,14 +147,25 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     static const char *const rows[3] = {"H", "C", "P"};
     static const uint8_t hits[3] = {H_HITS, C_HITS, P_HITS}, rots[3] = {H_ROT, C_ROT, P_ROT};
     int cell = (w - 18 - 9) / 16, rh = h / 3;
+    float pos = s16 < 16u ? (float)s16 + dv_step_phase() : -9.0f;
+    float env[3] = {v.hat_env, v.clap_env, v.perc_env};
     for (int r = 0; r < 3; r++) {
         int ry = y + r * rh;
-        dv_text(fb, DV_FONT_SMALL, x, ry + rh / 2 - 6, 0, rows[r], DV_C_DIM);
+        dv_text(fb, DV_FONT_SMALL, x, ry + rh / 2 - 6, 0, rows[r], dv_mix565(DV_C_DIM, DV_C_LIME, s16 < 16u ? dv_clampf(env[r] * 1.5f, 0.0f, 1.0f) : 0.0f));
         for (int i = 0; i < 16; i++) {
-            int on = hit_on(values[hits[r]], values[rots[r]], (unsigned)i), now = i == (int)s16;
+            int on = hit_on(values[hits[r]], values[rots[r]], (unsigned)i);
             int bx = x + 18 + i * cell + (i / 4) * 3;
-            dv_rrect(fb, bx, ry + 2, cell - 2, rh - 5, 3, on ? (now ? DV_C_TEXT : (i & 3) == 2 ? DV_C_LIME : DV_C_DEEP) : (now ? DV_C_LINE : DV_C_BASE));
+            float behind = pos - (float)i;
+            if (behind < 0.0f) behind += 16.0f;
+            float flash = s16 < 16u && behind < 2.0f ? 1.0f - behind * 0.5f : 0.0f;   /* white, fading over two steps */
+            uint16_t c = on ? dv_mix565((i & 3) == 2 ? DV_C_LIME : DV_C_DEEP, DV_C_TEXT, flash)
+                            : dv_mix565(DV_C_BASE, DV_C_LINE, flash);
+            dv_rrect(fb, bx, ry + 2, cell - 2, rh - 5, 3, c);
         }
+    }
+    if (s16 < 16u) {                                   /* the playhead, between the cells */
+        float px = (float)(x + 18) + pos * (float)cell + (float)((int)pos / 4 * 3) - 1.5f;
+        dv_rrect(fb, (int)(px + 0.5f), y, 2, h - 3, 1, DV_C_DIM);
     }
 }
 

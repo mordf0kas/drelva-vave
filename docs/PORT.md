@@ -16,6 +16,12 @@ the port copies or wraps what it needs.
 | MIDI clock | `dv_midi_realtime(status)` from any transport | `usb.c` (USB-MIDI), `midi_uart.c` (DIN), `midi_ble.c` (BLE, optional build item) already pick out 0xF8/FA/FB/FC | Forward those bytes with their arrival time. |
 | Master FX memory | `dv_fx_mem_size()` = 118 928 B, handed over with `dv_fx_attach()` | `.pool` section (344 064 B; 162 112 B used by Melodee with its engines) | Take the block from the pool once at boot. Without it the master passes the dry mix. |
 
+## Screen animation
+`dv_ui_tick()` once per frame, then `dv_draw()` (or its bands): the draw only reads state, so it
+may run per band. Motion is kept to the picture box (224 x 72, about 21 ms at 12 MHz SPI) and
+thin strips (beat lamps, meters, the track pill, knob arcs); a full frame is about 77 ms, so no
+full-screen transitions. Send only changed blocks, as Melodee's `gfx.c` does.
+
 ## RAM budget (static, measured on 32-bit objects)
 
 | Part | Bytes | Where on the device |

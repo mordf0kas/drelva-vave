@@ -58,7 +58,7 @@ static float pump_env;             /* 1 on each beat, falling: the master's PUMP
 /* presets */
 static uint8_t preset_open, preset_slot, preset_used;   /* preset_used: one bit per slot */
 static const char *message;
-static uint16_t message_frames;
+static float message_left = 0.0f, message_age;     /* seconds; the text slides in, then fades */
 
 /* external clock */
 #define EXT_HISTORY 48u            /* ticks kept: two beats */
@@ -181,7 +181,7 @@ static int preset_unpack(const uint8_t *p, unsigned size)
     return 1;
 }
 
-static void say(const char *text) { message = text; message_frames = 90; }
+static void say(const char *text) { message = text; message_left = 1.3f; message_age = 0.0f; }
 
 static void preset_scan(void)
 {
@@ -481,12 +481,73 @@ static const char *number(int v, char *buf)
     return buf;
 }
 
+/* ---- UI animation: advanced once per frame by dv_ui_tick(), only read by dv_draw() ---- */
+static uint32_t ui_now;
+static float ui_dt, ui_time;
+static float anim_pill_x = 8.0f;                 /* the selected track's lime pill, sliding */
+static float anim_lamp[4];                       /* beat lamps: glow after each beat */
+static uint8_t anim_last_beat = 0xFFu;
+static float anim_meter[DV_TRACKS], anim_peak[DV_TRACKS], anim_hold[DV_TRACKS];
+static float anim_knob[4];                       /* knob positions 0..1, easing to the values */
+static unsigned anim_knob_key = 0xFFFFu;         /* track and page they belong to: snap on change */
+
+float dv_ui_dt(void) { return ui_dt; }
+float dv_ui_time(void) { return ui_time; }
+float dv_ease(float x, float target, float tau) { return x + (target - x) * (ui_dt / (tau + ui_dt)); }
+float dv_step_phase(void)
+{
+    if (!playing || step_len_now <= 0.0f) return 0.0f;
+    return dv_clampf(1.0f - to_next_step / step_len_now, 0.0f, 1.0f);
+}
+
+static const dv_param_t LOAD_PARAM = {"LOAD", 0, 1, 0, 0};
+
+static float knob_target(track_t *t, unsigned kn)
+{
+    int16_t *value = 0;
+    if (is_mix_page(t) && kn == 3u) return (float)machine_number(t->machine) / (float)NMACHINE;
+    const dv_param_t *d = knob_param(t, kn, &value);
+    if (!d || d->max == d->min) return 0.0f;
+    return (float)(*value - d->min) / (float)(d->max - d->min);
+}
+
+void dv_ui_tick(void)
+{
+    uint32_t n = now - ui_now;
+    ui_now = now;
+    ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.05f);
+    ui_time += ui_dt;
+    if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
+
+    if (selected < DV_TRACKS) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 38.0f, 0.045f);
+
+    uint8_t beat = playing ? (uint8_t)(step16 >> 2) : 0xFFu;
+    if (beat != anim_last_beat && beat < 4u) anim_lamp[beat] = 1.0f;
+    anim_last_beat = beat;
+    for (unsigned b = 0; b < 4u; b++) anim_lamp[b] = dv_ease(anim_lamp[b], 0.0f, 0.18f);
+
+    for (unsigned k = 0; k < DV_TRACKS; k++) {
+        float m = dv_clampf(meter[k] * 1.4f, 0.0f, 1.0f);
+        anim_meter[k] = m > anim_meter[k] ? m : dv_ease(anim_meter[k], m, 0.12f);
+        if (m >= anim_peak[k]) { anim_peak[k] = m; anim_hold[k] = 0.6f; }
+        else if (anim_hold[k] > 0.0f) anim_hold[k] -= ui_dt;
+        else anim_peak[k] = dv_ease(anim_peak[k], m, 0.25f);
+    }
+
+    track_t *t = &tracks[selected];
+    unsigned key = selected * 64u + t->page + (preset_open ? 4096u : 0u);
+    for (unsigned kn = 0; kn < 4u; kn++) {
+        float target = knob_target(t, kn);
+        anim_knob[kn] = key != anim_knob_key ? target : dv_ease(anim_knob[kn], target, 0.03f);
+    }
+    anim_knob_key = key;
+}
+
 /* a parameter as a house knob: a 270 degree track, the value in lime with a bright tip;
  * parameters that go below zero grow from the top */
-static void knob(uint16_t *fb, float cx, float cy, const dv_param_t *d, int value)
+static void knob(uint16_t *fb, float cx, float cy, const dv_param_t *d, float pos)
 {
     const float lo = 0.625f, sweep = 0.75f, r = 15.0f;
-    float pos = (float)(value - d->min) / (float)(d->max - d->min);
     float zero = d->min < 0 ? (float)(0 - d->min) / (float)(d->max - d->min) : 0.0f;
     float a = lo + sweep * (pos < zero ? pos : zero), b = lo + sweep * (pos < zero ? zero : pos);
     dv_arc(fb, cx, cy, r, 4.0f, lo, lo + sweep, DV_C_LINE);
@@ -519,31 +580,43 @@ void dv_draw(uint16_t *fb)
 
     /* header: machine name (or a message); tempo with its source; four beat lamps */
     int shown = ext_locked ? (int)((float)DV_FS * 2.5f / ext_period + 0.5f) : bpm;
-    if (message_frames) {
-        message_frames--;
-        dv_text(fb, DV_FONT_MEDIUM, 8, 5, 0, message, DV_C_LIME);
+    if (message_left > 0.0f) {
+        float in = dv_clampf(message_age / 0.12f, 0.0f, 1.0f), out = dv_clampf(message_left / 0.25f, 0.0f, 1.0f);
+        int slide = (int)((1.0f - in) * (1.0f - in) * 24.0f);
+        dv_text(fb, DV_FONT_MEDIUM, 8 + slide, 5, 0, message, dv_mix565(DV_C_BASE, DV_C_LIME, in < out ? in : out));
     } else {
         dv_text(fb, DV_FONT_MEDIUM, 8, 5, 0, m ? m->name : "EMPTY", m ? DV_C_TEXT : DV_C_FAINT);
     }
     dv_text(fb, DV_FONT_MEDIUM, 232, 5, 2, number(shown, buf), ext_locked ? DV_C_LIME : DV_C_TEXT);
     if (dv_text_width(DV_FONT_MEDIUM, m ? m->name : "EMPTY") < 140)
         dv_text(fb, DV_FONT_SMALL, 232 - 44, 9, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
+    /* the lamp of the beat playing fills as the beat goes; each lights up when its beat starts */
     for (unsigned b = 0; b < 4u; b++) {
-        int on = playing && (unsigned)(step16 >> 2) == b;
-        dv_rrect(fb, 8 + (int)b * 57, 27, 53, 3, 1, on ? DV_C_LIME : DV_C_LINE);
+        int x = 8 + (int)b * 57, on = playing && (unsigned)(step16 >> 2) == b;
+        dv_rrect(fb, x, 27, 53, 3, 1, dv_mix565(DV_C_LINE, DV_C_TEXT, anim_lamp[b] * 0.8f));
+        if (on) {
+            int fill = (int)(((float)(step16 & 3u) + dv_step_phase()) * 0.25f * 53.0f + 0.5f);
+            if (fill > 2) dv_rrect(fb, x, 27, fill, 3, 1, dv_mix565(DV_C_LIME, DV_C_TEXT, anim_lamp[b]));
+        }
     }
 
     /* track strip: number, and a meter along the bottom; the master shows as all six framed */
+    /* the lime pill slides to the selected track; what it covers is drawn dark on lime */
     for (unsigned k = 0; k < DV_TRACKS; k++) {
-        int x = 8 + (int)k * 38, sel = k == selected;
+        int x = 8 + (int)k * 38;
+        dv_rframe(fb, x, 36, 34, 26, 6, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, tracks[k].machine ? DV_C_PANEL : DV_C_BASE);
+    }
+    int pill = (int)(anim_pill_x + 0.5f);
+    if (selected < DV_TRACKS) dv_rrect(fb, pill, 36, 34, 26, 6, DV_C_LIME);
+    for (unsigned k = 0; k < DV_TRACKS; k++) {
+        int x = 8 + (int)k * 38, d = x - pill, sel = selected < DV_TRACKS && d > -18 && d < 18;
         uint16_t ink = sel ? DV_C_BASE : tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT;
-        if (sel) dv_rrect(fb, x, 36, 34, 26, 6, DV_C_LIME);
-        else dv_rframe(fb, x, 36, 34, 26, 6, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, tracks[k].machine ? DV_C_PANEL : DV_C_BASE);
         buf[0] = (char)('1' + k); buf[1] = 0;
         dv_text(fb, DV_FONT_SMALL, x + 17, 40, 1, tracks[k].mute ? "M" : buf, ink);
-        int level = (int)(dv_clampf(meter[k] * 1.4f, 0.0f, 1.0f) * 22.0f);
+        int level = (int)(anim_meter[k] * 22.0f), peak = (int)(anim_peak[k] * 22.0f);
         dv_rrect(fb, x + 6, 55, 22, 3, 1, sel ? DV_C_DEEP : DV_C_LINE);
         if (level > 1) dv_rrect(fb, x + 6, 55, level, 3, 1, sel ? DV_C_BASE : DV_C_LIME);
+        if (peak > 2) dv_fill(fb, x + 5 + peak, 54, 1, 5, sel ? DV_C_BASE : DV_C_TEXT);
     }
 
     /* the machine's picture */
@@ -573,10 +646,9 @@ void dv_draw(uint16_t *fb)
         int cx = 33 + (int)kn * 58;
         int16_t *value = 0;
         if (is_mix_page(t) && kn == 3u) {           /* which machine the track has loaded */
-            static const dv_param_t which = {"LOAD", 0, (int16_t)NMACHINE, 0, 0};
-            knob(fb, (float)cx, 184.0f, &which, (int)machine_number(m));
+            knob(fb, (float)cx, 184.0f, &LOAD_PARAM, anim_knob[kn]);
             dv_text(fb, DV_FONT_SMALL, cx, 206, 1, m ? m->short_name : "NONE", DV_C_TEXT);
-            dv_text(fb, DV_FONT_SMALL, cx, 223, 1, which.name, DV_C_DIM);
+            dv_text(fb, DV_FONT_SMALL, cx, 223, 1, LOAD_PARAM.name, DV_C_DIM);
             continue;
         }
         const dv_param_t *d = knob_param(t, kn, &value);
@@ -584,7 +656,7 @@ void dv_draw(uint16_t *fb)
             dv_arc(fb, (float)cx, 184.0f, 15.0f, 4.0f, 0.625f, 1.375f, DV_C_PANEL);
             continue;
         }
-        knob(fb, (float)cx, 184.0f, d, *value);
+        knob(fb, (float)cx, 184.0f, d, anim_knob[kn]);
         if (d->choices)
             dv_text(fb, DV_FONT_SMALL, cx, 206, 1, d->choices[*value - d->min], DV_C_TEXT);
         else

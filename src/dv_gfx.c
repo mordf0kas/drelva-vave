@@ -49,6 +49,11 @@ static uint16_t blend(uint16_t bg, uint16_t fg, unsigned a)   /* a: 0..15 */
     return (uint16_t)(r << 11 | g << 5 | b);
 }
 
+uint16_t dv_mix565(uint16_t a, uint16_t b, float t)
+{
+    return t <= 0.0f ? a : t >= 1.0f ? b : blend(a, b, (unsigned)(t * 15.0f + 0.5f));
+}
+
 static void plot(uint16_t *fb, int x, int y, uint16_t c, float cover)
 {
     if (x < 0 || y < 0 || x >= (int)DV_LCD || y >= (int)DV_LCD || cover <= 0.03f) return;
