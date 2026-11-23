@@ -91,12 +91,13 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     *p = 0;
     state[3] = load;
     /* following: where from, the tempo to a tenth and how unevenly the ticks come ("BT 134.0 +-3MS") */
-    char clock[28], *q = clock;
+    char clock[36], *q = clock;
     if (dv_clock_is_external()) {
         int t = dv_clock_ext_tenths();
         q = put(q, clock_input ? clock_input : "EXT"); q = put(q, " ");
         q = put_number(q, (unsigned)(t / 10)); q = put(q, "."); q = put_number(q, (unsigned)(t % 10));
-        q = put(q, "  +-"); q = put_number(q, (unsigned)(dv_clock_jitter_ms() + 0.5f)); q = put(q, "MS");
+        q = put(q, " +-"); q = put_number(q, (unsigned)(dv_clock_jitter_ms() + 0.5f));
+        q = put(q, "MS GAP "); q = put_number(q, dv_clock_gaps());
     }
     *q = 0;
     state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? clock : "INTERNAL, LISTENING";

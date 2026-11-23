@@ -21,6 +21,7 @@ static uint8_t ext_locked, ext_tick;             /* ext_tick: 0..5 inside the 1/
 static volatile uint8_t ext_phase_pending, ext_first_step, ext_align;
 static int32_t ext_steps, int_steps;             /* 1/16 boundaries: the master's, ours */
 static float ext_phase_ago;        /* how long before this block the master's 1/16 boundary was, in samples */
+static uint32_t ext_gaps;          /* ticks that came a tick or more late: lost on the way (SYSTEM shows it) */
 static float ext_jitter;           /* how far ticks land from the fitted line, smoothed, in samples */
 
 int dv_is_playing(void) { return playing; }
@@ -29,6 +30,7 @@ uint32_t dv_clock_now(void) { return now; }
 float dv_clock_step_len(void) { return step_len_now; }
 uint32_t dv_last_step_sample(void) { return last_step_at; }
 int dv_clock_ext_tenths(void) { return ext_locked ? (int)((float)DV_FS * 25.0f / ext_period + 0.5f) : 0; }
+unsigned dv_clock_gaps(void) { return ext_gaps; }
 float dv_clock_jitter_ms(void) { return ext_jitter * (1000.0f / (float)DV_FS); }
 int dv_clock_ext_bpm(void) { return ext_locked ? (int)((float)DV_FS * 2.5f / ext_period + 0.5f) : 0; }
 
@@ -99,6 +101,7 @@ void dv_midi_realtime_late(uint8_t status, uint32_t samples_ago)
         uint32_t at = now - (samples_ago < now ? samples_ago : now);   /* when the master sent it */
         uint32_t last = ext_count ? ext_times[(ext_count - 1u) % EXT_HISTORY] : 0u;
         int32_t gap = (int32_t)(at - last);
+        if (ext_locked && (float)gap > ext_period * 1.7f && gap <= (int32_t)(DV_FS / 2u)) ext_gaps++;
         if (ext_count && gap > (int32_t)(DV_FS / 2u)) {   /* the clock came back */
             ext_count = 0;
             ext_locked = 0;
