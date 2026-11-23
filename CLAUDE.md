@@ -47,8 +47,9 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   (emulator: browser storage; device: flash, not written yet).
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
 - Pictures (`visual`) only read state: the device draws them once per band.
-- Ecossistema (second OS, asked by Diogo 2026-11-23): `src/eco/eco.c` (six species machines over one
-  world, ids 40-45) replaces `src/machines` under `DV_ECO=1`; dv_core picks its MACHINES and layout.
+- OSes in one image, chosen at power-on by a boot menu (platform `drelva_choose_os`, core `dv_set_os`):
+  0 Drelva Vave, 1 Ecossistema (`src/eco/eco.c`, ids 40-45; Diogo disliked it, a placeholder until he
+  picks another). Each OS has its own storage objects (`drelva_obj`).
   Builds: `tools/build-emu.sh --eco` (build/emu-eco; tools take `DV_WASM=build/emu-eco/drelva-vave.wasm`),
   `tools/build-fw.py --eco`, install `tools\install-fw.ps1 -Eco`. Test: `node tools/eco_test.mjs [minutes]`.
   The clock is shared in `src/dv_clock.c`; `tools/clock_test.mjs` measures the follower.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- One image, several OSes, chosen at power-on: a menu lists them (Drelva Vave, Ecossistema), the one
+  started last is marked; OCT-/OCT+ or SELECT move, PLAY starts at once, else it starts after 3 s. The
+  choice is kept; each OS keeps its own presets and settings. The core picks its machines at run time
+  (`dv_set_os`); Drelva Vave renders bit-identically. Image 256 KB, RAM 60 KB of 96 KB. Tested in
+  fm1-emu (menu, OCT+, PLAY, timeout).
+
 - New machine, Fabrica (id 12): experimental techno from three Turing-machine lanes (METAL: an
   inharmonic FM hit; BREAK: noise through a band the loop retunes; DRONE: a gliding saw through a
   screaming low-pass), each with LOCK, DENSITY, LENGTH and its own DIV, so loops hold, drift or melt

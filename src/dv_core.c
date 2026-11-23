@@ -31,16 +31,29 @@
 #define SYSTEM (DV_TRACKS + 1u)     /* and the settings like an eighth */
 
 /* every machine a track can load, in the order MACHINE shows them */
-#if DV_ECO   /* Ecossistema: the six species, in the order of the food chain */
-static const dv_machine_t *const MACHINES[] = {
+/* The OSes in one image: the platform picks one at power-on (dv_set_os) before dv_init. Each has its
+ * machines, its switch-on tracks and mix, and (on the device) its own presets. */
+static const dv_machine_t *const MACHINES_ECO[] = {   /* Ecossistema: the species, in the food chain's order */
     &DV_ECO_PLANKTON, &DV_ECO_CORAL, &DV_ECO_JELLY, &DV_ECO_EEL, &DV_ECO_SHARK, &DV_ECO_WHALE};
-#define PUMP_EXEMPT ((const dv_machine_t *)0)    /* no kick here: PUMP ducks everything */
-#else
-static const dv_machine_t *const MACHINES[] = {
+static const dv_machine_t *const MACHINES_DV[] = {
     &DV_BLEEPS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
-#define PUMP_EXEMPT (&DV_SISMO_BOX)
+#ifndef DV_DEFAULT_OS
+#define DV_DEFAULT_OS 0u
 #endif
-#define NMACHINE (sizeof MACHINES / sizeof MACHINES[0])
+static unsigned os = DV_DEFAULT_OS;
+static const dv_machine_t *const *MACHINES = MACHINES_DV;
+static unsigned NMACHINE = sizeof MACHINES_DV / sizeof MACHINES_DV[0];
+#define PUMP_EXEMPT (os == 0u ? &DV_SISMO_BOX : (const dv_machine_t *)0)   /* Ecossistema has no kick */
+static const char *const OS_NAMES[] = {"DRELVA VAVE", "ECOSSISTEMA"};
+unsigned dv_os_count(void) { return sizeof OS_NAMES / sizeof OS_NAMES[0]; }
+const char *dv_os_name(unsigned which) { return OS_NAMES[which < dv_os_count() ? which : 0u]; }
+unsigned dv_os(void) { return os; }
+void dv_set_os(unsigned which)
+{
+    os = which < dv_os_count() ? which : 0u;
+    MACHINES = os ? MACHINES_ECO : MACHINES_DV;
+    NMACHINE = os ? sizeof MACHINES_ECO / sizeof MACHINES_ECO[0] : sizeof MACHINES_DV / sizeof MACHINES_DV[0];
+}
 enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, NMIX };
 static const dv_param_t MIX_PARAMS[NMIX] = {
     {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}};
@@ -161,19 +174,16 @@ static void preset_scan(void)
 /* -------------------------------------------------------------------- setup --- */
 void dv_init(void)
 {
-    static const dv_machine_t *const layout[DV_TRACKS + 2u] = {
-#if DV_ECO
-        &DV_ECO_PLANKTON, &DV_ECO_CORAL, &DV_ECO_JELLY, &DV_ECO_EEL, &DV_ECO_SHARK, &DV_ECO_WHALE, &DV_MASTER, &DV_SYSTEM};
-#else
-        &DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM};
-#endif
+    dv_set_os(os);                              /* (MACHINES follow the OS chosen) */
+    static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
+        {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
+        {&DV_ECO_PLANKTON, &DV_ECO_CORAL, &DV_ECO_JELLY, &DV_ECO_EEL, &DV_ECO_SHARK, &DV_ECO_WHALE, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send */
-    static const int16_t mix[DV_TRACKS + 2u][NMIX] = {
-#if DV_ECO
-        {62, 30, 15}, {70, 12, 25}, {58, 10, 40}, {66, 18, 15}, {72, 5, 20}, {60, 0, 60}, {100, 0, 0}, {100, 0, 0}};
-#else
-        {90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}};
-#endif
+    static const int16_t mixes[2][DV_TRACKS + 2u][NMIX] = {
+        {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
+        {{62, 30, 15}, {70, 12, 25}, {58, 10, 40}, {66, 18, 15}, {72, 5, 20}, {60, 0, 60}, {100, 0, 0}, {100, 0, 0}}};
+    const dv_machine_t *const *layout = layouts[os ? 1 : 0];
+    const int16_t (*mix)[NMIX] = mixes[os ? 1 : 0];
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
     DV_SYSTEM.init();

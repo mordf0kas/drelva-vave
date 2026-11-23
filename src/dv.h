@@ -47,6 +47,11 @@ typedef struct {
     void (*visual)(uint16_t *fb, int x, int y, int w, int h, unsigned step16);
 } dv_machine_t;
 
+/* the OS this image runs (several are built in; the platform chooses at power-on, before dv_init) */
+unsigned dv_os_count(void);
+const char *dv_os_name(unsigned which);
+void dv_set_os(unsigned which);
+unsigned dv_os(void);
 void dv_init(void);
 void dv_buttons(uint32_t held);            /* current mask; the core finds the edges */
 void dv_keys(uint32_t held);
@@ -113,6 +118,6 @@ int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
 
 extern const dv_machine_t DV_BLEEPS, DV_ELASTICO, DV_FABRICA, DV_MASTER, DV_MINI_ATLANTIS, DV_MINI_AXIOM, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_SISMO_BOX, DV_STAB_BOX,
     DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA;
-/* Ecossistema (src/eco, built with DV_ECO=1): the six species */
+/* Ecossistema (src/eco, the second OS in the image): the six species */
 extern const dv_machine_t DV_ECO_CORAL, DV_ECO_EEL, DV_ECO_JELLY, DV_ECO_PLANKTON, DV_ECO_SHARK, DV_ECO_WHALE;
 #endif

@@ -28,7 +28,8 @@ cd "$ROOT"
 # --eco: the second OS, Ecossistema (src/eco in place of src/machines), into build/emu-eco; the tools take
 # its wasm with DV_WASM=build/emu-eco/drelva-vave.wasm
 OUT=build/emu; MACHINES="src/machines/*.c"; FLAGS=""
-if [ "$1" = "--eco" ]; then OUT=build/emu-eco; MACHINES="src/eco/*.c"; FLAGS="-DDV_ECO=1"; fi
+MACHINES="src/machines/*.c src/eco/*.c"    # every OS is in the image; --eco starts in Ecossistema
+if [ "$1" = "--eco" ]; then OUT=build/emu-eco; FLAGS="-DDV_DEFAULT_OS=1"; fi
 mkdir -p build/gen "$OUT"
 "$PY" tools/gen_font.py build/gen/dv_font.h
 emcc -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Werror=double-promotion -Ibuild/gen -Isrc $FLAGS \

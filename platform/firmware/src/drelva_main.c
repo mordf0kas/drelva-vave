@@ -24,16 +24,15 @@ static void drelva_fx_memory(void)
 static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));
 
 /* ---- preset storage: slots 0..7 the presets, 8 the system settings ---- */
-#if DV_ECO   /* Ecossistema keeps its presets and settings apart: the two OSes never overwrite each other's */
+/* each OS keeps its presets and settings apart: they never overwrite each other's */
 static uint32_t drelva_obj(unsigned slot)
 {
-    static const uint8_t obj[9] = {OBJ_P5BANK0, OBJ_P5BANK0 + 1, OBJ_P5BANK0 + 2, OBJ_P5BANK0 + 3, OBJ_P5BANK0 + 4,
+    static const uint8_t eco[9] = {OBJ_P5BANK0, OBJ_P5BANK0 + 1, OBJ_P5BANK0 + 2, OBJ_P5BANK0 + 3, OBJ_P5BANK0 + 4,
                                    OBJ_NATIVEFM0, OBJ_NATIVEFM0 + 1, OBJ_UPRESET_EXT0, OBJ_UPRESET_EXT0 + 1};
-    return obj[slot < 9u ? slot : 8u];
+    if (dv_os() == 1u) return eco[slot < 9u ? slot : 8u];
+    return slot < 8u ? OBJ_CZBANK0 + slot : OBJ_UPRESET0;
 }
-#else
-static uint32_t drelva_obj(unsigned slot) { return slot < 8u ? OBJ_CZBANK0 + slot : OBJ_UPRESET0; }
-#endif
+#define DRELVA_OS_OBJ OBJ_UPFM6_EXT               /* which OS starts: the one chosen last */
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size)
 {
     int n;
@@ -263,6 +262,58 @@ static void drelva_leds(void)
     for (i = 0; i < 27u; i++) fm1_led_key(14u + i, dv_setting(DV_SET_KEY_LEDS) && ((k >> i) & 1u));
 }
 
+/* ---- the boot menu: which OS starts. The one chosen last is marked; OCT- / OCT+ or SELECT move,
+ * PLAY starts it at once, else it starts after 3 s untouched. IRQs are still off here: the input is
+ * scanned by hand. ---- */
+static void drelva_os_screen(unsigned at, uint32_t left_ms)
+{
+    lcd_fill(0, 0, 240, 240, T_BG);
+    draw_text_box(0, 24, 240, TY_TX, "CHOOSE THE OS", T_MID, 1);
+    for (unsigned i = 0; i < dv_os_count(); i++) {
+        uint32_t y = 70u + i * 44u;
+        if (i == at) { lcd_fill(14, y + 4, 6, 14, T_THEME); lcd_fill(220, y + 4, 6, 14, T_THEME); }   /* marks */
+        draw_text_box(0, (int)y, 240, TY_TX, dv_os_name(i), i == at ? T_THEME : T_MID, 1);
+    }
+    char s[24] = "PLAY: START   ";
+    s[14] = (char)('0' + (left_ms + 999u) / 1000u); s[15] = 'S'; s[16] = 0;
+    draw_text_box(0, 206, 240, TY_LB, s, T_MID, 1);
+    lcd_sync();
+}
+static void drelva_choose_os(void)
+{
+    uint8_t saved = 0;
+    unsigned at = 0, shown = 0xFFu;
+    if (flash_ok && st_exists(DRELVA_OS_OBJ) && st_load(DRELVA_OS_OBJ, &saved, 1) == 1 && saved < dv_os_count()) at = saved;
+    if (dv_os_count() > 1u) {
+        uint32_t t0 = fm1_ticks(), last_input = t0, buttons = 0, idle_ms = 0, shown_s = 0xFFFFFFFFu;
+        fm1_input_init();
+        for (;;) {
+            uint32_t now = fm1_ticks();
+            fm1_wdt_feed();
+            fm1_input_tick();
+            uint32_t held = fm1_in.buttons, pressed = held & ~buttons;
+            buttons = held;
+            int32_t turn = fm1_enc_take(DV_ENC_SELECT);
+            if (pressed & (1u << DV_BTN_OCT_UP)) turn++;
+            if (pressed & (1u << DV_BTN_OCT_DN)) turn--;
+            if (turn || pressed) last_input = now;
+            if (turn > 0 && at + 1u < dv_os_count()) at++;
+            if (turn < 0 && at > 0u) at--;
+            if (pressed & (1u << DV_BTN_PLAY)) break;
+            idle_ms = (now - last_input) / (1000u * FM1_TICKS_PER_US);
+            if (idle_ms >= 3000u) break;
+            uint32_t left_s = (3000u - idle_ms + 999u) / 1000u;
+            if (at != shown || left_s != shown_s) { drelva_os_screen(at, 3000u - idle_ms); shown = at; shown_s = left_s; }
+            while (fm1_ticks() - now < 100u * FM1_TICKS_PER_US) { }   /* the 10 kHz scan TIMER5 does later */
+        }
+    }
+    dv_set_os(at);
+    if (flash_ok && at != saved) { uint8_t b = (uint8_t)at; (void)st_save(DRELVA_OS_OBJ, &b, 1); }
+    lcd_fill(0, 0, 240, 240, T_BG);
+    draw_text_box(0, 100, 240, TY_HR, at ? "ECOSSISTEMA" : "DRELVA VAVE", T_THEME, 1);
+    lcd_sync();
+}
+
 static void fm1_main(void)
 {
     int32_t knob = 512 * 16;
@@ -272,14 +323,11 @@ static void fm1_main(void)
     ux.mid = 0x94F5u;                            /* dim (the splash and the UBOOT screens) */
     lcd_init();
     lcd_fill(0, 0, 240, 240, T_BG);
-#if DV_ECO
-    draw_text_box(0, 100, 240, TY_HR, "ECOSSISTEMA", T_THEME, 1);
-#else
-    draw_text_box(0, 100, 240, TY_HR, "DRELVA VAVE", T_THEME, 1);
-#endif
+    draw_text_box(0, 100, 240, TY_HR, "DRELVA", T_THEME, 1);
     draw_text_box(0, 150, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
     lcd_sync();
     drelva_flash_boot();
+    drelva_choose_os();
     (void)res_want[0];                           /* keeps the resource marker linked (build.py patches it) */
 #if MELODEE_OTA
     if (flash_ok)

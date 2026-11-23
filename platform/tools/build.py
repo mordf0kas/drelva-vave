@@ -63,8 +63,8 @@ SDK_SHA256 = {
 # check below applies to it unchanged.
 DRELVA = os.environ.get("DRELVA_APP") == "1"
 ECO = DRELVA and os.environ.get("DV_OS") == "eco"   # Ecossistema: src/eco in place of src/machines
-DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"),
-                                 *(SRC.parent / "src" / ("eco" if ECO else "machines")).glob("*.c")])
+DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c"),
+                                 *(SRC.parent / "src" / "eco").glob("*.c")])   # every OS: one is chosen at power-on
 
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY[Z] (0.10: FM-1_9010, 0.11.1: FM-1_90111)
 if DRELVA:
@@ -278,7 +278,7 @@ def build_app(stub):
     if DRELVA:
         flags += ["-I../src", "-I../build/gen"]          # the core and its generated font (tools/build-emu.sh)
         if ECO:
-            flags.append("-DDV_ECO=1")
+            flags.append("-DDV_DEFAULT_OS=1")
     flags.append(f'-DMELODEE_ID="{PRODUCT}"')
     if VERSION:
         flags.append(f'-DMELODEE_VERSION="{VERSION}"')
