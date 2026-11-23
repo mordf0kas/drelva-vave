@@ -94,7 +94,7 @@ static struct {
 /* voice state, audio only */
 static struct {
     float spring, speed;            /* the spring: where it is (about -1..1) and its speed in the same units */
-    float carrier, modulator, last_mod, pitch, note, env, drift_phase, drift_inc;
+    float carrier, modulator, last_mod, pitch, note, env, drift_phase, drift_inc, hz;
     float gate_left;                /* samples the gate stays high */
     uint8_t rising, gate;
     dv_svf2_t filter;
@@ -296,8 +296,13 @@ static void render(float *out, unsigned n)
 
         /* pitch in semitones above C3: the note (always gliding a little) and the spring */
         v.pitch += (v.note + (float)values[TUNE] - v.pitch) * k.glide;
-        float hz = 130.81f * dv_exp2((v.pitch + bend * k.stretch) * (1.0f / 12.0f));
-        if (hz > 9000.0f) hz = 9000.0f;
+        /* the pitch and the filter are worked out every 8 samples (0.2 ms): the two exponentials a
+           sample were a fifth of the device's audio time */
+        if ((i & 7u) == 0u) {
+            v.hz = 130.81f * dv_exp2((v.pitch + bend * k.stretch) * (1.0f / 12.0f));
+            if (v.hz > 9000.0f) v.hz = 9000.0f;
+        }
+        float hz = v.hz;
 
         /* amplitude: rises over SOFT from wherever it is, holds while the gate is up, then falls */
         if (v.rising) {
@@ -323,8 +328,10 @@ static void render(float *out, unsigned n)
         if (k.fold > 0.0f) x += (dv_sin(x * k.fold_gain + 2.0f) - x) * k.fold;
 
         /* low-pass: knob, the spring and the drift; it closes a little as the note dies */
-        float octaves = k.cutoff_oct + reach * k.flex * 2.2f + drift * 1.2f + (v.env - 0.5f) * 0.8f;
-        dv_svf2_set(&v.filter, 160.0f * dv_exp2(dv_clampf(octaves, 0.0f, 6.0f)), k.res);
+        if ((i & 7u) == 0u) {
+            float octaves = k.cutoff_oct + reach * k.flex * 2.2f + drift * 1.2f + (v.env - 0.5f) * 0.8f;
+            dv_svf2_set(&v.filter, 160.0f * dv_exp2(dv_clampf(octaves, 0.0f, 6.0f)), k.res);
+        }
         out[i] = dv_softclip(dv_svf2_lp(&v.filter, x) * v.env * 1.2f);
     }
     shown_spring = v.spring;

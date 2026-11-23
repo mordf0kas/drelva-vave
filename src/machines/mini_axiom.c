@@ -147,20 +147,29 @@ static inline float read_table(int t, float frame, int m, float phase)
 /* The wave the oscillator reads: A and B mixed at the frame and the mip level, copied out of the
  * tables (in flash) into RAM. Rebuilt every few blocks, or at once when the table, mip or mix changes:
  * reading the tables in flash on every sample stalled the device's cache. */
-static float wave[AX_SIZE];
-static struct { int ta, tb, mip, age; float frame, mix; } built = {-1, -1, -1, 0, -1.0f, -1.0f};
-static void build_wave(int ta, int tb, float frame, int mip, float mix)
+static float waves[2][AX_SIZE];
+static const float *wave = waves[0];
+static struct { int ta, tb, mip, at, back; float frame, mix; } build = {-1, -1, -1, AX_SIZE, 1, 0.0f, 0.0f};
+/* the next wave is built into the other buffer a slice at a time (32 points a block), so no block
+ * carries the whole copy: a whole copy in one block was the device's audio spike */
+static void build_slice(unsigned count)
 {
-    int f0 = (int)frame, f1 = f0 + 1 < AX_FRAMES ? f0 + 1 : f0;
-    float ff = frame - (float)f0;
-    const int8_t *a0 = AX_TABLES[ta][f0][mip], *a1 = AX_TABLES[ta][f1][mip];
-    const int8_t *b0 = AX_TABLES[tb][f0][mip], *b1 = AX_TABLES[tb][f1][mip];
-    for (int i = 0; i < AX_SIZE; i++) {
+    int f0 = (int)build.frame, f1 = f0 + 1 < AX_FRAMES ? f0 + 1 : f0;
+    float ff = build.frame - (float)f0;
+    const int8_t *a0 = AX_TABLES[build.ta][f0][build.mip], *a1 = AX_TABLES[build.ta][f1][build.mip];
+    const int8_t *b0 = AX_TABLES[build.tb][f0][build.mip], *b1 = AX_TABLES[build.tb][f1][build.mip];
+    float *dst = waves[build.back];
+    for (unsigned c = 0; c < count && build.at < AX_SIZE; c++, build.at++) {
+        int i = build.at;
         float a = (float)a0[i] + ((float)a1[i] - (float)a0[i]) * ff;
         float b = (float)b0[i] + ((float)b1[i] - (float)b0[i]) * ff;
-        wave[i] = (a + (b - a) * mix) * (1.0f / 127.0f);
+        dst[i] = (a + (b - a) * build.mix) * (1.0f / 127.0f);
     }
-    built.ta = ta; built.tb = tb; built.mip = mip; built.frame = frame; built.mix = mix; built.age = 0;
+    if (build.at >= AX_SIZE) { wave = dst; build.back ^= 1; }
+}
+static void build_start(int ta, int tb, float frame, int mip, float mix)
+{
+    build.ta = ta; build.tb = tb; build.frame = frame; build.mip = mip; build.mix = mix; build.at = 0;
 }
 
 static void render(float *out, unsigned n)
@@ -201,9 +210,11 @@ static void render(float *out, unsigned n)
     float hz = dv_pitch_hz(dv_clampf(0.5f * (units_start + v.units), 0.0f, 13000.0f)), inc = hz / (float)DV_FS;
     int m = 0;
     while (m < AX_MIPS - 1 && LIMIT[m] * hz > 18000.0f) m++;
-    if (ta != built.ta || tb != built.tb || m != built.mip || k.mix != built.mix
-        || (++built.age >= 8 && frame != built.frame))
-        build_wave(ta, tb, frame, m, k.mix);
+    if (build.ta < 0) { build_start(ta, tb, frame, m, k.mix); build_slice(AX_SIZE); }   /* the first, whole */
+    else if (build.at >= AX_SIZE && (ta != build.ta || tb != build.tb || m != build.mip || k.mix != build.mix
+                                     || frame != build.frame))
+        build_start(ta, tb, frame, m, k.mix);
+    build_slice(32u);
     dv_svf2_set(&v.filter, dv_pitch_hz(dv_clampf(k.cutoff_units + v.fenv * k.env_units, 0.0f, 15500.0f)), k.res);
 
     for (unsigned i = 0; i < n; i++) {
@@ -212,7 +223,7 @@ static void render(float *out, unsigned n)
         float p = v.phase * (float)AX_SIZE;
         int i0 = (int)p, i1 = (i0 + 1) & (AX_SIZE - 1);
         float x = wave[i0] + (wave[i1] - wave[i0]) * (p - (float)i0);
-        x += (dv_sin(x * k.fold_gain) - x) * k.fold_mix;          /* the folder */
+        if (k.fold_mix > 0.0f) x += (dv_sin(x * k.fold_gain) - x) * k.fold_mix;   /* the folder */
 
         if (v.attack) {
             v.env += k.attack_step;

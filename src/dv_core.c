@@ -69,6 +69,7 @@ typedef struct {
     uint8_t page, mute;
     int16_t mix[NMIX];
     float f_low, f_band;                         /* the track filter's state (audio) */
+    float gain_now;                              /* the gain applied, ramping to the level: no zipper, no click */
 } track_t;
 
 static track_t tracks[DV_TRACKS + 2u];
@@ -433,7 +434,9 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
         if (step) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
-            if (tracks[t].machine && tracks[t].machine->render) {
+            /* a muted track that has faded out is not rendered: its sequencer still runs (step), so
+               it comes back in time; mute costs nothing */
+            if (tracks[t].machine && tracks[t].machine->render && !(tracks[t].mute && tracks[t].gain_now <= 0.0f)) {
                 uint32_t t0 = ticker ? ticker() : 0u;
                 tracks[t].machine->render(stems[t] + done, n);
                 if (ticker) part_ticks[t] += ticker() - t0;
@@ -466,12 +469,15 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         }
     }
     for (unsigned t = 0; t < DV_TRACKS; t++) {
-        float gain = tracks[t].mute ? 0.0f : (float)tracks[t].mix[MIX_LEVEL] * 0.01f;
+        float target = tracks[t].mute ? 0.0f : (float)tracks[t].mix[MIX_LEVEL] * 0.01f;
+        target *= target;                                   /* a gentler taper */
+        float gain = tracks[t].gain_now, gain_step = (target - gain) * (1.0f / (float)DV_BLOCK);
+        tracks[t].gain_now = target;
         float delay = (float)tracks[t].mix[MIX_DELAY] * 0.01f, reverb = (float)tracks[t].mix[MIX_REVERB] * 0.01f;
         float mod = (float)tracks[t].mix[MIX_MOD] * 0.01f;
-        gain *= gain;                                       /* a gentler taper */
         float peak = meter[t] * 0.985f;
         for (unsigned i = 0; i < DV_BLOCK; i++) {
+            gain += gain_step;
             float x = stems[t][i] *= gain;         /* the track's own output: level and mute only */
             float mixed = tracks[t].machine == PUMP_EXEMPT ? x : x * duck;
             left[i] += mixed;

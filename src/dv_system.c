@@ -84,9 +84,9 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     char load[40], *p = load;
     if (load_cpu < 0) p = put(p, "NOT MEASURED");
     else {
-        p = put(p, "CPU "); p = put_number(p, (unsigned)load_cpu);
+        p = put_number(p, (unsigned)load_cpu);
         if (load_peak >= 0) { p = put(p, "/"); p = put_number(p, (unsigned)load_peak); }
-        p = put(p, "%  LATE "); p = put_number(p, load_late);
+        p = put(p, "%  LATE "); p = put_number(p, load_late > 9999u ? 9999u : load_late);
     }
     /* every other 2 s: where the time goes, the six tracks and the master (FX), in percent */
     if (dv_part_load(0) >= 0 && ((int)(dv_ui_time() * 0.5f) & 1)) {

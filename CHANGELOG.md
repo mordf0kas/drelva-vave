@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Device audio load, from Diogo's SYSTEM photo (tracks 11 20 5 9 5 2 FX13, peak 98 %, LATE 2987, tracks
+  2-6 muted, Mini Axiom on 2): a muted track that has faded out is no longer rendered (its sequencer
+  still steps), and every track's gain ramps over the block (no click on mute or level). Mini Axiom
+  builds its wave a slice a block (32 points) into a second buffer instead of the whole wave in one
+  block every 8 (that block was the spike); its folder is skipped at FOLD 0. Elastico works out its
+  pitch and filter every 8 samples. SYSTEM drops the word CPU so the line no longer runs into AUDIO.
 - SYSTEM's AUDIO line now alternates every 2 s with where the audio time goes: tracks 1 to 6 and the
   master (FX), in percent of the budget (`dv_set_ticker`, `dv_part_load`; the device passes its timer).
   Diogo sees LATE 4763 and spikes from power-on on the device; fm1-emu shows 5 6 4 8 2 5 FX9.
