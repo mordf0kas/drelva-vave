@@ -36,7 +36,7 @@ static dv_param_t PARAMS[NPARAM] = {   /* (TARGET's range follows the tracks: dv
     {"TIME", 0, 5, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
     {"SIZE", 0, 100, 68, 0},   {"DAMP", 0, 100, 50, 0},   {"RETURN", 0, 100, 60, 0},
     {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 12, 0}, {"PUMP", 0, 100, 35, 0},
-    {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"MIX", 0, 100, 0, 0},
+    {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"RETURN", 0, 100, 70, 0},
     {"NOTE", 0, 11, 9, NOTES},  {"DECAY", 0, 100, 55, 0}, {"BRIGHT", 0, 100, 40, 0}, {"MIX", 0, 100, 0, 0},
     {"AMOUNT", 0, 100, 40, 0},  {"RELEASE", 0, 100, 35, 0}, {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},
     LFO_PARAMS(0), LFO_PARAMS(1), LFO_PARAMS(2), LFO_PARAMS(3),
@@ -246,9 +246,8 @@ static void modulate(float *l, float *r)
     mod_pos++;
     mod_phase += k.m_rate;
     if (mod_phase >= 1.0f) mod_phase -= 1.0f;
-    float m = k.m_mix;
-    *l = in[0] * (1.0f - 0.35f * m) + wet[0] * 0.5f * m;
-    *r = in[1] * (1.0f - 0.35f * m) + wet[1] * 0.5f * m;
+    *l = wet[0];                                 /* a return: the effect alone, the dry is in the mix */
+    *r = wet[1];
 }
 
 static float corpus_channel(unsigned c, float x)
@@ -285,7 +284,8 @@ static float glue_gain(float l, float r)
     return 1.0f + k.g_mix * (g - 1.0f);
 }
 
-void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, float *right, float step_len)
+void dv_fx_process(const float *to_delay, const float *to_reverb, const float *to_mod, float *left, float *right,
+                   float step_len)
 {
     static const uint8_t steps[6] = {1, 2, 3, 4, 6, 8};
     uint32_t delay = (uint32_t)(step_len * (float)steps[values[D_TIME]]);
@@ -312,7 +312,12 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
         float l = left[i] + echo * k.d_return + reverb_channel(0, wet_in) * k.r_return;
         float r = right[i] + echo * k.d_return + reverb_channel(1, wet_in) * k.r_return;
 
-        if (mod_on) modulate(&l, &r);
+        if (mod_on) {                            /* MOD is a send: only what the tracks' MOD knobs send */
+            float ml = to_mod[i], mr = to_mod[i];
+            modulate(&ml, &mr);
+            l += ml * k.m_mix;
+            r += mr * k.m_mix;
+        }
         if (corpus_on) {
             float m = k.c_mix;
             float cl = corpus_channel(0, l), cr = corpus_channel(1, r);

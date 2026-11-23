@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Master MOD (chorus, flanger, phaser) is now a send/return (Diogo: keep the beat out of the chorus).
+  KNOB 4 on every MIX page is the MOD send (default 0); MOD's MIX knob became RETURN (default 70).
+  Machines are loaded with the REC menu only; the LOAD knob is gone. Presets: version 3 keeps four
+  mix values; version 2 presets still load (MOD send 0).
+- Reese again (Diogo: still not right): square waves (odd harmonics only) on E1 with the fundamental
+  high-passed away, as measured on his "dark wub" reference (D1, harmonics 3, 5, 7...), level wub on
+  the LFO.
 - Breaks: the keyboard is the step editor on every page (Diogo: on the keys, no menu diving). White
   keys: the 16 steps of the bar; black keys: KICK, SNARE, GHOST, HAT, OPEN, RIDE, ACCENT, BAR 1, BAR 2,
   CLEAR, COPY. The keys light the drum's steps with the playing step blinking through (new optional

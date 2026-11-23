@@ -7,9 +7,8 @@
  *   FX SCL ENV LFO EDIT GLO   tracks 1..6; with HOME held: mute
  *   ARP             the master section (delay, reverb, output); again: SYSTEM (clock, links, panel)
  *   SELECT          track (or the preset slot while PRESETS is open)
- *   OCT- / OCT+     page; the last page of every track is MIX: level, the two sends, and
- *                   LOAD, which loads another machine on the track (one that is on
- *                   another track changes places with this one)
+ *   OCT- / OCT+     page; the last page of every track is MIX: level and the three sends,
+ *                   DELAY, REVERB and MOD (the master's chorus / flanger / phaser as a return)
  *   KNOB 1..4       the four parameters of the page
  *   ALGORITHM       tempo
  *   PRESETS         level of the track
@@ -56,9 +55,9 @@ void dv_set_os(unsigned which)
     MACHINES = os ? MACHINES_BRK : MACHINES_DV;
     NMACHINE = os ? sizeof MACHINES_BRK / sizeof MACHINES_BRK[0] : sizeof MACHINES_DV / sizeof MACHINES_DV[0];
 }
-enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, NMIX };
+enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, MIX_MOD, NMIX };
 static const dv_param_t MIX_PARAMS[NMIX] = {
-    {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}};
+    {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}, {"MOD", 0, 100, 0, 0}};
 
 typedef struct {
     const dv_machine_t *machine;
@@ -97,7 +96,7 @@ float dv_meter_out(unsigned channel) { return meter_out[channel & 1u]; }
 /* "DV" version, tempo, then for each track and the master: machine id (0: none), parameter
  * count, mute, the three mix values and the parameters, 16-bit little-endian. A machine whose
  * parameter count differs from the stored one keeps its current values. */
-#define PRESET_VERSION 2u
+#define PRESET_VERSION 3u                /* 3: four mix values (MOD send); 2 had three */
 static uint8_t preset_data[DV_PRESET_BYTES];
 
 static unsigned put16(uint8_t *p, unsigned at, int v)
@@ -129,10 +128,11 @@ static int preset_unpack(const uint8_t *p, unsigned size)
 {
     dv_mod_forget();                            /* what loads are the knobs' own values */
     unsigned at = 4;
-    if (size < 6u || p[0] != 'D' || p[1] != 'V' || p[2] != PRESET_VERSION) return 0;
+    if (size < 6u || p[0] != 'D' || p[1] != 'V' || (p[2] != PRESET_VERSION && p[2] != 2u)) return 0;
+    unsigned nmix = p[2] == 2u ? 3u : NMIX;
     bpm = (int16_t)get16(p, at); at += 2u;
     if (bpm < 60 || bpm > 200) bpm = 134;
-    for (unsigned t = 0; t <= DV_TRACKS && at + 3u + 2u * NMIX <= size; t++) {
+    for (unsigned t = 0; t <= DV_TRACKS && at + 3u + 2u * nmix <= size; t++) {
         unsigned id = p[at++], count = p[at++];
         if (t < DV_TRACKS) {                    /* an id this build does not have: the track keeps its machine */
             const dv_machine_t *stored = 0;
@@ -146,7 +146,8 @@ static int preset_unpack(const uint8_t *p, unsigned size)
         }
         const dv_machine_t *m = tracks[t].machine;
         tracks[t].mute = p[at++] & 1u;
-        for (unsigned i = 0; i < NMIX; i++, at += 2u) {
+        for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = 0;
+        for (unsigned i = 0; i < nmix; i++, at += 2u) {
             int v = get16(p, at);
             tracks[t].mix[i] = (int16_t)(v < 0 ? 0 : v > 100 ? 100 : v);
         }
@@ -182,7 +183,7 @@ void dv_init(void)
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
         {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
         {&DV_BREAKS, &DV_REESE, &DV_ATMOS, &DV_HOOVER, &DV_KEYS, &DV_FX, &DV_MASTER, &DV_SYSTEM}};
-    /* level, delay send, reverb send */
+    /* level, delay send, reverb send (the MOD send starts at 0)*/
     static const int16_t mixes[2][DV_TRACKS + 2u][NMIX] = {
         {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
         {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
@@ -220,9 +221,8 @@ static unsigned machine_number(const dv_machine_t *m)
         if (MACHINES[i] == m) return i + 1u;
     return 0;
 }
-/* LOAD as a list: turning KNOB 4 on MIX opens a list over the picture with only the machines no other
- * track holds (and EMPTY), and moves through it; the choice loads when the knob has rested 0.7 s, or at
- * once on leaving the page. So a turn never takes a machine away from another track. */
+/* the MACHINE menu (REC): the cursor moves only through the machines no other track holds (and EMPTY),
+ * and the choice loads on REC or SEQ, so it never takes a machine away from another track. */
 static int load_cursor = -1;                     /* machine number in the open list (0: EMPTY); -1: closed */
 static uint8_t menu_open;                        /* the REC menu: waits for REC or SEQ, never loads by itself */
 static uint8_t load_track;
@@ -362,10 +362,6 @@ void dv_encoder(unsigned id, int delta)
         if (selected < MASTER) t->mix[MIX_LEVEL] = (int16_t)clampi(t->mix[MIX_LEVEL] + delta, 0, 100);
     } else if (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {
         int16_t *value = 0;
-        if (is_mix_page(t) && id == DV_ENC_KNOB4) {
-            load_list_turn(t, delta);
-            return;
-        }
         const dv_param_t *d = knob_param(t, id - DV_ENC_KNOB1, &value);
         if (!d) return;
         int turn = delta * (delta > 2 || delta < -2 ? 3 : 1);   /* fast turns go further */
@@ -394,7 +390,7 @@ static void advance_step(void)
 
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 {
-    static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK];
+    static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
     unsigned done = 0;
     if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
@@ -413,12 +409,13 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         }
         done += n;
     }
-    for (unsigned i = 0; i < DV_BLOCK; i++) left[i] = to_delay[i] = to_reverb[i] = 0.0f;
+    for (unsigned i = 0; i < DV_BLOCK; i++) left[i] = to_delay[i] = to_reverb[i] = to_mod[i] = 0.0f;
     float duck = 1.0f - pump_env * dv_fx_pump();
     pump_env *= 0.9717f;                        /* per block: back up in about 230 ms */
     for (unsigned t = 0; t < DV_TRACKS; t++) {
         float gain = tracks[t].mute ? 0.0f : (float)tracks[t].mix[MIX_LEVEL] * 0.01f;
         float delay = (float)tracks[t].mix[MIX_DELAY] * 0.01f, reverb = (float)tracks[t].mix[MIX_REVERB] * 0.01f;
+        float mod = (float)tracks[t].mix[MIX_MOD] * 0.01f;
         gain *= gain;                                       /* a gentler taper */
         float peak = meter[t] * 0.985f;
         for (unsigned i = 0; i < DV_BLOCK; i++) {
@@ -427,13 +424,14 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
             left[i] += mixed;
             to_delay[i] += mixed * delay;
             to_reverb[i] += mixed * reverb;
+            to_mod[i] += mixed * mod;
             if (x < 0.0f) x = -x;
             if (x > peak) peak = x;
         }
         meter[t] = peak;
     }
     for (unsigned i = 0; i < DV_BLOCK; i++) right[i] = left[i];
-    dv_fx_process(to_delay, to_reverb, left, right, dv_clock_step_len());
+    dv_fx_process(to_delay, to_reverb, to_mod, left, right, dv_clock_step_len());
     for (unsigned c = 0; c < 2u; c++) {
         const float *out = c ? right : left;
         float peak = meter_out[c] * 0.985f;
@@ -484,13 +482,10 @@ float dv_ui_dt(void) { return ui_dt; }
 float dv_ui_time(void) { return ui_time; }
 float dv_ease(float x, float target, float tau) { return x + (target - x) * (ui_dt / (tau + ui_dt)); }
 
-static const dv_param_t LOAD_PARAM = {"LOAD", 0, 1, 0, 0};
 
 static float knob_target(track_t *t, unsigned kn)
 {
     int16_t *value = 0;
-    if (is_mix_page(t) && kn == 3u)
-        return (float)(load_cursor >= 0 ? (unsigned)load_cursor : machine_number(t->machine)) / (float)NMACHINE;
     const dv_param_t *d = knob_param(t, kn, &value);
     if (!d || d->max == d->min) return 0.0f;
     return (float)(*value - d->min) / (float)(d->max - d->min);
@@ -649,12 +644,6 @@ static void draw_main(uint16_t *fb)
     for (unsigned kn = 0; kn < 4u; kn++) {
         int cx = 33 + (int)kn * 58;
         int16_t *value = 0;
-        if (is_mix_page(t) && kn == 3u) {           /* which machine the track has loaded */
-            knob(fb, (float)cx, 184.0f, &LOAD_PARAM, anim_knob[kn]);
-            dv_text(fb, DV_FONT_SMALL, cx, 206, 1, m ? m->short_name : "NONE", DV_C_TEXT);
-            dv_text(fb, DV_FONT_SMALL, cx, 223, 1, LOAD_PARAM.name, DV_C_DIM);
-            continue;
-        }
         const dv_param_t *d = knob_param(t, kn, &value);
         if (!d) {
             dv_arc(fb, (float)cx, 184.0f, 15.0f, 4.0f, 0.625f, 1.375f, DV_C_PANEL);
@@ -674,12 +663,12 @@ static void draw_main(uint16_t *fb)
 static void draw_menu(uint16_t *fb)
 {
     char buf[4];
-    int rows = (int)NMACHINE + 1, row = rows > 13 ? 11 : 13, h = rows * row + 26, y0 = 120 - h / 2;
+    int rows = (int)NMACHINE + 1, row = rows > 14 ? 12 : 14, h = rows * row + 26, y0 = 120 - h / 2;
     dv_rframe(fb, 24, y0, 192, h, 8, DV_C_LIME, DV_C_BASE);
     dv_text(fb, DV_FONT_SMALL, 120, y0 + 6, 1, "MACHINE", DV_C_LIME);
     for (int n = 0; n < rows; n++) {
         int y = y0 + 22 + n * row, mine = n == load_cursor, free = machine_free((unsigned)n, &tracks[load_track]);
-        if (mine) dv_rrect(fb, 32, y - 4, 176, row, 4, DV_C_LIME);
+        if (mine) dv_rrect(fb, 32, y, 176, 15, 4, DV_C_LIME);       /* the font is 14 rows tall */
         dv_text(fb, DV_FONT_SMALL, 40, y, 0, n ? MACHINES[n - 1]->name : "EMPTY",
                 mine ? DV_C_BASE : free ? DV_C_TEXT : DV_C_FAINT);
         if (!free)

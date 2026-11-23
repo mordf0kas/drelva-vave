@@ -116,7 +116,8 @@ float dv_meter_out(unsigned channel);      /* recent peak of the mix, left / rig
 unsigned dv_fx_mem_size(void);             /* bytes of delay/reverb memory the platform must provide */
 void dv_fx_attach(void *mem);              /* once, before audio starts; 4-byte aligned; no FX until then */
 float dv_fx_pump(void);                    /* 0..1: how far each beat ducks the tracks without the kick */
-void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, float *right, float step_len);
+void dv_fx_process(const float *to_delay, const float *to_reverb, const float *to_mod, float *left, float *right,
+                   float step_len);
 
 /* preset storage, provided by the platform: bytes read (0: empty slot), 1 on a successful write */
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size);

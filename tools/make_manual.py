@@ -303,10 +303,13 @@ def build():
                      ["LEVEL", "Track level (the same value PRESETS turns)."],
                      ["DELAY", "How much of the track goes to the master delay."],
                      ["REVERB", "How much goes to the master reverb."],
-                     ["LOAD", "Which machine the track holds. Turning it opens a list over the picture with the machines no "
-                             "other track holds (and EMPTY); the one in the middle loads when the knob rests for 0.7 s, "
-                             "or at once on OCT- / OCT+. A machine on another track is never taken from it."],
+                     ["MOD", "How much goes to the master's MOD (chorus, flanger or phaser). MOD is a return: only "
+                            "the tracks that send to it are modulated, so the beat can stay dry."],
                  ], [22, 96]),
+                 Spacer(1, 4),
+                 p("<b>Loading a machine:</b> press <b>REC</b>. The MACHINE menu lists every machine of the OS; SELECT or "
+                   "any knob moves, REC or SEQ loads, OCT- closes. A machine on another track is greyed with its "
+                   "track number and passed over, so it is never taken from that track."),
                  Spacer(1, 4),
                  p("Each machine exists once. If you load a machine that another track is holding, the two tracks "
                    "<b>change places</b>: the other track gets the machine you had. Nothing is lost, and every "
@@ -326,7 +329,7 @@ def build():
                 "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
                 "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
                 "a millisecond from where the last one is, so notes that overlap do not click. Played by an "
-                "eight-stage sequencer in the manner of the ML-185. Not on a track at switch-on; load it with LOAD.",
+                "eight-stage sequencer in the manner of the ML-185. Not on a track at switch-on; load it with REC (the MACHINE menu).",
                 [["SEQ", "STAGES how many play", "SCALE Phrygian, Minor, Fifths, Roots", "OCTS 1 or 2",
                   "SEED which pattern"],
                  ["VOICE", "P.ENV pitch drop, semitones", "P.DEC how fast it drops", "DECAY", "TONE"],
@@ -388,7 +391,7 @@ def build():
                 "voice and the loop picks its pitch: METAL an inharmonic FM hit, BREAK noise through a band the "
                 "loop retunes, DRONE a saw through a screaming low-pass gliding between notes. Odd LENGTHs and "
                 "different DIVs drift against the bar; DRONE at 1/4 under METAL at 1/16 gives the half-time pull "
-                "of downtempo and drum and bass over techno. Not on a track at switch-on; load it with LOAD.",
+                "of downtempo and drum and bass over techno. Not on a track at switch-on; load it with REC (the MACHINE menu).",
                 [["METAL", "LOCK", "DENSITY", "LENGTH 2 to 16", "DIV 1/16, 1/8, 1/4, 3/16"],
                  ["BREAK", "LOCK", "DENSITY", "LENGTH", "DIV"],
                  ["DRONE", "LOCK", "DENSITY", "LENGTH", "DIV"],
@@ -404,7 +407,7 @@ def build():
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
                 "and gate modes, not from a grid, and the pattern is as long as its pulses add up to. Not on a "
-                "track at switch-on; load it with LOAD.",
+                "track at switch-on; load it with REC (the MACHINE menu).",
                 [["PLAY", "CUTOFF", "RESO", "ENV filter envelope amount", "DECAY"],
                  ["STAGE", "STAGE which stage you are editing, 1 to 8", "PITCH semitones, -12 to +24",
                   "PULSES how long the stage lasts, 1 to 8", "GATE Rest, Single, Multi, Hold"],
@@ -473,7 +476,7 @@ def build():
                 "at the same position, a wave folder, a resonant low-pass with its own envelope and a modal "
                 "resonator (the first three modes of a struck bar, tuned to the note). It plays its own "
                 "generative line, and EVOLVE lets that line change a step now and then, so it keeps moving on "
-                "its own. Not on a track at switch-on; load it with LOAD.",
+                "its own. Not on a track at switch-on; load it with REC (the MACHINE menu).",
                 [["TABLE", "WAVE A", "WAVE B", "A/B mix of the two", "POS position in the tables"],
                  ["TONE", "FOLD wave folder", "CUTOFF", "RESO", "ENV filter envelope amount"],
                  ["NOTES", "SEED which line", "HITS notes in 16 steps", "LENGTH steps before the line repeats, 3 to 16",
@@ -489,7 +492,7 @@ def build():
     add(machine("Prisma", "prisma", PLAY + ["b4", "b1", "b1", "e5:-2", "b0", "b0", "b0", "b0", "r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
-                "line, like Mini Axiom. Not on a track at switch-on; load it with LOAD.",
+                "line, like Mini Axiom. Not on a track at switch-on; load it with REC (the MACHINE menu).",
                 [["MODEL", "MODEL", "HARM", "TIMBRE", "MORPH"],
                  ["NOTES", "SEED", "HITS", "LENGTH 3 to 16", "SCALE"],
                  ["GATE", "DECAY how fast the gate closes", "COLOR a VCA (left) to a filter (right)",
@@ -506,7 +509,7 @@ def build():
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b1", "b1", "e5:-1", "b0", "b0", "b0", "r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
-                "Not on a track at switch-on; load it with LOAD. It wants the delay: turn up DELAY on its MIX page.",
+                "Not on a track at switch-on; load it with REC (the MACHINE menu). It wants the delay: turn up DELAY on its MIX page.",
                 [["CHORD", "CHORD Min, Min7, Min9, Dub, Sus4, 5th, Min11", "RHYTHM Off, Dub, Push, 3/16, One, Man "
                   "(only SEQ)", "PROG chord per bar: Stay, i-VI, i-iv, i-VII, Fall", "ROOT semitones"],
                  ["FILTER", "CUTOFF", "ENV how far the stab opens it", "DECAY", "RESO"],
@@ -545,7 +548,7 @@ def build():
                      ["DELAY", "TIME 1/16, 1/8, 3/16, 1/4, 3/8, 1/2, locked to the tempo", "FEEDBK repeats",
                       "TONE how dark the repeats get", "RETURN delay level"],
                      ["REVERB", "SIZE", "DAMP", "RETURN reverb level", "-"],
-                     ["MOD", "TYPE Chorus, Flanger, Phaser", "RATE of the sweep", "DEPTH", "MIX 0 is off"],
+                     ["MOD", "TYPE Chorus, Flanger, Phaser", "RATE of the sweep", "DEPTH", "RETURN level of what the tracks send (MOD on MIX)"],
                      ["CORPUS", "NOTE the resonator's pitch, C to B", "DECAY from a knock to a long ring",
                       "BRIGHT how much the upper modes sing", "MIX 0 is off"],
                      ["OUTPUT", "FILTER left of centre closes a low-pass; right opens a high-pass; centre is off",
@@ -557,7 +560,7 @@ def build():
                      ["EVOLVE", "EVOLVE the chance, each bar, that an LFO changes on its own", "SEED", "-", "-"],
                  ], [18, 27, 24, 27, 24]),
                  Spacer(1, 4),
-                 p("What reaches the delay and the reverb is set per track, on its MIX page. With all sends at 0 "
+                 p("What reaches the delay, the reverb and MOD is set per track, on its MIX page. With all sends at 0 "
                    "the effects are silent whatever RETURN says. PUMP is the sidechain of a techno mix; it acts on "
                    "the stereo mix only, so the separate track outputs are not ducked. The picture shows the six track meters and, on "
                    "the right, the left and right output; on GLUE a last bar hangs from the top: the gain the compressor takes off. "
