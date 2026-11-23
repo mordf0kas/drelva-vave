@@ -21,12 +21,15 @@ static uint8_t ext_locked, ext_tick;             /* ext_tick: 0..5 inside the 1/
 static volatile uint8_t ext_phase_pending, ext_first_step, ext_align;
 static int32_t ext_steps, int_steps;             /* 1/16 boundaries: the master's, ours */
 static float ext_phase_ago;        /* how long before this block the master's 1/16 boundary was, in samples */
+static float ext_jitter;           /* how far ticks land from the fitted line, smoothed, in samples */
 
 int dv_is_playing(void) { return playing; }
 int dv_clock_is_external(void) { return ext_locked; }
 uint32_t dv_clock_now(void) { return now; }
 float dv_clock_step_len(void) { return step_len_now; }
 uint32_t dv_last_step_sample(void) { return last_step_at; }
+int dv_clock_ext_tenths(void) { return ext_locked ? (int)((float)DV_FS * 25.0f / ext_period + 0.5f) : 0; }
+float dv_clock_jitter_ms(void) { return ext_jitter * (1000.0f / (float)DV_FS); }
 int dv_clock_ext_bpm(void) { return ext_locked ? (int)((float)DV_FS * 2.5f / ext_period + 0.5f) : 0; }
 
 float dv_step_phase(void)
@@ -71,6 +74,8 @@ static void ext_add_tick(uint32_t at)
         }
         float mx = sx / fn, my = sy / fn;
         fitted = (float)(int32_t)(base - now) + my + measured * ((float)(n - 1u) - mx);
+        float off = (float)(int32_t)(at - now) - fitted;
+        ext_jitter += ((off < 0.0f ? -off : off) - ext_jitter) * 0.02f;
     }
     if (ext_tick == 0) { ext_phase_pending = 1; ext_phase_ago = -fitted; }
     ext_tick = (uint8_t)((ext_tick + 1u) % 6u);

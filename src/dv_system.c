@@ -55,6 +55,10 @@ static void init(void)
 static int load_cpu = -1;
 static unsigned load_late;
 void dv_set_load(int cpu_percent, unsigned late) { load_cpu = cpu_percent; load_late = late; }
+static int load_peak = -1;
+void dv_set_load_peak(int cpu_percent) { load_peak = cpu_percent; }
+static const char *clock_input;
+void dv_set_clock_input(const char *name) { clock_input = name; }
 static const char *bt_status;
 static int bt_connected;
 void dv_set_bluetooth(const char *status, int connected) { bt_status = status; bt_connected = connected; }
@@ -79,10 +83,23 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     const char *state[4];
     char load[24], *p = load;
     if (load_cpu < 0) p = put(p, "NOT MEASURED");
-    else { p = put(p, "CPU "); p = put_number(p, (unsigned)load_cpu); p = put(p, "%  LATE "); p = put_number(p, load_late); }
+    else {
+        p = put(p, "CPU "); p = put_number(p, (unsigned)load_cpu);
+        if (load_peak >= 0) { p = put(p, "/"); p = put_number(p, (unsigned)load_peak); }
+        p = put(p, "%  LATE "); p = put_number(p, load_late);
+    }
     *p = 0;
     state[3] = load;
-    state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? "FOLLOWING" : "INTERNAL, LISTENING";
+    /* following: where from, the tempo to a tenth and how unevenly the ticks come ("BT 134.0 +-3MS") */
+    char clock[28], *q = clock;
+    if (dv_clock_is_external()) {
+        int t = dv_clock_ext_tenths();
+        q = put(q, clock_input ? clock_input : "EXT"); q = put(q, " ");
+        q = put_number(q, (unsigned)(t / 10)); q = put(q, "."); q = put_number(q, (unsigned)(t % 10));
+        q = put(q, "  +-"); q = put_number(q, (unsigned)(dv_clock_jitter_ms() + 0.5f)); q = put(q, "MS");
+    }
+    *q = 0;
+    state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? clock : "INTERNAL, LISTENING";
     /* full-speed USB carries at most 1023 bytes a millisecond: 8 channels fit at 16 bits
        (720 B), at 24 bits only the 6 tracks do (810 B), so the mix is left out there */
     state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : "TRACKS 1-4";   /* Melodee's descriptor: 2 or 4 inputs */

@@ -88,6 +88,10 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
 int dv_setting(unsigned which);
 void dv_system_save(void);                 /* writes the settings if they changed */
 void dv_set_load(int cpu_percent, unsigned late);
+void dv_set_load_peak(int cpu_percent);   /* the worst block of the last seconds, for SYSTEM */
+void dv_set_clock_input(const char *name); /* where the followed clock comes from: "USB", "TRS", "BT" */
+int dv_clock_ext_tenths(void);             /* the followed tempo in tenths of a BPM; 0: not following */
+float dv_clock_jitter_ms(void);            /* how unevenly its ticks arrive, on average */
 /* the modulation matrix (dv_mod.c): call from the main loop often (it acts at most every 5 ms) */
 void dv_mod_tick(void);
 int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value);   /* a modulated knob's own value */

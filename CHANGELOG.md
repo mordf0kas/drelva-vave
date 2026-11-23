@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SYSTEM shows what the clock follower sees: the input (USB, TRS, BT), the tempo to a tenth and how
+  unevenly the ticks arrive (`BT 134.0 +-3MS`), and AUDIO adds the worst block of the last two
+  seconds (`CPU 45/80%`), to find on the device why the sync wanders.
+
 - One image, several OSes, chosen at power-on: a menu lists them (Drelva Vave, Ecossistema), the one
   started last is marked; OCT-/OCT+ or SELECT move, PLAY starts at once, else it starts after 3 s. The
   choice is kept; each OS keeps its own presets and settings. The core picks its machines at run time

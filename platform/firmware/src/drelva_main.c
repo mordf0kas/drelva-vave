@@ -401,6 +401,14 @@ static void fm1_main(void)
         drelva_ble();
 #endif
         dv_set_load((int)(drelva_cpu_q8 * 100u / 256u), drelva_late);
+        {   /* the worst block of the last two seconds, and where the clock comes from */
+            static uint32_t peak_ms, peak_us;
+            if (drelva_max_us > peak_us) peak_us = drelva_max_us;
+            dv_set_load_peak((int)(peak_us * 100u / (HALF_FRAMES * 1000000u / FS)));
+            if (fm1_ms - peak_ms > 2000u) { peak_ms = fm1_ms; peak_us = 0; drelva_max_us = 0; }
+            static const char *const inputs[4] = {"EXT", "USB", "TRS", "BT"};
+            dv_set_clock_input(inputs[drelva_clock_src & 3u]);
+        }
         drelva_leds();
         drelva_screen();
         while (fm1_ms - m < 33u)                 /* ~30 frames a second at most */
