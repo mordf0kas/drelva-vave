@@ -450,7 +450,11 @@ uint32_t dv_led_buttons(void)
     return (playing ? 1u << DV_BTN_PLAY : 0u) | (preset_open ? 1u << DV_BTN_SAVE : 0u)
          | (selected >= MASTER ? 1u << DV_BTN_ARP : 1u << (DV_BTN_FX + selected));
 }
-uint32_t dv_led_keys(void) { return 0; }
+uint32_t dv_led_keys(void)
+{
+    const dv_machine_t *m = selected < MASTER && !menu_open && !preset_open ? tracks[selected].machine : 0;
+    return m && m->leds ? m->leds() : 0u;
+}
 
 /* ------------------------------------------------------------------ screen --- */
 static const char *number(int v, char *buf)

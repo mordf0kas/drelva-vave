@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
-/* Reese: the drum and bass bass. Three saws a little apart (DETUNE) beat against each other so the
- * tone turns over and over; a resonant low-pass wobbles with a synced LFO (MOVE, RATE: from 1/8 to 4
- * bars, a wub on the beat by default) and opens with each note (ENV); DRIVE grinds it. Notes hold at
- * SUSTAIN until the next one, as the dark drum and bass wubs do; they fade when the transport stops. It plays its own half-time line, long notes that slide into each
- * other, in a dark scale from SEED: NOTES sets how many in two bars, SLIDE how often they glide.
- * SEQ rolls a new line; the keys move the root. Notes rise over a few milliseconds and the saws are
- * never restarted: no clicks. */
+/* Reese: the drum and bass bass. Two saws a few cents apart (DETUNE) beat slowly against each other
+ * so the tone turns over and over; a sine on the root holds it in tune; DRIVE roughens them before the
+ * filter, so it stays dark. A 24 dB low-pass (CUTOFF, RESO) wobbles with a synced LFO (MOVE, RATE: 1/8
+ * to 4 bars, a wub on the beat by default) and opens with each note (ENV). It plays its own half-time
+ * line, mostly the root, long notes that slide into each other (NOTES in two bars, SLIDE how often they
+ * glide); notes hold at SUSTAIN until the next one and fade when the transport stops. SEQ rolls a new
+ * line; the keys move the root. Notes rise over a few milliseconds and the saws are never restarted:
+ * no clicks. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -16,9 +17,9 @@ enum { DETUNE, CUTOFF, RESO, DRIVE, ENV, MOVE, RATE, DECAY /* SUSTAIN */, SEED, 
 static const char *const SCALES[3] = {"MINOR", "PHRYG", "ROOT+5"};
 static const char *const RATES[6] = {"1/8", "1/4", "1/2", "1 BAR", "2 BAR", "4 BAR"};
 static const dv_param_t PARAMS[NPARAM] = {
-    {"DETUNE", 0, 100, 45, 0}, {"CUTOFF", 0, 100, 35, 0}, {"RESO", 0, 100, 40, 0}, {"DRIVE", 0, 100, 35, 0},
+    {"DETUNE", 0, 100, 40, 0}, {"CUTOFF", 0, 100, 45, 0}, {"RESO", 0, 100, 25, 0}, {"DRIVE", 0, 100, 40, 0},
     {"ENV", 0, 100, 45, 0},    {"MOVE", 0, 100, 65, 0},   {"RATE", 0, 5, 1, RATES}, {"SUSTAIN", 0, 100, 75, 0},
-    {"SEED", 0, 127, 9, 0},    {"NOTES", 1, 8, 4, 0},     {"SLIDE", 0, 100, 40, 0}, {"SCALE", 0, 2, 1, SCALES},
+    {"SEED", 0, 127, 9, 0},    {"NOTES", 1, 8, 3, 0},     {"SLIDE", 0, 100, 40, 0}, {"SCALE", 0, 2, 1, SCALES},
     {"OCTAVE", -1, 1, 0, 0},   {"LEVEL", 0, 100, 80, 0},
 };
 static const int8_t LAYOUT[4][4] = {{DETUNE, CUTOFF, RESO, DRIVE}, {ENV, MOVE, RATE, DECAY},
@@ -33,12 +34,12 @@ static volatile int8_t root;
 static struct { float detune, cutoff_oct, res, drive, env_amt, move, sustain, level; } k;
 static struct {
     float ph[3], hz, target, glide, amp, peak, att, fenv, lfo, lfo_inc;
-    dv_svf2_t filter;
+    dv_svf2_t filter, filter2;
 } v;
 
 static void generate(void)
 {
-    static const int8_t scales[3][5] = {{0, 3, 5, 7, 10}, {0, 1, 3, 7, 8}, {0, 0, 7, -5, 12}};
+    static const int8_t scales[3][5] = {{0, 0, 3, 7, -2}, {0, 0, 1, 3, 7}, {0, 0, 7, -5, 12}};   /* mostly the root */
     dv_rng_t r = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
     for (int i = 0; i < NSTEP; i++) { line_note[i] = -128; line_slide[i] = 0; }
     int n = values[NOTES];
@@ -52,10 +53,10 @@ static void generate(void)
 
 static void update(void)
 {
-    k.detune = (float)values[DETUNE] * 0.00025f;                 /* up to 2.5 % apart */
+    k.detune = (float)values[DETUNE] * 0.00006f;                 /* up to 0.6 % apart, about 10 cents */
     k.cutoff_oct = (float)values[CUTOFF] * 0.06f;
-    k.res = (float)values[RESO] * 1.1f;
-    k.drive = 1.0f + (float)values[DRIVE] * 0.06f;
+    k.res = (float)values[RESO] * 0.7f;
+    k.drive = 1.0f + (float)values[DRIVE] * 0.04f;
     k.env_amt = (float)values[ENV] * 0.04f;
     k.move = (float)values[MOVE] * 0.025f;
     k.sustain = (float)values[DECAY] * 0.01f;
@@ -94,6 +95,7 @@ static void render(float *out, unsigned n)
     if (v.lfo >= 1.0f) v.lfo -= 1.0f;
     float oct = k.cutoff_oct + k.move * dv_sin(v.lfo) + k.env_amt * v.fenv;
     dv_svf2_set(&v.filter, 50.0f * dv_exp2(dv_clampf(oct, 0.0f, 7.0f)), k.res);
+    v.filter2.f = v.filter.f; v.filter2.q = 1.2f;                    /* the second pole pair, no resonance */
     v.fenv *= 0.985f;
     /* after the rise the note settles to SUSTAIN and holds; stopped, it fades in about 80 ms */
     float hold = dv_is_playing() ? v.peak * k.sustain : 0.0f, settle = dv_is_playing() ? 0.9998f : 0.9994f;
@@ -103,14 +105,15 @@ static void render(float *out, unsigned n)
         if (v.hz <= 0.0f) v.hz = v.target;
         v.hz += (v.target - v.hz) * v.glide;
         float sum = 0.0f;
-        static const float spread[3] = {-1.0f, 0.0f, 1.0f};
-        for (int o = 0; o < 3; o++) {
-            float inc = v.hz * (1.0f + spread[o] * k.detune) * inv;
+        for (int o = 0; o < 2; o++) {
+            float inc = v.hz * (1.0f + (o ? k.detune : -k.detune)) * inv;
             v.ph[o] += inc; if (v.ph[o] >= 1.0f) v.ph[o] -= 1.0f;
             sum += dv_saw_blep(v.ph[o], inc);
         }
-        float x = dv_svf2_lp(&v.filter, sum * 0.35f);
-        out[i] = dv_softclip(dv_softclip(x * k.drive) * v.amp * wub * k.level * 2.3f);
+        v.ph[2] += v.hz * inv; if (v.ph[2] >= 1.0f) v.ph[2] -= 1.0f;
+        float x = dv_softclip(sum * 0.4f * k.drive) + dv_sin(v.ph[2]) * 0.1f;
+        x = dv_svf2_lp(&v.filter2, dv_svf2_lp(&v.filter, x));
+        out[i] = dv_softclip(x * v.amp * wub * k.level * 2.0f);
     }
 }
 
@@ -135,5 +138,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_REESE = {
     "REESE", "REESE", 14, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual,
+    action, key, visual, 0,
 };

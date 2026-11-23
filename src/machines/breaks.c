@@ -7,10 +7,13 @@
  * stutter into two or three hits (STUTTER), and the last bar of every four chops more (FILL): the
  * break is cut up and re-sequenced as it plays, the way jungle and drum and bass edit theirs.
  * SPEED x2 plays the slices twice as fast: a drum and bass break over a half-time 86 BPM.
- * EDIT: INST picks a drum and BAR one of the two bars; the sixteen white keys then switch that drum
- * on and off on the bar's sixteen steps (ACCENT marks the loud ones). The steps are parameters, so
- * presets keep them. SEQ rolls a new pattern (from STYLE and SEED) over them; elsewhere the keys
- * retune the kit. Every hit rises over a fraction of a millisecond. */
+ * The keyboard is the step editor, on every page, no menu: the sixteen white keys (F3 .. G5) are the
+ * sixteen steps of a bar and switch the chosen drum there; the black keys choose: the first seven the
+ * drum (KICK, SNARE, GHOST, HAT, OPEN, RIDE, ACCENT for the loud steps), the next two BAR 1 or 2, then
+ * CLEAR (the drum off in the bar) and COPY (the bar onto the other one). The keys light the steps the
+ * drum is on, the step playing blinks through, and the chosen drum and bar are lit. INST and BAR are
+ * also on the EDIT page. The steps are parameters, so presets keep them; SEQ rolls a new pattern (from
+ * STYLE and SEED) over them; TUNE retunes the kit. Every hit rises over a fraction of a millisecond. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -43,7 +46,6 @@ static int16_t values[NPARAM];
 #define PAT(i) ((uint8_t)values[S_STEP + (i)])            /* drum bits, ACCENT for a loud one */
 static volatile uint8_t playing_slice, played_from, chopped, regen;
 static uint8_t slice_at, bar;
-static volatile int8_t key_tune;
 static dv_rng_t rng = {0xB4EA45u};
 static struct { float tune, decay, crunch, bright, level[4], swing; } k;
 static struct {
@@ -79,7 +81,7 @@ static void generate(void)
 
 static void update(void)
 {
-    k.tune = dv_exp2((float)(values[TUNE] + key_tune) * (1.0f / 12.0f));
+    k.tune = dv_exp2((float)values[TUNE] * (1.0f / 12.0f));
     k.decay = 0.5f + (float)values[DECAY] * 0.015f;
     k.crunch = (float)values[CRUNCH] * 0.01f;
     k.bright = (float)values[BRIGHT] * 0.01f;
@@ -95,22 +97,34 @@ static void init(void)
 }
 static void reset(void) { slice_at = 0; bar = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
-/* on EDIT the white keys (F3 .. G5) are the bar's sixteen steps: each press switches INST there;
-   elsewhere they retune the kit */
+static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static const int8_t BLACK[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
+
+/* the keyboard edits the steps on every page (see the top) */
 static void key(int note)
 {
-    static const int8_t white[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
     if (note < 0) return;
-    if (dv_machine_page(&DV_BREAKS) == PAGE_EDIT) {
-        for (int i = 0; i < 16; i++)
-            if (white[i] == note) {
-                int at = S_STEP + values[EBAR] * 16 + i;
-                values[at] = (int16_t)(values[at] ^ (1 << values[INST]));
-            }
-        return;
+    int bar0 = S_STEP + values[EBAR] * 16, other = S_STEP + (1 - values[EBAR]) * 16, bit = 1 << values[INST];
+    for (int i = 0; i < 16; i++)
+        if (WHITE[i] == note) values[bar0 + i] = (int16_t)(values[bar0 + i] ^ bit);
+    for (int i = 0; i < 11; i++) {
+        if (BLACK[i] != note) continue;
+        if (i < 7) values[INST] = (int16_t)i;
+        else if (i < 9) values[EBAR] = (int16_t)(i - 7);
+        else if (i == 9) for (int st = 0; st < 16; st++) values[bar0 + st] = (int16_t)(values[bar0 + st] & ~bit);
+        else for (int st = 0; st < 16; st++) values[other + st] = values[bar0 + st];
     }
-    key_tune = (int8_t)(note - 12);
-    update();
+}
+
+/* lit keys: the steps of the chosen bar the chosen drum is on, the step playing blinking through them,
+   and the black keys of the drum and the bar */
+static uint32_t leds(void)
+{
+    uint32_t on = 1u << BLACK[values[INST]] | 1u << BLACK[7 + values[EBAR]];
+    int bar0 = values[EBAR] * 16, now = dv_is_playing() ? playing_slice : -1;
+    for (int i = 0; i < 16; i++)
+        if ((((values[S_STEP + bar0 + i] >> values[INST]) & 1) != 0) != (now == bar0 + i)) on |= 1u << WHITE[i];
+    return on;
 }
 
 static float chance(void) { return (float)(dv_rng_u32(&rng) >> 8) * (1.0f / 16777216.0f); }
@@ -214,7 +228,7 @@ static void render(float *out, unsigned n)
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / 16, half = h / 2, edit = dv_machine_page(&DV_BREAKS) == PAGE_EDIT;
+    int cell = w / 16, half = h / 2, edit = 1;   /* the keys edit on every page: always show what they edit */
     for (int i = 0; i < NSLICE; i++) {
         int cx = x + (i % 16) * cell, cy = y + (i / 16) * half;
         uint8_t s = PAT(i);
@@ -237,5 +251,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_BREAKS = {
     "BREAKS", "BREAKS", 13, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual,
+    action, key, visual, leds,
 };

@@ -239,5 +239,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_MINI_AXIOM = {
-    "MINI AXIOM", "AXIOM", 9, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual,
+    "MINI AXIOM", "AXIOM", 9, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0,
 };

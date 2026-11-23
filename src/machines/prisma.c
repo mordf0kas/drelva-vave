@@ -333,5 +333,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_PRISMA = {
-    "PRISMA", "PRISMA", 10, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual,
+    "PRISMA", "PRISMA", 10, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0,
 };

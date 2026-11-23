@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Breaks: the keyboard is the step editor on every page (Diogo: on the keys, no menu diving). White
+  keys: the 16 steps of the bar; black keys: KICK, SNARE, GHOST, HAT, OPEN, RIDE, ACCENT, BAR 1, BAR 2,
+  CLEAR, COPY. The keys light the drum's steps with the playing step blinking through (new optional
+  `leds` hook in `dv_machine_t`; `dv_led_keys` asks the selected machine). Keys no longer retune.
+- Reese rebuilt (Diogo: "muito podre"): two saws ~5 cents apart instead of three up to 2.5 % apart,
+  a sine on the root, drive before a 24 dB low-pass, less resonance, a line that stays mostly on the root.
 - Breaks kit matched to Diogo's reference one-shots (measured: peak frequency per window, -20 dB
   length, band energy). Kick: a 360 Hz click under 100 Hz within 10 ms, a 48 Hz sub tail (undoes the
   55-60 Hz body of the step before, which went the wrong way). Snare: no low body, a wide band of

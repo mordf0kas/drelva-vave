@@ -45,6 +45,7 @@ typedef struct {
     void (*action)(void);                          /* SEQ button; may be 0 */
     void (*key)(int note);                         /* a key went down, 0..26 from the left; -1: all up; may be 0 */
     void (*visual)(uint16_t *fb, int x, int y, int w, int h, unsigned step16);
+    uint32_t (*leds)(void);                        /* keys to light, bit n = key n; may be 0 (main loop) */
 } dv_machine_t;
 
 /* the OS this image runs (several are built in; the platform chooses at power-on, before dv_init) */

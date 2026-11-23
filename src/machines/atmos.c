@@ -91,5 +91,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_ATMOS = {
     "ATMOS", "ATMOS", 15, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual,
+    action, key, visual, 0,
 };
