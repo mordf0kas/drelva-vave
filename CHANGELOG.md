@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- New machine, Fabrica (id 12): experimental techno from three Turing-machine lanes (METAL: an
+  inharmonic FM hit; BREAK: noise through a band the loop retunes; DRONE: a gliding saw through a
+  screaming low-pass), each with LOCK, DENSITY, LENGTH and its own DIV, so loops hold, drift or melt
+  and run against each other (a 1/4 DRONE under 1/16 METAL: half-time over techno). SEQ redraws every
+  loop; a held key freezes them. Every hit rises over ~1 ms: no clicks. Ideas from the Turing lanes of
+  Exsiderurgica's groovebox; no code from it.
+
 - Modulation matrix: four LFOs on new Master pages (LFO 1-4: SHAPE Sine/Tri/Saw/Square/S&H/Drunk, RATE
   1/16 to 32 bars locked to the tempo, DEPTH, TARGET any knob of tracks 1-6) and EVOLVE (a chance, each
   bar, that an LFO changes on its own; SEED). A modulated knob keeps its own value: shown, editable and

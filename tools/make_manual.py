@@ -203,7 +203,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["11 machines", "Bleeps, Elastico, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
+        ["12 machines", "Bleeps, Elastico, Fabrica, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
                    "a one-knob filter and a drive on the stereo mix."],
@@ -214,7 +214,7 @@ def build():
     ], [28, 142]))
     add(Spacer(1, 4))
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, "
-          "6 Perc Box. Bleeps, Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
+          "6 Perc Box. Bleeps, Fabrica, Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
@@ -305,7 +305,7 @@ def build():
     add(Paragraph("6. The machines", S["h1"]))
     add(p("In alphabetical order. Each table lists the pages in the order OCT+ reaches them; MIX always comes after."))
 
-    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-10"] + ["b0"] * 5 + ["r3.3"],
+    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-11"] + ["b0"] * 5 + ["r3.3"],
                 "Techno bleeps, from the Drelvarom program. A pure sine that drops onto each note from up to two "
                 "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
                 "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
@@ -364,6 +364,24 @@ def build():
              "DAMP 20. A tight zip: STRETCH 18, SPEED 80, DAMP 75. Falling instead of rising: negative STRETCH. "
              "For a figure that never repeats with the bar, set LAST to 5 or 7.", PAPER_LIME))
     add(Spacer(1, 8))
+
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b1", "b1", "e5:-9"] + ["b0"] * 7 + ["r3.3"],
+                "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
+                "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
+                "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
+                "voice and the loop picks its pitch: METAL an inharmonic FM hit, BREAK noise through a band the "
+                "loop retunes, DRONE a saw through a screaming low-pass gliding between notes. Odd LENGTHs and "
+                "different DIVs drift against the bar; DRONE at 1/4 under METAL at 1/16 gives the half-time pull "
+                "of downtempo and drum and bass over techno. Not on a track at switch-on; load it with LOAD.",
+                [["METAL", "LOCK", "DENSITY", "LENGTH 2 to 16", "DIV 1/16, 1/8, 1/4, 3/16"],
+                 ["BREAK", "LOCK", "DENSITY", "LENGTH", "DIV"],
+                 ["DRONE", "LOCK", "DENSITY", "LENGTH", "DIV"],
+                 ["TONE", "TONE of METAL (FM)", "TONE of BREAK (band)", "RESO of DRONE", "ROOT"],
+                 ["DECAY", "METAL", "BREAK", "DRONE", "GLIDE of DRONE"],
+                 ["LEVELS", "METAL", "BREAK", "DRONE", "-"]],
+                ["<b>Picture:</b> the three loops, a row of cells each, lit for a hit, white as it plays. "
+                 "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
+                 "frozen (LOCK 100); the key also moves the root."]))
 
     add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-8"] + ["b0"] * 9 + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
