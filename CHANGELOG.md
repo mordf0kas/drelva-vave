@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Breaks kit matched to Diogo's reference one-shots (measured: peak frequency per window, -20 dB
+  length, band energy). Kick: a 360 Hz click under 100 Hz within 10 ms, a 48 Hz sub tail (undoes the
+  55-60 Hz body of the step before, which went the wrong way). Snare: no low body, a wide band of
+  noise at 1-6 kHz, air above with BRIGHT (default 60), a ring at 1.4 kHz, ~290 ms long.
 - MACHINE menu on REC (Diogo: a dropdown, not a knob): every machine of the OS in a column; SELECT or
   any knob moves, REC or SEQ loads, OCT- closes. Machines on other tracks are greyed with their track
   number and passed over, so nothing is taken from another track. KNOB 4 on MIX still works.

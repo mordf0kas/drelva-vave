@@ -28,7 +28,7 @@ static const dv_param_t PARAMS[NPARAM] = {
     {"STYLE", 0, 3, 1, STYLES}, {"SEED", 0, 127, 5, 0}, {"SPEED", 0, 1, 1, SPEEDS}, {"SWING", 0, 100, 20, 0},
     {"CHOP", 0, 100, 25, 0},    {"STUTTER", 0, 100, 15, 0}, {"FILL", 0, 100, 50, 0}, {"HUMAN", 0, 100, 30, 0},
     {"KICK", 0, 100, 75, 0},    {"SNARE", 0, 100, 80, 0}, {"HATS", 0, 100, 50, 0},  {"RIDE", 0, 100, 20, 0},
-    {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 55, 0}, {"CRUNCH", 0, 100, 40, 0}, {"BRIGHT", 0, 100, 25, 0},
+    {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 55, 0}, {"CRUNCH", 0, 100, 40, 0}, {"BRIGHT", 0, 100, 60, 0},
     {"INST", 0, 6, 0, INSTS},   {"BAR", 0, 1, 0, BARS},
 #define S8 {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}
     S8, S8, S8, S8,
@@ -162,10 +162,10 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS, tune = k.tune;
-    /* dark by default: a deep kick, a fat snare low in its band, dull hats; BRIGHT opens them */
-    dv_svf_set(&v.s_band, 900.0f + 2600.0f * k.bright, 0.55f);
+    /* the kit after Diogo's references: a deep sub kick, a bright snare with no body; BRIGHT opens snare and hats */
+    dv_svf_set(&v.s_band, 1100.0f + 1500.0f * k.bright, 1.3f);         /* a wide band, 1-6 kHz */
     dv_svf_set(&v.h_high, 3800.0f + 4500.0f * k.bright, 0.45f);
-    float k_decay = dv_decay_ms(240.0f * k.decay), s_decay = dv_decay_ms(95.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
+    float k_decay = dv_decay_ms(100.0f * k.decay), s_decay = dv_decay_ms(150.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
     for (unsigned i = 0; i < n; i++) {
         if (v.pending > 0.0f && (v.pending -= 1.0f) <= 0.0f) play_slice(v.pending_slice, v.slice_len);
         if (v.ratchets && (v.ratchet_left -= 1.0f) <= 0.0f) {
@@ -178,16 +178,18 @@ static void render(float *out, unsigned n)
         if (v.s_att > 0.0f) { v.s_env += (v.vel_s - v.s_env) / v.s_att; v.s_att -= 1.0f; } else v.s_env *= s_decay;
         if (v.h_att > 0.0f) { v.h_env += (v.vel_h - v.h_env) / v.h_att; v.h_att -= 1.0f; } else v.h_env *= v.h_decay;
         if (v.r_att > 0.0f) { v.r_env += (v.vel_r - v.r_env) / v.r_att; v.r_att -= 1.0f; } else v.r_env *= r_decay;
-        /* kick: a sine that drops from 200 Hz to a body at 55-60 (heard on any speaker, not only as sub),
-           driven for punch, like the drum and bass kicks Diogo plays against */
-        v.k_pitch *= 0.9995f;
-        v.k_phase += (55.0f + 145.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
-        float kick = dv_softclip(dv_sin(v.k_phase) * 1.8f) * v.k_env;
+        /* kick, matched to Diogo's reference one-shots: a 360 Hz click that falls under 100 Hz within
+           10 ms, then a long sub tail at about 45 Hz; lightly driven */
+        v.k_pitch *= 0.9975f;
+        v.k_phase += (48.0f + 312.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
+        float kick = dv_softclip(dv_sin(v.k_phase) * 1.25f) * v.k_env;
         /* snare: a body at ~190 Hz and noise through a band */
         float noise = dv_rng_bipolar(&rng);
-        v.s_phase += 165.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
-        dv_svf_lp(&v.s_band, noise);
-        float snare = (dv_sin(v.s_phase) * 0.7f + v.s_band.band * 1.3f) * v.s_env;
+        /* snare, matched to the references: no low body, bright noise from 1 to 6 kHz with some air
+           above (BRIGHT), and a metallic ring at about 1.4 kHz */
+        v.s_phase += 1420.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
+        float s_low = dv_svf_lp(&v.s_band, noise), s_high = noise - s_low - v.s_band.q * v.s_band.band;
+        float snare = (v.s_band.band * 1.1f + s_high * 0.12f * k.bright + dv_sin(v.s_phase) * 0.12f) * v.s_env;
         /* hats: noise, high-passed */
         float hl = dv_svf_lp(&v.h_high, noise);
         float hats = (noise - hl - 0.4f * v.h_high.band) * v.h_env * 0.6f;
