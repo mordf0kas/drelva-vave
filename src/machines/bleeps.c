@@ -1,0 +1,216 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio */
+/* Bleeps: techno bleeps, from the Drelvarom program of the same name. A pure sine with a short pitch
+ * envelope (it drops onto the note from up to two octaves above), a soft low-pass and an exponential
+ * decay, into its own clock-synced echo with a dark feedback path.
+ *
+ * It is played by an eight-stage sequencer in the manner of the ML-185: each stage has a PITCH, a
+ * LENGTH in pulses (1 to 8) and a GATE mode (REST, SINGLE: one note on the first pulse, MULTI: a note
+ * on every pulse, HOLD: one long note). STAGES sets how many play. SEQ rolls a new pattern from SEED in
+ * a dark scale: sparse, with some repeats and holds; accented notes ring longer and louder. On the STEP
+ * page the first eight white keys pick the stage to edit (STEP); elsewhere the keys transpose.
+ *
+ * Not like the original in one thing: the sine is never restarted and every note rises over about a
+ * millisecond from where the last one is, so a note that starts while another still rings does not
+ * click. Memory: the echo is 4 KB (16-bit, a quarter of the sample rate). */
+#include "../dv.h"
+#include "../dv_dsp.h"
+#include "../dv_gfx.h"
+
+#define NSTAGE 8
+#define ECHO_LEN 2048u                         /* at a quarter of the sample rate: about 186 ms x 4 */
+enum { STAGES, SCALE, OCTS, SEED, PENV, PDEC, DECAY, TONE, ECHO, TIME, FDBK, ROOT, STEP,
+       S_PITCH, S_LEN = S_PITCH + NSTAGE, S_GATE = S_LEN + NSTAGE, S_ACC = S_GATE + NSTAGE, NPARAM = S_ACC + NSTAGE };
+enum { REST, SINGLE, MULTI, HOLD };
+static const char *const SCALES[4] = {"PHRYG", "MINOR", "FIFTHS", "ROOTS"};
+static const char *const TIMES[4] = {"1/16", "1/8", "3/16", "1/4"};
+static const char *const GATES[4] = {"REST", "SINGLE", "MULTI", "HOLD"};
+static const char *const ON_OFF[2] = {"OFF", "ON"};
+#define EIGHT(...) {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}, {__VA_ARGS__}
+static const dv_param_t PARAMS[NPARAM] = {
+    {"STAGES", 1, 8, 7, 0},  {"SCALE", 0, 3, 0, SCALES}, {"OCTS", 1, 2, 2, 0},   {"SEED", 0, 127, 11, 0},
+    {"P.ENV", 0, 24, 12, 0}, {"P.DEC", 0, 100, 25, 0},   {"DECAY", 0, 100, 30, 0}, {"TONE", 0, 100, 60, 0},
+    {"ECHO", 0, 100, 45, 0}, {"TIME", 0, 3, 2, TIMES},   {"FEEDBK", 0, 100, 55, 0}, {"ROOT", -12, 12, 0, 0},
+    {"STEP", 1, 8, 1, 0},
+    EIGHT("PITCH", -12, 19, 0, 0),
+    EIGHT("LENGTH", 1, 8, 1, 0),
+    EIGHT("GATE", 0, 3, 1, GATES),
+    EIGHT("ACCENT", 0, 1, 0, ON_OFF),
+};
+enum { PAGE_SEQ, PAGE_VOICE, PAGE_ECHO, PAGE_STEP, NPAGE };
+static int8_t LAYOUT[NPAGE][4] = {
+    {STAGES, SCALE, OCTS, SEED}, {PENV, PDEC, DECAY, TONE}, {ECHO, TIME, FDBK, ROOT}, {STEP, S_PITCH, S_LEN, S_GATE}};
+static const char *const PAGES[NPAGE] = {"SEQ", "VOICE", "ECHO", "STEP"};
+
+static int16_t values[NPARAM];
+static volatile uint8_t stage_now, pulse_now, running;
+static volatile int8_t transpose;
+static int16_t echo[ECHO_LEN];
+static struct { float decay, penv_decay, penv_amount, cutoff, echo, feedback; } k;
+static struct {
+    float phase, env, target, penv, pitch, gate_left, attack_left;
+    float read_lp, fb_lp, acc;
+    uint32_t write, delay;
+    uint8_t quarter;
+    dv_svf2_t tone;
+} v;
+static float shown[32];                         /* the last notes' levels, for the picture */
+
+/* a new pattern from the seed in a dark scale: sparse, with some repeats and holds */
+static void generate(void)
+{
+    static const int8_t scales[4][7] = {
+        {0, 1, 3, 5, 7, 8, 10},     /* phrygian */
+        {0, 2, 3, 5, 7, 8, 10},     /* natural minor */
+        {0, 0, 7, 7, 12, -5, 0},    /* root and fifths */
+        {0, 0, 0, 12, 12, -12, 0},  /* root and octaves */
+    };
+    dv_rng_t rng = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
+    int octs = values[SCALE] >= 2 ? 1 : values[OCTS];        /* the fifths and octaves already span two */
+    for (int i = 0; i < NSTAGE; i++) {
+        uint32_t r = dv_rng_u32(&rng);
+        int pitch = scales[values[SCALE]][r % 7u] + 12 * (int)((r >> 8) % (uint32_t)octs);
+        int g = (int)((r >> 16) % 100u), l = (int)((r >> 24) % 100u);
+        values[S_PITCH + i] = (int16_t)(pitch > 19 ? pitch - 12 : pitch);
+        values[S_GATE + i] = (int16_t)(g < 22 ? REST : g < 40 ? MULTI : g < 48 ? HOLD : SINGLE);
+        values[S_LEN + i] = (int16_t)(l < 45 ? 1 : l < 75 ? 2 : 3 + (int)(r & 1u));
+        values[S_ACC + i] = (int16_t)(dv_rng_u32(&rng) % 100u < 30u);
+    }
+    values[S_PITCH] = 0;                        /* starts on the root, and sounds */
+    if (values[S_GATE] == REST) values[S_GATE] = SINGLE;
+}
+
+static void update(void)
+{
+    int stage = values[STEP] - 1;
+    LAYOUT[PAGE_STEP][1] = (int8_t)(S_PITCH + stage);
+    LAYOUT[PAGE_STEP][2] = (int8_t)(S_LEN + stage);
+    LAYOUT[PAGE_STEP][3] = (int8_t)(S_GATE + stage);
+    float decay_ms = 20.0f * dv_exp2((float)values[DECAY] * 0.0563f);      /* 20 ms .. 900 ms */
+    float pdec_ms = 2.0f * dv_exp2((float)values[PDEC] * 0.0623f);         /* 2 ms .. 150 ms */
+    k.decay = dv_settle_ms(decay_ms);
+    k.penv_decay = dv_settle_ms(pdec_ms);
+    k.penv_amount = (float)values[PENV];                                    /* semitones above the note */
+    k.cutoff = 260.0f * dv_exp2((float)values[TONE] * 0.0426f);            /* about 260 Hz .. 5 kHz */
+    k.echo = (float)values[ECHO] * 0.01f;
+    k.feedback = (float)values[FDBK] * (1.0f / 110.0f);
+}
+
+static void reset(void) { running = 0; }
+
+static void init(void)
+{
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    generate();
+    update();
+    reset();
+}
+
+static void action(void)
+{
+    values[SEED] = (int16_t)((values[SEED] + 1) & 127);
+    generate();
+}
+
+static void key(int note)
+{
+    static const int8_t white[NSTAGE] = {0, 2, 4, 6, 7, 9, 11, 12};
+    if (note < 0) return;
+    if (dv_machine_page(&DV_BLEEPS) == PAGE_STEP) {
+        for (int i = 0; i < NSTAGE; i++)
+            if (white[i] == note) { values[STEP] = (int16_t)(i + 1); update(); }
+    } else {
+        transpose = (int8_t)(note - 7);
+    }
+}
+
+static void trigger(int stage, float pulse_len, int pulses, int mode)
+{
+    int acc = values[S_ACC + stage] != 0;
+    v.target = acc ? 0.75f : 0.55f;
+    v.attack_left = 44.0f;                      /* about 1 ms up from wherever the level is */
+    v.penv = 1.0f;
+    v.pitch = (float)(values[ROOT] + values[S_PITCH + stage] + transpose);
+    v.gate_left = mode == HOLD ? pulse_len * (float)pulses : pulse_len * 0.5f;
+    for (int i = 31; i > 0; i--) shown[i] = shown[i - 1];
+    shown[0] = acc ? 1.0f : 0.7f;
+}
+
+static void step(unsigned s16, float step_len)
+{
+    (void)s16;
+    /* the echo follows the clock: 1/16, 1/8, 3/16 or 1/4, at a quarter of the sample rate */
+    static const uint8_t steps[4] = {1, 2, 3, 4};
+    uint32_t d = (uint32_t)(step_len * (float)steps[values[TIME]] * 0.25f);
+    v.delay = d < 1u ? 1u : d > ECHO_LEN - 1u ? ECHO_LEN - 1u : d;
+
+    int stage = stage_now, pulse = pulse_now + 1;
+    if (!running) { running = 1; stage = 0; pulse = 0; }
+    else if (stage >= values[STAGES] || pulse >= values[S_LEN + stage]) { stage = stage + 1 >= values[STAGES] ? 0 : stage + 1; pulse = 0; }
+    stage_now = (uint8_t)stage;
+    pulse_now = (uint8_t)pulse;
+    int mode = values[S_GATE + stage];
+    if (mode == MULTI || (pulse == 0 && (mode == SINGLE || mode == HOLD)))
+        trigger(stage, step_len, values[S_LEN + stage], mode);
+    for (int i = 0; i < 32; i++) shown[i] *= 0.9f;
+}
+
+static void render(float *out, unsigned n)
+{
+    float inv_fs = 1.0f / (float)DV_FS;
+    dv_svf2_set(&v.tone, k.cutoff, 10.0f);      /* a sine needs no peak, just a soft top */
+    for (unsigned i = 0; i < n; i++) {
+        /* level: up over ~1 ms from wherever it is, then an exponential decay (HOLD keeps it up) */
+        if (v.attack_left > 0.0f) {
+            v.env += (v.target - v.env) / v.attack_left;
+            v.attack_left -= 1.0f;
+        } else if (!(v.gate_left > 0.0f && values[S_GATE + stage_now] == HOLD)) {
+            v.env *= k.decay;
+        }
+        if (v.gate_left > 0.0f) v.gate_left -= 1.0f;
+        v.penv *= k.penv_decay;
+        float hz = 261.63f * dv_exp2((v.pitch + v.penv * k.penv_amount) * (1.0f / 12.0f));
+        v.phase += hz * inv_fs;
+        if (v.phase >= 1.0f) v.phase -= 1.0f;
+        float voice = dv_svf2_lp(&v.tone, dv_sin(v.phase) * v.env);
+
+        /* the echo: four samples averaged in, a smoothed read, a dark one-pole in the feedback */
+        float raw = (float)echo[(v.write + ECHO_LEN - v.delay) % ECHO_LEN] * (1.0f / 32767.0f);
+        v.read_lp += (raw - v.read_lp) * 0.25f;
+        v.fb_lp += (v.read_lp - v.fb_lp) * 0.27f;
+        v.acc += voice + v.fb_lp * k.feedback;
+        if (++v.quarter >= 4u) {
+            v.quarter = 0;
+            echo[v.write] = (int16_t)(dv_softclip(v.acc * 0.25f) * 32767.0f);
+            v.acc = 0.0f;
+            v.write = (v.write + 1u) % ECHO_LEN;
+        }
+        out[i] = dv_softclip(voice + v.read_lp * k.echo);
+    }
+}
+
+/* the stages: a bar per stage, its height the pitch, lit while it plays, hollow for REST; a dot per
+ * pulse below; and the last notes as fading ticks along the top (the echo) */
+static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
+{
+    int col = w / NSTAGE, editing = dv_machine_page(&DV_BLEEPS) == PAGE_STEP;
+    for (int i = 0; i < NSTAGE; i++) {
+        int cx = x + i * col + 2, live = i < values[STAGES];
+        int now = s16 < 16u && running && i == stage_now;
+        int bar = 6 + (values[S_PITCH + i] + 12) * (h - 22) / 31;
+        int mode = values[S_GATE + i];
+        if (editing && i == values[STEP] - 1) dv_rframe(fb, cx - 2, y - 2, col - 1, h + 3, 4, DV_C_LIME, DV_C_PANEL);
+        if (mode == REST) dv_rframe(fb, cx, y + h - 10 - bar, col - 8, bar, 2, live ? DV_C_LINE : DV_C_PANEL, DV_C_PANEL);
+        else dv_rrect(fb, cx, y + h - 10 - bar, col - 8, bar, 2, !live ? DV_C_LINE : now ? DV_C_TEXT
+                      : values[S_ACC + i] ? DV_C_LIME : DV_C_DEEP);
+        for (int p = 0; p < values[S_LEN + i] && p < 8; p++)
+            dv_fill(fb, cx + p * 3, y + h - 5, 2, 2, now && p == pulse_now ? DV_C_TEXT : live ? DV_C_DIM : DV_C_LINE);
+    }
+    for (int i = 0; i < 32; i++)
+        if (shown[i] > 0.05f) dv_fill(fb, x + w - 4 - i * 6, y, 3, 2, dv_mix565(DV_C_PANEL, DV_C_LIME, shown[i]));
+}
+
+const dv_machine_t DV_BLEEPS = {
+    "BLEEPS", "BLEEPS", 11, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
+    action, key, visual,
+};

@@ -203,7 +203,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["10 machines", "Elastico, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
+        ["11 machines", "Bleeps, Elastico, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
                    "a one-knob filter and a drive on the stereo mix."],
@@ -214,7 +214,7 @@ def build():
     ], [28, 142]))
     add(Spacer(1, 4))
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, "
-          "6 Perc Box. Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
+          "6 Perc Box. Bleeps, Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
@@ -304,6 +304,24 @@ def build():
     # ---- 6
     add(Paragraph("6. The machines", S["h1"]))
     add(p("In alphabetical order. Each table lists the pages in the order OCT+ reaches them; MIX always comes after."))
+
+    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-10"] + ["b0"] * 5 + ["r3.3"],
+                "Techno bleeps, from the Drelvarom program. A pure sine that drops onto each note from up to two "
+                "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
+                "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
+                "a millisecond from where the last one is, so notes that overlap do not click. Played by an "
+                "eight-stage sequencer in the manner of the ML-185. Not on a track at switch-on; load it with LOAD.",
+                [["SEQ", "STAGES how many play", "SCALE Phrygian, Minor, Fifths, Roots", "OCTS 1 or 2",
+                  "SEED which pattern"],
+                 ["VOICE", "P.ENV pitch drop, semitones", "P.DEC how fast it drops", "DECAY", "TONE"],
+                 ["ECHO", "ECHO level", "TIME 1/16, 1/8, 3/16, 1/4", "FEEDBK repeats", "ROOT transpose"],
+                 ["STEP", "STEP which stage to edit", "PITCH of that stage", "LENGTH 1 to 8 pulses",
+                  "GATE Rest, Single, Multi, Hold"]],
+                ["<b>Stages:</b> SINGLE plays one note on the first pulse, MULTI one on every pulse, HOLD one long "
+                 "note, REST none. Accented stages (rolled by SEQ) ring longer and louder.",
+                 "<b>Picture:</b> a bar per stage, its height the pitch, white while it plays, hollow for REST; "
+                 "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
+                 "<b>Keys:</b> on STEP the first eight white keys pick the stage, elsewhere they transpose."]))
 
     add(machine("Elastico", "elastico", PLAY + ["b3", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "

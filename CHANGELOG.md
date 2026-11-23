@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New machine, Bleeps (id 11), from the Drelvarom program: a sine that drops onto each note with a
+  pitch envelope, a soft low-pass, its own tempo-locked echo with a dark feedback, on an eight-stage
+  ML-185-style sequencer (pitch, length, gate mode, accent; SEQ rolls a pattern in a dark scale). The
+  sine is never restarted and notes rise over ~1 ms from where the last one is: no clicks (the
+  original restarted the phase). Loadable on any track; in the manual.
+
 - Ecossistema, the second OS (`python tools/build-fw.py --eco` -> `platform/build/ecossistema.fwsc`,
   identity FM-1_771; emulator `tools/build-emu.sh --eco`; install `tools\install-fw.ps1 -Eco`). Six
   species in a food chain, one per track and USB channel: Plankton (FM blips, fed by light), Coral

@@ -37,7 +37,7 @@ static const dv_machine_t *const MACHINES[] = {
 #define PUMP_EXEMPT ((const dv_machine_t *)0)    /* no kick here: PUMP ducks everything */
 #else
 static const dv_machine_t *const MACHINES[] = {
-    &DV_ELASTICO, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
+    &DV_BLEEPS, &DV_ELASTICO, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
 #define PUMP_EXEMPT (&DV_SISMO_BOX)
 #endif
 #define NMACHINE (sizeof MACHINES / sizeof MACHINES[0])
