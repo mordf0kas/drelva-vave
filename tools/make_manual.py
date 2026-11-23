@@ -7,6 +7,7 @@ Needs Python with reportlab, numpy and Pillow, and node on the PATH.
 
   python tools/make_manual.py
 """
+import os
 import subprocess
 from pathlib import Path
 
@@ -50,10 +51,16 @@ S = {
 
 
 # ---------------------------------------------------------------- screenshots
+BREAKS_WASM = ROOT / "build" / "emu-breaks" / "drelva-vave.wasm"   # tools/build-emu.sh --breaks
+
+
 def shot(name, *actions):
     SHOTS.mkdir(parents=True, exist_ok=True)
     raw = SHOTS / f"{name}.rgb565"
-    subprocess.run(["node", str(ROOT / "tools" / "shot.mjs"), str(raw), *actions], check=True)
+    env = dict(os.environ)
+    if name.startswith("brk_"):                  # the Breaks OS's machines: its own emulator build
+        env["DV_WASM"] = str(BREAKS_WASM)
+    subprocess.run(["node", str(ROOT / "tools" / "shot.mjs"), str(raw), *actions], check=True, env=env)
     data = np.fromfile(raw, dtype=">u2").reshape(240, 240)
     rgb = np.stack([(data >> 11) * 255 // 31, ((data >> 5) & 63) * 255 // 63, (data & 31) * 255 // 31], -1).astype(np.uint8)
     png = SHOTS / f"{name}.png"
@@ -219,17 +226,8 @@ def build():
     add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
           "<b>BREAKS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts after "
           "3 s; the choice is kept, and each OS has its own presets, settings and machines. BREAKS starts at 86 "
-          "BPM with: 1 Breaks, 2 Reese (the drum and bass bass: two saws a few cents apart and a sine on the root, driven into a "
-          "24 dB low-pass that wubs in time, RATE 1/8 to 4 bars, a half-time line of sliding notes held at SUSTAIN), 3 Atmos (a dark pad on a minor progression), 4 Hoover (the rave "
-          "stab, swooping onto its notes), 5 Keys (a dark FM electric piano comping off the beat), 6 FX (a "
-          "riser into every phrase, dark wind, laser zaps). <b>Breaks</b> is a synthesized breakbeat (kick, snare, ghosts, hats, ride; no "
-          "samples) on a two-bar pattern of 32 slices: GROOVE (STYLE Break, 2-Step, Jungle, Half; SEED; SPEED "
-          "x1 or x2, x2 being a drum and bass break over the half-time tempo; SWING), CHOP (CHOP swaps a slice "
-          "for another, STUTTER rolls two or three hits into one, FILL chops more in every fourth bar, HUMAN "
-          "loosens the velocities), KIT (the four levels) and TONE (TUNE, DECAY, CRUNCH: drive and a lower "
-          "sample rate, BRIGHT) and EDIT (INST, BAR). The keyboard is the step editor on every page, no menu: the sixteen white keys, F3 to G5, are the sixteen steps of a bar and switch the chosen drum there; the black keys choose, from the left: KICK, SNARE, GHOST, HAT, OPEN, RIDE, ACCENT (the loud steps), BAR 1, BAR 2, CLEAR (that drum off in the bar) and COPY (the bar onto the other). The keys light the steps the drum is on, the step playing blinks through them, and the black keys of the drum and the bar are lit. Presets keep the steps; SEQ rolls a new pattern from STYLE and SEED over them; TUNE retunes the kit. Its picture: the two bars, a "
-          "column of dots per slice (kick at the bottom), the slice playing in white and, when it was chopped, "
-          "a mark over the slice it came from. On EDIT the chosen drum of the chosen bar is white, a line marks that bar, and a thin line over a step is an accent."))
+          "BPM with its own six machines: 1 Breaks, 2 Reese, 3 Atmos, 4 Hoover, 5 Keys, 6 FX (section 7). "
+          "None of them is shared with DRELVA VAVE."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
           "the Master ducks the other tracks on every beat, and Phrase Box marks every 8 bars with a different "
@@ -545,7 +543,67 @@ def build():
     add(PageBreak())
 
     # ---- 7
-    add(Paragraph("7. Master", S["h1"]))
+    add(Paragraph("7. The Breaks OS", S["h1"]))
+    add(p("Choose <b>BREAKS</b> in the power-on menu. It starts at 86 BPM (half-time drum and bass: the break plays "
+          "at x2, 172) with six machines of its own, dark by default: a deep sub kick and a bright snare, a "
+          "Reese wub, a pad, a rave stab, keys and FX. The panel, FILTER, MIX, Master, presets and System work as "
+          "in DRELVA VAVE; its presets and settings are its own."))
+    add(machine("Breaks", "brk_breaks", PLAY + ["b2", "r3.3"],
+                "A synthesized breakbeat (kick, snare, ghosts, hats, ride; no samples) on a two-bar pattern of 32 "
+                "slices, cut up and re-sequenced as it plays, the way jungle and drum and bass edit theirs.",
+                [["GROOVE", "STYLE Break, 2-Step, Jungle, Half", "SEED which pattern (SEQ: the next)",
+                  "SPEED x1, or x2: the break at double speed over 86 BPM", "SWING"],
+                 ["CHOP", "CHOP how often a slice is swapped", "STUTTER two or three hits in one",
+                  "FILL more chops every fourth bar", "HUMAN loosens the velocities"],
+                 ["KIT", "KICK level", "SNARE level", "HATS level", "RIDE level"],
+                 ["TONE", "TUNE the kit", "DECAY", "CRUNCH drive and a lower sample rate", "BRIGHT snare and hats"],
+                 ["EDIT", "INST the drum the keys edit", "BAR 1 or 2", "-", "-"]],
+                ["<b>Keys:</b> the step editor, on every page. White keys F3 to G5: the sixteen steps of the bar; each "
+                 "press switches the chosen drum there. Black keys from the left: KICK, SNARE, GHOST, HAT, OPEN, RIDE, "
+                 "ACCENT (the loud steps), BAR 1, BAR 2, CLEAR (that drum off in the bar), COPY (the bar onto the "
+                 "other). The keys light the drum's steps; the step playing blinks through. Presets keep the steps; "
+                 "SEQ rolls a new pattern over them.",
+                 "<b>Picture:</b> the two bars, a column of dots per slice (kick at the bottom); the slice playing in "
+                 "white."]))
+    add(machine("Reese", "brk_reese", PLAY + ["b3", "r3.3"],
+                "The dark drum and bass wub: two square waves a few cents apart on a low root whose fundamental is "
+                "filtered out (heard by its 3rd, 5th and 7th), driven into a 24 dB low-pass that wubs in time. It "
+                "plays its own half-time line, mostly the root, long notes that slide.",
+                [["REESE", "DETUNE how far apart", "CUTOFF", "RESO", "DRIVE"],
+                 ["MOVE", "ENV filter opening per note", "MOVE how deep the wub", "RATE 1/8 to 4 bars", "SUSTAIN the held level"],
+                 ["LINE", "SEED (SEQ: the next)", "NOTES in two bars", "SLIDE how often they glide", "SCALE Minor, Phryg, Root+5"],
+                 ["VOICE", "OCTAVE", "LEVEL", "-", "-"]],
+                ["<b>Keys:</b> move the root (E by default)."]))
+    add(machine("Atmos", "brk_atmos", PLAY + ["b4", "r3.3"],
+                "The dark pad under the breaks: four detuned saws on a chord that moves down a minor progression, a "
+                "breath of noise, a low filter swinging slowly. It swells in and out.",
+                [["PAD", "DARK the filter", "MOVE how far it swings", "AIR noise", "DETUNE"],
+                 ["CHORDS", "CHORD Minor, Min 9, Sus, Fifths", "CHANGE every 2, 4, 8 bars or Never", "ATTACK", "RELEASE"],
+                 ["LEVEL", "LEVEL", "-", "-", "-"]],
+                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord now."]))
+    add(machine("Hoover", "brk_hoover", PLAY + ["b5", "r3.3"],
+                "The rave stab of jungle and hardcore: four detuned pulse-like saws that swoop down onto each note, "
+                "through a low-pass and a drive, in sparse half-time stabs on a dark riff.",
+                [["HOOVER", "BEND semitones it swoops from", "DETUNE", "CUTOFF", "DRIVE"],
+                 ["RIFF", "SEED (SEQ: the next)", "HITS in two bars", "DECAY", "OCTAVE"],
+                 ["LEVEL", "LEVEL", "-", "-", "-"]],
+                ["<b>Keys:</b> move the root."]))
+    add(machine("Keys", "brk_keys", PLAY + ["b6", "r3.3"],
+                "A dark FM electric piano: four voices with a tine that rings briefly, minor chords comping off the "
+                "beat on a slow minor progression, swaying with a tremolo.",
+                [["PIANO", "TONE", "TINE", "DECAY", "TREMOLO"],
+                 ["COMP", "CHORD Min 7, Min 9, Min 11, Sus 4", "SEED (SEQ: the next)", "HITS in two bars", "OCTAVE"],
+                 ["LEVEL", "LEVEL", "-", "-", "-"]],
+                ["<b>Keys:</b> move the root."]))
+    add(machine("FX", "brk_fx", PLAY + ["b7", "r6.3"],
+                "The sound design between the breaks: a noise riser over the last bars of every phrase that drops "
+                "away on the one, a dark wind under it, and laser zaps on random off-beats.",
+                [["FX", "RISE bars of riser", "PHRASE 4, 8 or 16 bars", "WIND", "ZAPS how often"],
+                 ["LEVEL", "TONE", "LEVEL", "-", "-"]],
+                ["<b>SEQ:</b> a riser now."]))
+    add(PageBreak())
+
+    add(Paragraph("8. Master", S["h1"]))
     add(Table([[[p("Press <b>ARP</b>. The Master works like a track: eleven pages, four knobs. Only the stereo mix "
                    "goes through it; the separate track outputs stay dry."),
                  table([
@@ -581,7 +639,7 @@ def build():
                                ("RIGHTPADDING", (0, 0), (0, 0), 8)])))
 
     # ---- 8
-    add(Paragraph("8. Presets", S["h1"]))
+    add(Paragraph("9. Presets", S["h1"]))
     add(Table([[[table([
         ["To", "Do this"],
         ["Open", "Press SAVE. The eight slots appear; a dot marks the ones in use."],
@@ -602,7 +660,7 @@ def build():
     add(PageBreak())
 
     # ---- 9
-    add(Paragraph("9. System settings", S["h1"]))
+    add(Paragraph("10. System settings", S["h1"]))
     add(p("Press <b>ARP twice</b> (once for Master, again for System), or turn SELECT all the way right. These "
           "settings belong to the instrument, not to a preset. They are written to memory when you leave System."))
     add(Table([[captioned(picture("system1", "b10", "b10", "r0.5", size=52 * mm), "CLOCK"),
@@ -630,7 +688,7 @@ def build():
           "output is set to, and whether Bluetooth MIDI is on."))
 
     # ---- 10
-    add(Paragraph("10. Clock and Bluetooth", S["h1"]))
+    add(Paragraph("11. Clock and Bluetooth", S["h1"]))
     add(p("With SOURCE on AUTO, Drelva Vave follows MIDI clock from any input. The tempo display turns green and "
           "reads EXT. MIDI Start makes it play from step 1, Stop stops it, Continue carries on. Its own PLAY still "
           "works. ALGORITHM is ignored while it follows."))
@@ -665,7 +723,7 @@ def build():
              "test with the OXI One."))
 
     # ---- 11
-    add(Paragraph("11. USB audio", S["h1"]))
+    add(Paragraph("12. USB audio", S["h1"]))
     add(p("The FM-1 is a class-compliant USB audio device: no driver. It uses the USB audio layout of Melodee, "
           "the firmware it is built on, which has two modes (System &gt; LINK &gt; USB OUT):"))
     add(table([
@@ -682,7 +740,7 @@ def build():
           "not known yet."))
 
     # ---- 12
-    add(Paragraph("12. Quick reference", S["h1"]))
+    add(Paragraph("13. Quick reference", S["h1"]))
     add(table([
         ["Printed on the FM-1", "Drelva Vave", "Printed on the FM-1", "Drelva Vave"],
         ["PLAY", "Start / stop", "KNOB 1 to 4", "Page parameters"],
@@ -698,7 +756,7 @@ def build():
     ], [38, 47, 38, 47]))
 
     # ---- 13
-    add(Paragraph("13. Credits and licence", S["h1"]))
+    add(Paragraph("14. Credits and licence", S["h1"]))
     add(p("Drelva Vave is free software under the GNU General Public License, version 3. Whoever gives you the "
           "firmware must also offer you its source code."))
     add(p("Its hardware layer is built on Melodee by Kerem Kilic (Ellic Studio), itself based on Felucca by "
