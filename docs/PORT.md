@@ -68,6 +68,11 @@ CPU1 root). The plain fork build stays byte-identical to upstream.
 Package identity is still Melodee's (FM-1_900): never hand it to Melodee's installer, and
 give Drelva its own identity before any flash.
 
+## First emulator run (2026-11-23)
+`tools/emu-fw.sh` runs `drelva-vave.fwsc` in fm1-emu 0.5.1 (Windows): it boots, the screen draws
+as in our emulator (house colours, bands), PLAY starts the tracks (mix RMS 0.03 -> 0.14), SYSTEM
+reads CPU 39 %, LATE 1 on one core (the emulator's timing). Upstream Melodee boots in it too (control).
+
 ## Open risks, in order
 1. **CPU.** Six machines plus FX in float on the pi32v2 FPU. Only the device can tell. The first
    hardware build is a CPU-meter build that adds tracks one at a time.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `tools/emu-fw.sh` runs the device image in fm1-emu: it boots, draws, plays; SYSTEM reads CPU 39 %.
 - SYSTEM shows the device's audio load (AUDIO: CPU % and late blocks; NOT MEASURED in the emulator).
 - Device glue: the house palette for the boot and UBOOT screens; settings are written only when
   SYSTEM is left (a flash write stops audio briefly, as in Melodee; saving a preset while playing
