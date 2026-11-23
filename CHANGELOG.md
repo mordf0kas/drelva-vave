@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `platform/`: Melodee forked as the device layer; builds byte-identical to upstream.
+- Band drawing (`dv_draw_band`), checked against whole-screen drawing by `tools/band_test.mjs`.
+- The core compiles cleanly with the device compiler (JieLi clang 4.0.1, Melodee's flags):
+  38 KB code, 32 KB constants, 3.3 KB RAM.
 - `tools/build-fw.py` builds the FM-1 firmware on Windows with JieLi's Windows toolchain
   (no Docker or WSL); unmodified Melodee builds with it.
 - Screen animation, timed by the audio rendered (the same on the device at any frame rate):

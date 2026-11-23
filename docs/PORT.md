@@ -33,6 +33,30 @@ full-screen transitions. Send only changed blocks, as Melodee's `gfx.c` does.
 
 Code is about 48 KB against an application slot of just under 600 KB.
 
+## The first Drelva image: plan (2026-11-23)
+`platform/` is the fork; it builds byte-identical to `base/` before any change. A new unity file
+`platform/firmware/src/drelva.c` replaces `melodee.c`:
+
+- Kept as Melodee has them: the HAL headers, `libc.c`, `lcd.c`, `usb.c` (USB-MIDI and USB audio,
+  descriptor unchanged at first: stereo, or 4 stems in its four-track mode), `midi_uart.c`
+  (DIN clock), `fm1_flash.h` + `storage_hw.c` + `storage.c`, `ota.c` + `ota_hw.c` (the update
+  entry: the way back without UBOOT recovery), boot (`fm1_cstart`, LZMA boot images, guard).
+- Trial compile of exactly that set with `MELODEE_BLE=0`, `MELODEE_USB_HOST=0`: 5 errors, all
+  small: `abuf` (the I2S buffer, audio.c), `resource_resize` and `RES_USB_TRACKS` (the arena
+  for the extra USB stems, resources.c). Those three come from our glue.
+- New glue, modelled on Melodee's: `drelva_audio.c` (ALNK0 ISR: two `dv_render` per 128-frame
+  half, float to the codec format, the USB capture feed), `drelva_main.c` (boot, TIMER5 USB
+  service, main loop: input to `dv_buttons/keys/encoder`, `dv_ui_tick` + `dv_draw_band` +
+  `lcd` blits, `dv_store_*` on storage objects, UBOOT and OTA entries kept).
+- Gone: Melodee's engines, UI, sequencer, projects, editor, BLE (back later for clock), USB host.
+- `tools/build.py` needs a Drelva compile step (drelva.c in place of melodee.c) while keeping
+  its checks: SRAM placement and the audio-graph check (`audio_ram.py`: every machine's
+  `render`/`step` is an audio root reached through a function pointer), stack audit, boot
+  compression, package. CPU1 stays off at first.
+- Before the first flash: run the `.fwsc` in fm1-emu (joakimeriksson/fm1-emu, runs real
+  packages, V16 tested; Windows build in its releases, needs a GO to download), note the V16
+  rollback path, export a backup.
+
 ## Open risks, in order
 1. **CPU.** Six machines plus FX in float on the pi32v2 FPU. Only the device can tell. The first
    hardware build is a CPU-meter build that adds tracks one at a time.
