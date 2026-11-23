@@ -571,6 +571,13 @@ static void draw_presets(uint16_t *fb)
     dv_text(fb, DV_FONT_SMALL, 120, 225, 1, "SAVE STORE  OCT+ LOAD", DV_C_DIM);
 }
 
+void dv_draw_band(uint16_t *fb, int top, int rows)
+{
+    dv_gfx_band(top, rows);
+    dv_draw(fb);
+    dv_gfx_band(0, (int)DV_LCD);
+}
+
 void dv_draw(uint16_t *fb)
 {
     char buf[12];

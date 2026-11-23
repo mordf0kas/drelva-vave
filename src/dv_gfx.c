@@ -8,16 +8,26 @@ const dv_font_t *const DV_FONT_SMALL = &DV_FONT_S;
 const dv_font_t *const DV_FONT_MEDIUM = &DV_FONT_M;
 const dv_font_t *const DV_FONT_LARGE = &DV_FONT_L;
 
+/* The rows being drawn: fb holds screen rows band_top..band_end-1 (all of them unless the
+ * platform draws in bands, dv_draw_band); everything outside is skipped. */
+static int band_top = 0, band_end = (int)DV_LCD;
+
+void dv_gfx_band(int top, int rows)
+{
+    band_top = top;
+    band_end = top + rows > (int)DV_LCD ? (int)DV_LCD : top + rows;
+}
+
 void dv_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
 {
     int x1 = x + w, y1 = y + h;
     if (x < 0) x = 0;
-    if (y < 0) y = 0;
+    if (y < band_top) y = band_top;
     if (x1 > (int)DV_LCD) x1 = (int)DV_LCD;
-    if (y1 > (int)DV_LCD) y1 = (int)DV_LCD;
+    if (y1 > band_end) y1 = band_end;
     for (int j = y; j < y1; j++)
         for (int i = x; i < x1; i++)
-            fb[j * (int)DV_LCD + i] = c;
+            fb[(j - band_top) * (int)DV_LCD + i] = c;
 }
 
 void dv_frame(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
@@ -56,9 +66,9 @@ uint16_t dv_mix565(uint16_t a, uint16_t b, float t)
 
 static void plot(uint16_t *fb, int x, int y, uint16_t c, float cover)
 {
-    if (x < 0 || y < 0 || x >= (int)DV_LCD || y >= (int)DV_LCD || cover <= 0.03f) return;
+    if (x < 0 || y < band_top || x >= (int)DV_LCD || y >= band_end || cover <= 0.03f) return;
     unsigned a = cover >= 1.0f ? 15u : (unsigned)(cover * 15.0f + 0.5f);
-    uint16_t *p = &fb[y * (int)DV_LCD + x];
+    uint16_t *p = &fb[(y - band_top) * (int)DV_LCD + x];
     *p = a == 15u ? c : blend(*p, c, a);
 }
 
@@ -128,12 +138,12 @@ int dv_text(uint16_t *fb, const dv_font_t *f, int x, int y, int align, const cha
         unsigned stride = (g->width + 1u) / 2u;
         for (int j = 0; j < f->height; j++, p += stride) {
             int py = y + j;
-            if (py < 0 || py >= (int)DV_LCD) continue;
+            if (py < band_top || py >= band_end) continue;
             for (unsigned i = 0; i < g->width; i++) {
                 unsigned a = (i & 1u) ? p[i / 2u] & 15u : p[i / 2u] >> 4;
                 int px = x + (int)i;
                 if (a && px >= 0 && px < (int)DV_LCD)
-                    fb[py * (int)DV_LCD + px] = blend(fb[py * (int)DV_LCD + px], c, a);
+                    fb[(py - band_top) * (int)DV_LCD + px] = blend(fb[(py - band_top) * (int)DV_LCD + px], c, a);
             }
         }
         x += g->advance;

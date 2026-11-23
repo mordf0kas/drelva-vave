@@ -116,3 +116,15 @@ EXPORT(web_render) void web_render(uint32_t n)        /* n frames (<= 1024) into
         for (uint32_t t = 0; t < DV_TRACKS; t++) stem_out[t][i] = stem_ring[t][r];
     }
 }
+
+/* tools/band_test.mjs: draw the screen whole and again in bands of `rows`; differing pixels */
+static uint16_t band_whole[DV_LCD * DV_LCD], band_parts[DV_LCD * DV_LCD];
+EXPORT(web_band_test) uint32_t web_band_test(uint32_t rows)
+{
+    uint32_t bad = 0;
+    dv_draw(band_whole);
+    for (uint32_t top = 0; top < DV_LCD; top += rows)
+        dv_draw_band(&band_parts[top * DV_LCD], (int)top, (int)(top + rows > DV_LCD ? DV_LCD - top : rows));
+    for (uint32_t i = 0; i < DV_LCD * DV_LCD; i++) bad += band_whole[i] != band_parts[i];
+    return bad;
+}

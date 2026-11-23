@@ -61,6 +61,8 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right);
  * may run more than once per frame (band drawing). */
 void dv_ui_tick(void);
 void dv_draw(uint16_t *fb);                /* host-order RGB565 */
+/* the same picture, only screen rows top..top+rows-1, into fb of rows x 240 pixels */
+void dv_draw_band(uint16_t *fb, int top, int rows);
 uint32_t dv_led_buttons(void);
 uint32_t dv_led_keys(void);
 
