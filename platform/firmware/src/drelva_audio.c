@@ -30,12 +30,21 @@ static inline int32_t q15(float x)
 }
 
 /* MIDI clock, start, continue, stop from USB and TRS (usb.c's input ring); notes are not used yet */
+/* Clock and transport from one input at a time: the first that sends clock owns it until it has been
+ * quiet for half a second. Two masters at once (the OXI on TRS and Bluetooth together, or a DAW's sync
+ * on USB) would otherwise interleave their ticks and the tempo would make no sense. */
+static uint8_t drelva_clock_src;
+static uint32_t drelva_clock_ms;
 static void drelva_midi_in(void)
 {
     while (mi_r != mi_w) {
-        uint32_t pkt = midi_in_q[mi_r % MQ], st = (pkt >> 8) & 0xFFu;
+        uint32_t at = mi_r % MQ, pkt = midi_in_q[at], st = (pkt >> 8) & 0xFFu;
+        uint8_t src = midi_in_source[at];
         mi_r++;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {
+            if (drelva_clock_src && src != drelva_clock_src && fm1_ms - drelva_clock_ms < 500u)
+                continue;                        /* another master: ignored while this one runs */
+            if (st == 0xF8u) { drelva_clock_src = src; drelva_clock_ms = fm1_ms; }
             /* how long ago it was sent (Bluetooth: from the packet's timestamps; USB, TRS: on arrival) */
             uint32_t ago = (fm1_ticks() - midi_in_time[(mi_r - 1u) % MQ]) / (FM1_TICKS_PER_US * 1000000u / FS);
             dv_midi_realtime_late((uint8_t)st, ago < (uint32_t)FS / 4u ? ago : 0u);

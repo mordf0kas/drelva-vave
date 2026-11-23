@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Clock and transport are taken from one input at a time (USB, TRS or Bluetooth): the first that
+  sends clock owns it until it has been quiet for 0.5 s. Two masters at once (the OXI on TRS and
+  Bluetooth together, or a DAW's sync on USB) used to interleave their ticks.
+- The clock lives in `src/dv_clock.c`, shared by the cores; Drelva Vave renders bit-identically.
+
 - External clock: each tick is placed at the time it was sent (Bluetooth packets carry it; the platform
   passes it with `dv_midi_realtime_late`), and the tempo and phase come from a straight line fitted
   through the last 48 ticks, not from the first and last. In the emulator (`tools/clock_test.mjs`, a
