@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Master MOD runs only while a track sends to it (and ~90 ms after): with no sends it costs nothing.
+  fm1-emu, Drelva OS: ISR time 37.5 % -> 34.6 %. Diogo saw 74 % average on the device.
 - Master MOD (chorus, flanger, phaser) is now a send/return (Diogo: keep the beat out of the chorus).
   KNOB 4 on every MIX page is the MOD send (default 0); MOD's MIX knob became RETURN (default 70).
   Machines are loaded with the REC menu only; the LOAD knob is gone. Presets: version 3 keeps four

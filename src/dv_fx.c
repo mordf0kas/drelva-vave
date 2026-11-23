@@ -297,7 +297,12 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
         out_filter[1].f = out_filter[0].f;
         out_filter[1].q = out_filter[0].q;
     }
-    int mod_on = values[M_MIX] > 0, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
+    /* MOD runs only while some track sends to it, and a little after (its line and feedback empty out) */
+    static uint32_t mod_tail;
+    for (unsigned i = 0; i < DV_BLOCK; i++)
+        if (to_mod[i] != 0.0f) { mod_tail = 2u * MOD_LEN; break; }
+    if (mod_tail) mod_tail = mod_tail > DV_BLOCK ? mod_tail - DV_BLOCK : 0u;
+    int mod_on = values[M_MIX] > 0 && mod_tail, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
     if (!glue_on) glue_gr_db = 0.0f;
     for (unsigned i = 0; i < DV_BLOCK; i++) {
         /* delay: the repeats lose highs (TONE) and a little low end each time round */
