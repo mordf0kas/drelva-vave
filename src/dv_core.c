@@ -7,7 +7,8 @@
  *   FX SCL ENV LFO EDIT GLO   tracks 1..6; with HOME held: mute
  *   ARP             the master section (delay, reverb, output); again: SYSTEM (clock, links, panel)
  *   SELECT          track (or the preset slot while PRESETS is open)
- *   OCT- / OCT+     page; the last page of every track is MIX: level and the three sends,
+ *   OCT- / OCT+     page; after a track's own pages come FILTER (TYPE off, low-pass, high-pass,
+ *                   band-pass, notch; CUTOFF; RESO) and MIX: level and the three sends,
  *                   DELAY, REVERB and MOD (the master's chorus / flanger / phaser as a return)
  *   KNOB 1..4       the four parameters of the page
  *   ALGORITHM       tempo
@@ -56,14 +57,18 @@ void dv_set_os(unsigned which)
     MACHINES = os ? MACHINES_BRK : MACHINES_DV;
     NMACHINE = os ? sizeof MACHINES_BRK / sizeof MACHINES_BRK[0] : sizeof MACHINES_DV / sizeof MACHINES_DV[0];
 }
-enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, MIX_MOD, NMIX };
+enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, MIX_MOD, F_TYPE, F_CUTOFF, F_RESO, NMIX };   /* the MIX page, then FILTER */
+enum { F_OFF, F_LP, F_HP, F_BP, F_NOTCH };
+static const char *const FILTER_TYPES[5] = {"OFF", "LOW", "HIGH", "BAND", "NOTCH"};
 static const dv_param_t MIX_PARAMS[NMIX] = {
-    {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}, {"MOD", 0, 100, 0, 0}};
+    {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}, {"MOD", 0, 100, 0, 0},
+    {"TYPE", 0, 4, 0, FILTER_TYPES}, {"CUTOFF", 0, 100, 50, 0}, {"RESO", 0, 100, 20, 0}};
 
 typedef struct {
     const dv_machine_t *machine;
     uint8_t page, mute;
     int16_t mix[NMIX];
+    float f_low, f_band;                         /* the track filter's state (audio) */
 } track_t;
 
 static track_t tracks[DV_TRACKS + 2u];
@@ -97,7 +102,7 @@ float dv_meter_out(unsigned channel) { return meter_out[channel & 1u]; }
 /* "DV" version, tempo, then for each track and the master: machine id (0: none), parameter
  * count, mute, the three mix values and the parameters, 16-bit little-endian. A machine whose
  * parameter count differs from the stored one keeps its current values. */
-#define PRESET_VERSION 3u                /* 3: four mix values (MOD send); 2 had three */
+#define PRESET_VERSION 4u                /* 4: seven mix values (FILTER); 3 had four, 2 three */
 static uint8_t preset_data[DV_PRESET_BYTES];
 
 static unsigned put16(uint8_t *p, unsigned at, int v)
@@ -129,8 +134,8 @@ static int preset_unpack(const uint8_t *p, unsigned size)
 {
     dv_mod_forget();                            /* what loads are the knobs' own values */
     unsigned at = 4;
-    if (size < 6u || p[0] != 'D' || p[1] != 'V' || (p[2] != PRESET_VERSION && p[2] != 2u)) return 0;
-    unsigned nmix = p[2] == 2u ? 3u : NMIX;
+    if (size < 6u || p[0] != 'D' || p[1] != 'V' || (p[2] != PRESET_VERSION && p[2] != 2u && p[2] != 3u)) return 0;
+    unsigned nmix = p[2] == 2u ? 3u : p[2] == 3u ? 4u : NMIX;
     bpm = (int16_t)get16(p, at); at += 2u;
     if (bpm < 60 || bpm > 200) bpm = 134;
     for (unsigned t = 0; t <= DV_TRACKS && at + 3u + 2u * nmix <= size; t++) {
@@ -147,7 +152,8 @@ static int preset_unpack(const uint8_t *p, unsigned size)
         }
         const dv_machine_t *m = tracks[t].machine;
         tracks[t].mute = p[at++] & 1u;
-        for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = 0;
+        for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = MIX_PARAMS[i].def;
+        tracks[t].mix[MIX_LEVEL] = 0;
         for (unsigned i = 0; i < nmix; i++, at += 2u) {
             int v = get16(p, at);
             tracks[t].mix[i] = (int16_t)(v < 0 ? 0 : v > 100 ? 100 : v);
@@ -185,11 +191,11 @@ void dv_init(void)
         {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
         {&DV_BREAKS, &DV_REESE, &DV_ATMOS, &DV_HOOVER, &DV_KEYS, &DV_FX, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send (the MOD send starts at 0)*/
-    static const int16_t mixes[2][DV_TRACKS + 2u][NMIX] = {
+    static const int16_t mixes[2][DV_TRACKS + 2u][3] = {
         {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
         {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
-    const int16_t (*mix)[NMIX] = mixes[os ? 1 : 0];
+    const int16_t (*mix)[3] = mixes[os ? 1 : 0];
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
     DV_SYSTEM.init();
@@ -197,7 +203,7 @@ void dv_init(void)
         tracks[t].machine = layout[t];
         tracks[t].page = 0;
         tracks[t].mute = 0;
-        for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = mix[t][i];
+        for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = i < 3u ? mix[t][i] : MIX_PARAMS[i].def;
     }
     selected = last_track = 0;
     dv_clock_reset();
@@ -216,9 +222,11 @@ static int clampi(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x;
 /* the pages of a selection: the machine's, then MIX on the six tracks */
 static unsigned page_count(const track_t *t)
 {
-    return (t->machine ? t->machine->npages : 0u) + (t < &tracks[MASTER] ? 1u : 0u);
+    return (t->machine ? t->machine->npages : 0u) + (t < &tracks[MASTER] ? 2u : 0u);
 }
-static int is_mix_page(const track_t *t) { return t < &tracks[MASTER] && t->page == (t->machine ? t->machine->npages : 0u); }
+static int is_filter_page(const track_t *t) { return t < &tracks[MASTER] && t->page == (t->machine ? t->machine->npages : 0u); }
+static int is_mix_page(const track_t *t) { return t < &tracks[MASTER] && t->page == (t->machine ? t->machine->npages : 0u) + 1u; }
+static int is_track_page(const track_t *t) { return is_filter_page(t) || is_mix_page(t); }
 
 /* where a machine sits in MACHINES, 0 for none, else index + 1 */
 static unsigned machine_number(const dv_machine_t *m)
@@ -273,9 +281,14 @@ static void select(unsigned which)
 static const dv_param_t *knob_param(track_t *t, unsigned kn, int16_t **value)
 {
     if (is_mix_page(t)) {
-        if (kn >= NMIX) return 0;
+        if (kn >= 4u) return 0;
         *value = &t->mix[kn];
         return &MIX_PARAMS[kn];
+    }
+    if (is_filter_page(t)) {
+        if (kn >= 3u) return 0;
+        *value = &t->mix[F_TYPE + kn];
+        return &MIX_PARAMS[F_TYPE + kn];
     }
     if (!t->machine) return 0;
     int p = t->machine->layout[t->page][kn];
@@ -376,7 +389,7 @@ void dv_encoder(unsigned id, int delta)
         int next = clampi(*value + turn, d->min, d->max);
         if (next != *value) {
             *value = (int16_t)next;
-            if (!is_mix_page(t)) t->machine->update();
+            if (!is_track_page(t)) t->machine->update();
         }
     }
 }
@@ -420,6 +433,25 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     for (unsigned i = 0; i < DV_BLOCK; i++) left[i] = to_delay[i] = to_reverb[i] = to_mod[i] = 0.0f;
     float duck = 1.0f - pump_env * dv_fx_pump();
     pump_env *= 0.9717f;                        /* per block: back up in about 230 ms */
+    /* each track's filter: a state-variable filter run twice a sample (stable up high), the type picked */
+    for (unsigned t = 0; t < DV_TRACKS; t++) {
+        track_t *tr = &tracks[t];
+        int type = tr->mix[F_TYPE];
+        if (type == F_OFF) { tr->f_low = tr->f_band = 0.0f; continue; }
+        float hz = 20.0f * dv_exp2((float)tr->mix[F_CUTOFF] * 0.0996f);            /* 20 Hz .. 19.6 kHz */
+        float f = dv_clampf(3.14159265f * hz / (float)DV_FS, 0.0005f, 0.85f);
+        float q = 1.4f - (float)tr->mix[F_RESO] * 0.0137f;                          /* 1.4 soft .. 0.03 singing */
+        for (unsigned i = 0; i < DV_BLOCK; i++) {
+            float x = stems[t][i], high = 0.0f;
+            for (int r = 0; r < 2; r++) {
+                tr->f_low = dv_clampf(tr->f_low + f * tr->f_band, -4.0f, 4.0f);
+                high = x - tr->f_low - q * tr->f_band;
+                tr->f_band = dv_clampf(tr->f_band + f * high, -4.0f, 4.0f);
+            }
+            float y = type == F_LP ? tr->f_low : type == F_HP ? high : type == F_BP ? tr->f_band : x - q * tr->f_band;
+            stems[t][i] = dv_softclip(y);
+        }
+    }
     for (unsigned t = 0; t < DV_TRACKS; t++) {
         float gain = tracks[t].mute ? 0.0f : (float)tracks[t].mix[MIX_LEVEL] * 0.01f;
         float delay = (float)tracks[t].mix[MIX_DELAY] * 0.01f, reverb = (float)tracks[t].mix[MIX_REVERB] * 0.01f;
@@ -639,7 +671,7 @@ static void draw_main(uint16_t *fb)
 
     /* page name and position, track level */
     unsigned pages = page_count(t);
-    dv_text(fb, DV_FONT_SMALL, 10, 147, 0, is_mix_page(t) ? "MIX" : m->page_names[t->page], DV_C_LIME);
+    dv_text(fb, DV_FONT_SMALL, 10, 147, 0, is_mix_page(t) ? "MIX" : is_filter_page(t) ? "FILTER" : m->page_names[t->page], DV_C_LIME);
     int pitch = pages > 9 ? 7 : pages > 5 ? 9 : 14;   /* many pages: smaller marks, clear of the level */
     for (unsigned p = 0; p < pages; p++)
         dv_rrect(fb, 120 - (int)pages * pitch / 2 + (int)p * pitch, 151, pitch - 4, 4, 2,

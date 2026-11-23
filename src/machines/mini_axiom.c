@@ -144,6 +144,25 @@ static inline float read_table(int t, float frame, int m, float phase)
     return (x0 + (x1 - x0) * ff) * (1.0f / 127.0f);
 }
 
+/* The wave the oscillator reads: A and B mixed at the frame and the mip level, copied out of the
+ * tables (in flash) into RAM. Rebuilt every few blocks, or at once when the table, mip or mix changes:
+ * reading the tables in flash on every sample stalled the device's cache. */
+static float wave[AX_SIZE];
+static struct { int ta, tb, mip, age; float frame, mix; } built = {-1, -1, -1, 0, -1.0f, -1.0f};
+static void build_wave(int ta, int tb, float frame, int mip, float mix)
+{
+    int f0 = (int)frame, f1 = f0 + 1 < AX_FRAMES ? f0 + 1 : f0;
+    float ff = frame - (float)f0;
+    const int8_t *a0 = AX_TABLES[ta][f0][mip], *a1 = AX_TABLES[ta][f1][mip];
+    const int8_t *b0 = AX_TABLES[tb][f0][mip], *b1 = AX_TABLES[tb][f1][mip];
+    for (int i = 0; i < AX_SIZE; i++) {
+        float a = (float)a0[i] + ((float)a1[i] - (float)a0[i]) * ff;
+        float b = (float)b0[i] + ((float)b1[i] - (float)b0[i]) * ff;
+        wave[i] = (a + (b - a) * mix) * (1.0f / 127.0f);
+    }
+    built.ta = ta; built.tb = tb; built.mip = mip; built.frame = frame; built.mix = mix; built.age = 0;
+}
+
 static void render(float *out, unsigned n)
 {
     static const float LIMIT[AX_MIPS] = {128.0f, 40.0f, 12.0f, 4.0f};
@@ -172,15 +191,27 @@ static void render(float *out, unsigned n)
         for (int r = 0; r < 3; r++) dv_svf_set(&v.modes[r], dv_clampf(hz0 * MODE_RATIO[r], 20.0f, 6500.0f), 0.015f);
     }
 
+    /* pitch, mip level and filter once a block (1.5 ms): the glide and the filter envelope step per
+       block, the oscillator still moves every sample */
+    float units_start = v.units;
+    if (k.glide) {
+        float g = dv_exp2((float)n * dv_log2(k.glide));            /* glide^n */
+        v.units = v.target_units + (v.units - v.target_units) * g;
+    }
+    float hz = dv_pitch_hz(dv_clampf(0.5f * (units_start + v.units), 0.0f, 13000.0f)), inc = hz / (float)DV_FS;
+    int m = 0;
+    while (m < AX_MIPS - 1 && LIMIT[m] * hz > 18000.0f) m++;
+    if (ta != built.ta || tb != built.tb || m != built.mip || k.mix != built.mix
+        || (++built.age >= 8 && frame != built.frame))
+        build_wave(ta, tb, frame, m, k.mix);
+    dv_svf2_set(&v.filter, dv_pitch_hz(dv_clampf(k.cutoff_units + v.fenv * k.env_units, 0.0f, 15500.0f)), k.res);
+
     for (unsigned i = 0; i < n; i++) {
-        if (k.glide) v.units = v.target_units + (v.units - v.target_units) * k.glide;
-        float hz = dv_pitch_hz(dv_clampf(v.units, 0.0f, 13000.0f)), inc = hz / (float)DV_FS;
-        int m = 0;
-        while (m < AX_MIPS - 1 && LIMIT[m] * hz > 18000.0f) m++;
         v.phase += inc;
         if (v.phase >= 1.0f) v.phase -= 1.0f;
-        float x = read_table(ta, frame, m, v.phase);
-        x += (read_table(tb, frame, m, v.phase) - x) * k.mix;
+        float p = v.phase * (float)AX_SIZE;
+        int i0 = (int)p, i1 = (i0 + 1) & (AX_SIZE - 1);
+        float x = wave[i0] + (wave[i1] - wave[i0]) * (p - (float)i0);
         x += (dv_sin(x * k.fold_gain) - x) * k.fold_mix;          /* the folder */
 
         if (v.attack) {
@@ -190,7 +221,6 @@ static void render(float *out, unsigned n)
             v.env *= k.amp_decay;
         }
         v.fenv *= k.filt_decay;
-        dv_svf2_set(&v.filter, dv_pitch_hz(dv_clampf(k.cutoff_units + v.fenv * k.env_units, 0.0f, 15500.0f)), k.res);
         float y = dv_svf2_lp(&v.filter, x) * v.env;
 
         if (k.reson > 0.0f) {                                      /* the modal resonator */

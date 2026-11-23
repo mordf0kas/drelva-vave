@@ -297,7 +297,9 @@ def build():
 
     # ---- 5
     add(Paragraph("5. The MIX page and loading machines", S["h1"]))
-    add(Table([[[p("The last page of every track is <b>MIX</b>. It is the same on all six."),
+    add(Table([[[p("After a track's own pages come <b>FILTER</b> and <b>MIX</b>, the same on all six. FILTER: "
+                   "TYPE (Off, Low, High, Band, Notch), CUTOFF (20 Hz to 20 kHz), RESO. It filters the machine before "
+                   "its level, so the USB track output is filtered too; Off costs nothing. MIX:"),
                  table([
                      ["Knob", "Does"],
                      ["LEVEL", "Track level (the same value PRESETS turns)."],

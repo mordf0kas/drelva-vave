@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A FILTER page on every track, before MIX (Diogo asked): TYPE Off, Low, High, Band, Notch; CUTOFF
+  20 Hz to 20 kHz; RESO. A state-variable filter run twice a sample on the machine's output, before
+  its level (USB stems filtered too); Off skips it. Presets: version 4 (seven mix values); versions 2
+  and 3 still load, with the filter off.
+- Mini Axiom (Diogo: loading it blew the CPU): the mixed wave is copied from the tables in flash into
+  RAM every 8 blocks (or at once when the table, mip or mix changes) instead of 8 flash reads a sample;
+  pitch, mip and filter are set once a block. Same level and spectrum.
 - LFO TARGET as a list (Diogo asked): turning TARGET shows the targets around the chosen one for 1.5 s.
   The targets skip the hidden step parameters (STEP, GEN), so the list holds only real knobs; saved
   TARGET numbers from before may now point at another knob.
