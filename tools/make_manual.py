@@ -568,16 +568,19 @@ def build():
     add(p("With SOURCE on AUTO, Drelva Vave follows MIDI clock from any input. The tempo display turns green and "
           "reads EXT. MIDI Start makes it play from step 1, Stop stops it, Continue carries on. Its own PLAY still "
           "works. ALGORITHM is ignored while it follows."))
-    add(p("A Bluetooth clock does not arrive evenly. Drelva Vave does not play each tick as it comes: it measures "
-          "the tempo over the last two beats, runs its own steady clock at that tempo, and corrects itself gently "
-          "towards the master. Measured in the emulator with a simulated uneven clock:"))
+    add(p("A Bluetooth clock does not arrive evenly: the link sends several ticks together every 15 to 45 ms, each "
+          "with the time it was sent. Drelva Vave does not play each tick as it comes: it puts each tick back at "
+          "its own time, fits a straight line through the last two beats of ticks (its slope is the tempo), runs "
+          "its own steady clock on that line and corrects itself gently towards the master. Measured in the "
+          "emulator at 134 BPM (<font face='Courier'>tools/clock_test.mjs</font>):"))
     add(table([
-        ["Master tempo", "Ticks late by up to", "Kick wanders by", "Average lateness"],
-        ["134 BPM", "0 ms", "0.15 ms", "1.3 ms"],
-        ["126 BPM", "10 ms", "0.9 ms", "6 ms"],
-        ["140 BPM", "20 ms", "1.6 ms", "11 ms"],
-        ["90 BPM", "30 ms", "2.2 ms", "15 ms"],
-    ], [34, 44, 44, 48]))
+        ["Link", "Steps wander by", "Average lateness"],
+        ["Even clock, ticks up to 10 ms late", "1.6 ms", "6 ms"],
+        ["Even clock, ticks up to 20 ms late", "3.6 ms", "11 ms"],
+        ["Bluetooth, a packet every 15, 30 or 45 ms", "under 0.1 ms", "0 ms"],
+        ["Bluetooth, a packet every 90 ms", "5 ms", "7 ms"],
+        ["Bunched ticks without times, every 45 ms", "2 ms", "23 ms"],
+    ], [80, 44, 46]))
     add(Spacer(1, 4))
     add(p("The average lateness is about half the unevenness, and it is steady, so OFFSET removes it: for a link "
           "that is up to 20 ms late, try OFFSET -10. With a very uneven clock the first two or three beats after "

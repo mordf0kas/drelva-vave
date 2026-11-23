@@ -85,6 +85,13 @@ EXPORT(web_midi_in) void web_midi_in(uint32_t st, uint32_t d1, uint32_t d2)
     (void)d1; (void)d2;
     if (st >= 0xF8u) dv_midi_realtime((uint8_t)st);
 }
+EXPORT(web_midi_late) void web_midi_late(uint32_t st, uint32_t samples_ago) { dv_midi_realtime_late((uint8_t)st, samples_ago); }
+EXPORT(web_last_step) uint32_t web_last_step(void) { return dv_last_step_sample(); }
+EXPORT(web_render_block) void web_render_block(void)  /* one core block, no ring (tools/clock_test.mjs) */
+{
+    dv_render(stems, block_l, block_r);
+    samples += DV_BLOCK;
+}
 EXPORT(web_led_keys) uint32_t web_led_keys(void) { return dv_led_keys(); }
 EXPORT(web_led_buttons) uint32_t web_led_buttons(void) { return dv_led_buttons(); }
 EXPORT(web_fb) uint16_t *web_fb(void) { return panel; }

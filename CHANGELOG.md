@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- External clock: each tick is placed at the time it was sent (Bluetooth packets carry it; the platform
+  passes it with `dv_midi_realtime_late`), and the tempo and phase come from a straight line fitted
+  through the last 48 ticks, not from the first and last. In the emulator (`tools/clock_test.mjs`, a
+  simulated Bluetooth link at 134 BPM) steps wandered ±8 ms with a packet every 45 ms; now under
+  0.1 ms. A lost tick is not put back (Bluetooth retransmits; filling gaps misfired on jittery clocks).
+- Screen: only the 8-row strips that changed are sent to the panel, drawing overlaps the transfer and
+  the input is read between bands; in fm1-emu with the panel's real SPI timing, ~7 to ~17 frames a
+  second. Animations keep real time at the device's frame rate (their clock was capped at 50 ms).
+
 - Bluetooth MIDI: Melodee's port of the Optimist BLE stack, as a peripheral. BT MIDI ON (System >
   LINK, while stopped) starts the radio and the FM-1 advertises as "Drelva XXXX"; the OXI One or a
   computer connects to it, and clock follows as from any input. Address, pairing and calibration

@@ -35,8 +35,11 @@ static void drelva_midi_in(void)
     while (mi_r != mi_w) {
         uint32_t pkt = midi_in_q[mi_r % MQ], st = (pkt >> 8) & 0xFFu;
         mi_r++;
-        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
-            dv_midi_realtime((uint8_t)st);
+        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {
+            /* how long ago it was sent (Bluetooth: from the packet's timestamps; USB, TRS: on arrival) */
+            uint32_t ago = (fm1_ticks() - midi_in_time[(mi_r - 1u) % MQ]) / (FM1_TICKS_PER_US * 1000000u / FS);
+            dv_midi_realtime_late((uint8_t)st, ago < (uint32_t)FS / 4u ? ago : 0u);
+        }
     }
     midi_in_overflow = 0;
 }

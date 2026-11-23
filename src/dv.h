@@ -54,6 +54,10 @@ void dv_encoder(unsigned id, int delta);
 /* MIDI real-time bytes from any input (USB, DIN, Bluetooth): 0xF8 clock, 0xFA start,
  * 0xFB continue, 0xFC stop. With a clock coming in the tempo follows it. */
 void dv_midi_realtime(uint8_t status);
+/* the same for a message that arrived `samples_ago` before the block now starting (a Bluetooth packet carries
+ * several clock ticks; the platform knows when each was sent) */
+void dv_midi_realtime_late(uint8_t status, uint32_t samples_ago);
+uint32_t dv_last_step_sample(void);          /* when the last 1/16 started, in samples (tests) */
 /* one block: DV_TRACKS dry mono stems of DV_BLOCK samples, and the stereo mix with the effects */
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right);
 /* Screen. The platform calls dv_ui_tick() once per frame (it advances every animation by

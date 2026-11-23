@@ -68,6 +68,7 @@ static float ext_period;           /* samples per MIDI tick (24 per quarter) */
 static uint8_t ext_locked, ext_tick;             /* ext_tick: 0..5 inside the 1/16 */
 static volatile uint8_t ext_phase_pending, ext_first_step, ext_align;
 static int32_t ext_steps, int_steps;             /* 1/16 boundaries: the master's, ours */
+static float ext_phase_ago;        /* how long before this block the master's 1/16 boundary was, in samples */
 
 int dv_is_playing(void) { return playing; }
 int dv_clock_is_external(void) { return ext_locked; }
@@ -80,7 +81,40 @@ int dv_machine_page(const dv_machine_t *m)
 float dv_meter(unsigned track) { return meter[track % DV_TRACKS]; }
 float dv_meter_out(unsigned channel) { return meter_out[channel & 1u]; }
 
-void dv_midi_realtime(uint8_t status)
+void dv_midi_realtime(uint8_t status) { dv_midi_realtime_late(status, 0u); }
+static uint32_t last_step_at;
+uint32_t dv_last_step_sample(void) { return last_step_at; }
+
+/* one master tick at sample time `at`: the history, the tempo and, every sixth tick, the master's 1/16 */
+static void ext_add_tick(uint32_t at)
+{
+    ext_times[ext_count % EXT_HISTORY] = at;
+    ext_count++;
+    float fitted = (float)(int32_t)(at - now);            /* the tick's time on the fitted line, from now */
+    if (ext_count >= 7u) {                  /* a 1/16 of history at least */
+        /* a straight line through the recent ticks (least squares): its slope is the tick length, and
+           ticks that arrive bunched (Bluetooth sends several per connection event) average out */
+        uint32_t n = ext_count < EXT_HISTORY ? ext_count : EXT_HISTORY, first = ext_count - n;
+        uint32_t base = ext_times[first % EXT_HISTORY];
+        float sx = 0.0f, sy = 0.0f, sxx = 0.0f, sxy = 0.0f;
+        for (uint32_t i = 0; i < n; i++) {
+            float x = (float)i, y = (float)(int32_t)(ext_times[(first + i) % EXT_HISTORY] - base);
+            sx += x; sy += y; sxx += x * x; sxy += x * y;
+        }
+        float fn = (float)n, den = fn * sxx - sx * sx;
+        float measured = den > 0.0f ? (fn * sxy - sx * sy) / den : ext_period;
+        if (measured > 1.0f) {
+            ext_period = ext_locked ? ext_period + (measured - ext_period) * 0.3f : measured;
+            ext_locked = 1;
+        }
+        float mx = sx / fn, my = sy / fn;
+        fitted = (float)(int32_t)(base - now) + my + measured * ((float)(n - 1u) - mx);
+    }
+    if (ext_tick == 0) { ext_phase_pending = 1; ext_phase_ago = -fitted; }
+    ext_tick = (uint8_t)((ext_tick + 1u) % 6u);
+}
+
+void dv_midi_realtime_late(uint8_t status, uint32_t samples_ago)
 {
     if (dv_setting(DV_SET_CLOCK_SOURCE) == 1) return;   /* internal only */
     if (status == 0xFA) {                       /* start: the next tick is step 0 */
@@ -93,22 +127,15 @@ void dv_midi_realtime(uint8_t status)
     } else if (status == 0xFC) {
         playing = 0;
     } else if (status == 0xF8) {
+        uint32_t at = now - (samples_ago < now ? samples_ago : now);   /* when the master sent it */
         uint32_t last = ext_count ? ext_times[(ext_count - 1u) % EXT_HISTORY] : 0u;
-        if (ext_count && now - last > (uint32_t)DV_FS / 2u) {   /* the clock came back */
+        int32_t gap = (int32_t)(at - last);
+        if (ext_count && gap > (int32_t)(DV_FS / 2u)) {   /* the clock came back */
             ext_count = 0;
             ext_locked = 0;
             ext_align = 1;
         }
-        ext_times[ext_count % EXT_HISTORY] = now;
-        ext_count++;
-        if (ext_count >= 7u) {                  /* a 1/16 of history at least */
-            uint32_t span = ext_count < EXT_HISTORY ? ext_count - 1u : EXT_HISTORY - 1u;
-            float measured = (float)(now - ext_times[(ext_count - 1u - span) % EXT_HISTORY]) / (float)span;
-            ext_period = ext_locked ? ext_period + (measured - ext_period) * 0.2f : measured;
-            ext_locked = 1;
-        }
-        if (ext_tick == 0) ext_phase_pending = 1;
-        ext_tick = (uint8_t)((ext_tick + 1u) % 6u);
+        ext_add_tick(at);
     }
 }
 
@@ -403,7 +430,8 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         }
         if (playing && ext_locked) {
             /* samples until we play the step the master is playing now (negative: played already) */
-            float error = to_next_step + (float)(ext_steps - int_steps) * step_len
+            float ago = dv_clampf(ext_phase_ago, -step_len * 0.5f, step_len * 0.5f);
+            float error = to_next_step + ago + (float)(ext_steps - int_steps) * step_len
                         + (float)dv_setting(DV_SET_CLOCK_OFFSET) * ((float)DV_FS / 1000.0f);
             to_next_step -= error * 0.15f;
         }
@@ -413,6 +441,7 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         unsigned n = DV_BLOCK - done;
         if (playing) {
             if (to_next_step < 1.0f) {
+                last_step_at = now - DV_BLOCK + done;
                 advance_step();
                 to_next_step += step_len;
             }
@@ -516,7 +545,7 @@ void dv_ui_tick(void)
 {
     uint32_t n = now - ui_now;
     ui_now = now;
-    ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.05f);
+    ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.25f);   /* the device draws ~10-30 frames a second: keep real time */
     ui_time += ui_dt;
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
 

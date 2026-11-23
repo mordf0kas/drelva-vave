@@ -189,17 +189,47 @@ static void drelva_uboot(const char *why)        /* the update mode, as Melodee 
 }
 
 /* the screen: the core draws bands of BAND_ROWS rows; each goes out while the next is drawn */
+static void drelva_input(void);
+
+/* One frame in six bands of 40 rows. The panel's SPI (12 MHz) needs ~77 ms for a whole frame, so only the
+ * strips of 8 rows that changed since the last frame are sent (a hash per strip; every 64th frame sends
+ * everything, in case a transfer was ever lost). The input is read between bands: a knob reaches the sound
+ * within a band's time, not a frame's. */
+#define STRIP_ROWS 8u
+static uint32_t strip_hash[240u / STRIP_ROWS];
 static void drelva_screen(void)
 {
-    uint32_t top, k = 0, i;
+    static uint32_t frame;
+    static int dma_band = -1;                    /* the band buffer the running transfer reads */
+    uint32_t top, k = 0, i, s;
+    int all = (frame++ & 63u) == 0u;
     dv_ui_tick();
     for (top = 0; top < 240u; top += BAND_ROWS, k ^= 1u) {
         uint16_t *band = drelva_band[k];
-        lcd_sync();                              /* (the buffer two bands back may still be sending) */
+        uint32_t first = 0xFFu;
+        if (dma_band == (int)k) lcd_sync();     /* else the other buffer is sending: draw meanwhile */
         dv_draw_band(band, (int)top, (int)BAND_ROWS);
-        for (i = 0; i < BAND_ROWS * 240u; i++)
-            band[i] = (uint16_t)(band[i] << 8 | band[i] >> 8);   /* the panel's byte order */
-        lcd_blit(0, top, 240, BAND_ROWS, band);
+        for (s = 0; s <= BAND_ROWS / STRIP_ROWS; s++) {
+            int dirty = 0;
+            if (s < BAND_ROWS / STRIP_ROWS) {
+                uint16_t *p = band + s * STRIP_ROWS * 240u;
+                uint32_t h = 2166136261u;
+                for (i = 0; i < STRIP_ROWS * 240u; i++) {
+                    p[i] = (uint16_t)(p[i] << 8 | p[i] >> 8);   /* the panel's byte order */
+                    h = (h ^ p[i]) * 16777619u;
+                }
+                uint32_t *seen = &strip_hash[(top + s * STRIP_ROWS) / STRIP_ROWS];
+                dirty = all || h != *seen;
+                *seen = h;
+            }
+            if (dirty && first == 0xFFu) first = s;
+            if (!dirty && first != 0xFFu) {      /* send the run of changed strips that ends here */
+                lcd_blit(0, top + first * STRIP_ROWS, 240, (s - first) * STRIP_ROWS, band + first * STRIP_ROWS * 240u);
+                dma_band = (int)k;
+                first = 0xFFu;
+            }
+        }
+        drelva_input();
     }
 }
 
