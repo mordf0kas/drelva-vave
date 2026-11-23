@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SYSTEM shows the device's audio load (AUDIO: CPU % and late blocks; NOT MEASURED in the emulator).
+- Device glue: the house palette for the boot and UBOOT screens; settings are written only when
+  SYSTEM is left (a flash write stops audio briefly, as in Melodee; saving a preset while playing
+  does too); the FX memory is attached only if it fits.
 - First device image: `python tools/build-fw.py --drelva` builds `platform/build/drelva-vave.fwsc`
   (app 85 KB, `.data+.bss` 18 KB, pool 200 KB of 358 KB) with every Melodee build check passing:
   audio graph in SRAM (all machines' render/step/reset), stack audit, boot compression, register

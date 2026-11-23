@@ -52,22 +52,45 @@ static void init(void)
     changed = 0;
 }
 
-/* what the instrument is doing right now, in three lines */
+static int load_cpu = -1;
+static unsigned load_late;
+void dv_set_load(int cpu_percent, unsigned late) { load_cpu = cpu_percent; load_late = late; }
+
+static char *put(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
+static char *put_number(char *p, unsigned n)
+{
+    char t[10];
+    int k = 0;
+    do { t[k++] = (char)('0' + n % 10u); n /= 10u; } while (n && k < 10);
+    while (k) *p++ = t[--k];
+    return p;
+}
+
+/* what the instrument is doing right now, in four lines: the last is the audio load the
+ * device measures (how much of each audio block the render takes; LATE counts blocks that
+ * missed their deadline) */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16; (void)h;
-    static const char *const names[3] = {"CLOCK", "USB", "BLUETOOTH"};
-    const char *state[3];
+    static const char *const names[4] = {"CLOCK", "USB", "BLUETOOTH", "AUDIO"};
+    const char *state[4];
+    char load[24], *p = load;
+    if (load_cpu < 0) p = put(p, "NOT MEASURED");
+    else { p = put(p, "CPU "); p = put_number(p, (unsigned)load_cpu); p = put(p, "%  LATE "); p = put_number(p, load_late); }
+    *p = 0;
+    state[3] = load;
     state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? "FOLLOWING" : "INTERNAL, LISTENING";
     /* full-speed USB carries at most 1023 bytes a millisecond: 8 channels fit at 16 bits
        (720 B), at 24 bits only the 6 tracks do (810 B), so the mix is left out there */
     state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : values[DV_SET_USB_BITS] ? "6 TRACKS" : "6 TRACKS + MIX";
     state[2] = values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
-    for (int i = 0; i < 3; i++) {
-        int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : values[DV_SET_BLUETOOTH];
-        dv_disc(fb, (float)x + 4.0f, (float)(y + 8 + i * 18), 3.0f, lit ? DV_C_LIME : DV_C_LINE);
-        dv_text(fb, DV_FONT_SMALL, x + 14, y + 2 + i * 18, 0, names[i], DV_C_DIM);
-        dv_text(fb, DV_FONT_SMALL, x + w, y + 2 + i * 18, 2, state[i], DV_C_TEXT);
+    for (int i = 0; i < 4; i++) {
+        int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : i == 2 ? values[DV_SET_BLUETOOTH]
+                : load_cpu >= 0 && load_late == 0u;
+        uint16_t ink = i == 3 && load_cpu >= 80 ? DV_C_LIME : DV_C_TEXT;
+        dv_disc(fb, (float)x + 4.0f, (float)(y + 6 + i * 14), 3.0f, lit ? DV_C_LIME : DV_C_LINE);
+        dv_text(fb, DV_FONT_SMALL, x + 14, y + i * 14, 0, names[i], DV_C_DIM);
+        dv_text(fb, DV_FONT_SMALL, x + w, y + i * 14, 2, state[i], ink);
     }
 }
 

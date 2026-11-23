@@ -11,7 +11,8 @@ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 extern uint32_t _ustack_top[];
 
 /* ---- memory the core gets from the platform (in the SRAM pool, zeroed at boot) ---- */
-static float drelva_fx_mem[118928u / sizeof(float)] __attribute__((section(".pool"), aligned(4)));
+#define DRELVA_FX_BYTES 118928u          /* dv_fx_mem_size(); dv_fx_attach is skipped if it ever grows */
+static float drelva_fx_mem[DRELVA_FX_BYTES / sizeof(float)] __attribute__((section(".pool"), aligned(4)));
 #define BAND_ROWS 40u
 static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));
 
@@ -163,8 +164,11 @@ static void fm1_main(void)
 {
     int32_t knob = 512 * 16;
     fm1__pc_out(6, 0);                           /* codec quiet before flash and splash */
+    ux.bg = 0x0041u;                             /* the house palette for Melodee's text: base, */
+    ux.theme = 0xBEF0u;                          /* lime, */
+    ux.mid = 0x94F5u;                            /* dim (the splash and the UBOOT screens) */
     lcd_init();
-    lcd_fill(0, 0, 240, 240, 0);
+    lcd_fill(0, 0, 240, 240, T_BG);
     draw_text_box(0, 100, 240, TY_HR, "DRELVA VAVE", T_THEME, 1);
     draw_text_box(0, 150, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
     lcd_sync();
@@ -176,7 +180,8 @@ static void fm1_main(void)
 #endif
     fm1_input_init();
     fm1_adc_init();
-    dv_fx_attach(drelva_fx_mem);
+    if (dv_fx_mem_size() <= sizeof drelva_fx_mem)
+        dv_fx_attach(drelva_fx_mem);              /* else the master passes the dry mix */
     dv_init();                                   /* reads presets and settings through dv_store_read */
     audio_init();
     usb_start();
@@ -225,8 +230,8 @@ static void fm1_main(void)
 #endif
         if (usb.uboot_req)                       /* SysEx F0 22 24 35 7D F7 from the host */
             drelva_uboot("UBOOT (USB)");
-        drelva_input();
-        dv_system_save();
+        drelva_input();                          /* (the core writes SYSTEM's settings when SYSTEM is left) */
+        dv_set_load((int)(drelva_cpu_q8 * 100u / 256u), drelva_late);
         drelva_leds();
         drelva_screen();
         while (fm1_ms - m < 33u)                 /* ~30 frames a second at most */
