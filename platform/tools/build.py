@@ -62,11 +62,13 @@ SDK_SHA256 = {
 # (../src, ../src/machines) joins it as one LLVM module before the size and audio-placement passes, so every
 # check below applies to it unchanged.
 DRELVA = os.environ.get("DRELVA_APP") == "1"
-DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c")])
+ECO = DRELVA and os.environ.get("DV_OS") == "eco"   # Ecossistema: src/eco in place of src/machines
+DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"),
+                                 *(SRC.parent / "src" / ("eco" if ECO else "machines")).glob("*.c")])
 
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY[Z] (0.10: FM-1_9010, 0.11.1: FM-1_90111)
 if DRELVA:
-    PRODUCT = "FM-1_770"            # Drelva Vave: its own identity, so no installer mistakes it for a Melodee build
+    PRODUCT = "FM-1_771" if ECO else "FM-1_770"   # its own identity, so no installer mistakes it for a Melodee build
 VERSION = None                      # MELODEE_VERSION for release builds (default: firmware/src/melodee.c)
 
 
@@ -275,6 +277,8 @@ def build_app(stub):
         flags.append("-DP5_OVERSAMPLE=" + os.environ["P5_OVERSAMPLE"])
     if DRELVA:
         flags += ["-I../src", "-I../build/gen"]          # the core and its generated font (tools/build-emu.sh)
+        if ECO:
+            flags.append("-DDV_ECO=1")
     flags.append(f'-DMELODEE_ID="{PRODUCT}"')
     if VERSION:
         flags.append(f'-DMELODEE_VERSION="{VERSION}"')
@@ -600,7 +604,7 @@ def main():
             cpu_flags[flag] = int(os.environ[flag])
         cpu_sources = {str(p.relative_to(SRC)): hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in sorted(FW.rglob('*')) if p.is_file()}
-    name = "drelva-vave.fwsc" if DRELVA else "melodee.fwsc"
+    name = ("ecossistema.fwsc" if ECO else "drelva-vave.fwsc") if DRELVA else "melodee.fwsc"
     if DRELVA:                      # the Drelva image starts on one core (CPU1 comes later, measured)
         os.environ["MELODEE_DUAL_CORE"] = "0"
     elif os.environ.get("MELODEE_DUAL_CORE", "1") != "1":

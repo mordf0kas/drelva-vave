@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bpm = Number(process.argv[2] || 134), seconds = Number(process.argv[3] || 30);
-const wasm = readFileSync(join(root, "build/emu/drelva-vave.wasm"));
+const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const FS = 44100, BLOCK = 64;
 
 async function run(mode, param, stamped, drop = 0) {

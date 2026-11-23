@@ -11,7 +11,7 @@ const seconds = Number(process.argv[2] || 120);
 let seed = Number(process.argv[3] || 1) >>> 0;
 const rnd = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
 const stub = new Proxy({}, { get: () => () => 0 });
-const { instance } = await WebAssembly.instantiate(readFileSync(join(root, "build/emu/drelva-vave.wasm")),
+const { instance } = await WebAssembly.instantiate(readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"))),
   { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();

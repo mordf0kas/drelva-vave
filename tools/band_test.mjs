@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stub = new Proxy({}, { get: () => () => 0 });
-const { instance } = await WebAssembly.instantiate(readFileSync(join(root, "build/emu/drelva-vave.wasm")),
+const { instance } = await WebAssembly.instantiate(readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"))),
   { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();

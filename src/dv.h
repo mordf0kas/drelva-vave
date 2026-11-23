@@ -108,4 +108,6 @@ int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
 
 extern const dv_machine_t DV_ELASTICO, DV_MASTER, DV_MINI_ATLANTIS, DV_MINI_AXIOM, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_SISMO_BOX, DV_STAB_BOX,
     DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA;
+/* Ecossistema (src/eco, built with DV_ECO=1): the six species */
+extern const dv_machine_t DV_ECO_CORAL, DV_ECO_EEL, DV_ECO_JELLY, DV_ECO_PLANKTON, DV_ECO_SHARK, DV_ECO_WHALE;
 #endif

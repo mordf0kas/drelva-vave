@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const wasm = readFileSync(join(root, "build/emu/drelva-vave.wasm"));
+const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { OCT_DN: 0, OCT_UP: 1, FX: 2, SCL: 3, SAVE: 9, PLAY: 12 }, ENC = { SELECT: 0, ALGORITHM: 1, KNOB1: 2, KNOB3: 4 };
 

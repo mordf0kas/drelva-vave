@@ -40,7 +40,11 @@
 #define MELODEE_ID "FM-1_900"
 #endif
 #ifndef MELODEE_VERSION
+#if DV_ECO
+#define MELODEE_VERSION "ecossistema-0.1"
+#else
 #define MELODEE_VERSION "drelva-0.1"
+#endif
 #endif
 
 #define MELODEE_RES __attribute__((section(".mres"), aligned(4)))

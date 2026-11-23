@@ -13,7 +13,7 @@ const seg = Number(process.argv[3] || 8);
 if (!out) throw new Error("usage: node tools/fx_test.mjs OUT.wav [seconds]");
 
 const stub = new Proxy({}, { get: () => () => 0 });
-const wasm = readFileSync(join(root, "build/emu/drelva-vave.wasm"));
+const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();

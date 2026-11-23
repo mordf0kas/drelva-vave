@@ -86,6 +86,10 @@ EXPORT(web_midi_in) void web_midi_in(uint32_t st, uint32_t d1, uint32_t d2)
     if (st >= 0xF8u) dv_midi_realtime((uint8_t)st);
 }
 EXPORT(web_midi_late) void web_midi_late(uint32_t st, uint32_t samples_ago) { dv_midi_realtime_late((uint8_t)st, samples_ago); }
+#if DV_ECO
+unsigned dv_eco_population(unsigned s);
+EXPORT(web_population) uint32_t web_population(uint32_t s) { return dv_eco_population(s); }
+#endif
 EXPORT(web_last_step) uint32_t web_last_step(void) { return dv_last_step_sample(); }
 EXPORT(web_render_block) void web_render_block(void)  /* one core block, no ring (tools/clock_test.mjs) */
 {

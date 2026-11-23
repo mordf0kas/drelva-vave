@@ -31,8 +31,15 @@
 #define SYSTEM (DV_TRACKS + 1u)     /* and the settings like an eighth */
 
 /* every machine a track can load, in the order MACHINE shows them */
+#if DV_ECO   /* Ecossistema: the six species, in the order of the food chain */
+static const dv_machine_t *const MACHINES[] = {
+    &DV_ECO_PLANKTON, &DV_ECO_CORAL, &DV_ECO_JELLY, &DV_ECO_EEL, &DV_ECO_SHARK, &DV_ECO_WHALE};
+#define PUMP_EXEMPT ((const dv_machine_t *)0)    /* no kick here: PUMP ducks everything */
+#else
 static const dv_machine_t *const MACHINES[] = {
     &DV_ELASTICO, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
+#define PUMP_EXEMPT (&DV_SISMO_BOX)
+#endif
 #define NMACHINE (sizeof MACHINES / sizeof MACHINES[0])
 enum { MIX_LEVEL, MIX_DELAY, MIX_REVERB, NMIX };
 static const dv_param_t MIX_PARAMS[NMIX] = {
@@ -153,10 +160,18 @@ static void preset_scan(void)
 void dv_init(void)
 {
     static const dv_machine_t *const layout[DV_TRACKS + 2u] = {
+#if DV_ECO
+        &DV_ECO_PLANKTON, &DV_ECO_CORAL, &DV_ECO_JELLY, &DV_ECO_EEL, &DV_ECO_SHARK, &DV_ECO_WHALE, &DV_MASTER, &DV_SYSTEM};
+#else
         &DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM};
+#endif
     /* level, delay send, reverb send */
     static const int16_t mix[DV_TRACKS + 2u][NMIX] = {
+#if DV_ECO
+        {62, 30, 15}, {70, 12, 25}, {58, 10, 40}, {66, 18, 15}, {72, 5, 20}, {60, 0, 60}, {100, 0, 0}, {100, 0, 0}};
+#else
         {90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}};
+#endif
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
     DV_SYSTEM.init();
@@ -356,7 +371,7 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         float peak = meter[t] * 0.985f;
         for (unsigned i = 0; i < DV_BLOCK; i++) {
             float x = stems[t][i] *= gain;         /* the track's own output: level and mute only */
-            float mixed = tracks[t].machine == &DV_SISMO_BOX ? x : x * duck;
+            float mixed = tracks[t].machine == PUMP_EXEMPT ? x : x * duck;
             left[i] += mixed;
             to_delay[i] += mixed * delay;
             to_reverb[i] += mixed * reverb;

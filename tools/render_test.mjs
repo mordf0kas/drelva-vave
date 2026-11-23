@@ -17,7 +17,7 @@ if (!out) throw new Error("usage: node tools/render_test.mjs OUT [seconds]");
 mkdirSync(out, { recursive: true });
 
 const stub = new Proxy({}, { get: () => () => 0 });
-const wasm = readFileSync(join(root, "build/emu/drelva-vave.wasm"));
+const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();

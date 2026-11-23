@@ -24,7 +24,16 @@ static void drelva_fx_memory(void)
 static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));
 
 /* ---- preset storage: slots 0..7 the presets, 8 the system settings ---- */
+#if DV_ECO   /* Ecossistema keeps its presets and settings apart: the two OSes never overwrite each other's */
+static uint32_t drelva_obj(unsigned slot)
+{
+    static const uint8_t obj[9] = {OBJ_P5BANK0, OBJ_P5BANK0 + 1, OBJ_P5BANK0 + 2, OBJ_P5BANK0 + 3, OBJ_P5BANK0 + 4,
+                                   OBJ_NATIVEFM0, OBJ_NATIVEFM0 + 1, OBJ_UPRESET_EXT0, OBJ_UPRESET_EXT0 + 1};
+    return obj[slot < 9u ? slot : 8u];
+}
+#else
 static uint32_t drelva_obj(unsigned slot) { return slot < 8u ? OBJ_CZBANK0 + slot : OBJ_UPRESET0; }
+#endif
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size)
 {
     int n;
@@ -262,7 +271,11 @@ static void fm1_main(void)
     ux.mid = 0x94F5u;                            /* dim (the splash and the UBOOT screens) */
     lcd_init();
     lcd_fill(0, 0, 240, 240, T_BG);
+#if DV_ECO
+    draw_text_box(0, 100, 240, TY_HR, "ECOSSISTEMA", T_THEME, 1);
+#else
     draw_text_box(0, 100, 240, TY_HR, "DRELVA VAVE", T_THEME, 1);
+#endif
     draw_text_box(0, 150, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
     lcd_sync();
     drelva_flash_boot();

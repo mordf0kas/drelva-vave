@@ -17,7 +17,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [out, ...actions] = process.argv.slice(2);
 if (!out) throw new Error("usage: node tools/shot.mjs OUT.rgb565 ACTION...");
 const stub = new Proxy({}, { get: () => () => 0 });
-const { instance } = await WebAssembly.instantiate(readFileSync(join(root, "build/emu/drelva-vave.wasm")),
+const { instance } = await WebAssembly.instantiate(readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"))),
   { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();

@@ -26,7 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # --platform builds the Drelva fork in platform/; without it, the untouched Melodee in base/
-DRELVA = "--drelva" in sys.argv
+ECO = "--eco" in sys.argv          # the second OS, Ecossistema (implies --drelva)
+DRELVA = "--drelva" in sys.argv or ECO
 TREE = ROOT / ("platform" if "--platform" in sys.argv or DRELVA else "base")
 BASE_TOOLS = TREE / "tools"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", "")) / "drelva-cc"
@@ -51,11 +52,13 @@ def main():
     os.environ.setdefault("PYTHONUTF8", "1")
     sys.path.insert(0, str(BASE_TOOLS))
     sys.argv[0] = str(BASE_TOOLS / "build.py")
-    for flag in ("--platform", "--drelva"):
+    for flag in ("--platform", "--drelva", "--eco"):
         if flag in sys.argv:
             sys.argv.remove(flag)
     if DRELVA:
         os.environ["DRELVA_APP"] = "1"
+        if ECO:
+            os.environ["DV_OS"] = "eco"
         os.environ.setdefault("MELODEE_DUAL_CORE", "0")
     import build  # Melodee's build, unmodified
 
