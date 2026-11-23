@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- LOAD is a list: turning KNOB 4 on MIX opens a list over the picture with only the machines no other
+  track holds (and EMPTY); the middle one loads when the knob rests 0.7 s or on OCT-/OCT+. A turn no
+  longer takes a machine from another track (Diogo's request).
+- Prisma works out its pitch per block instead of per sample, and PARTIAL's amplitudes and STRING's
+  length once per block (Diogo saw LATE 753 with Prisma on the device).
+
 - The second OS is now BREAKS (Ecossistema removed: Diogo disliked it). New machine Breaks (id 13): a
   synthesized break (kick, snare, ghosts, hats, ride, no samples) on 32 slices from STYLE (Break, 2-Step,
   Jungle, Half) and SEED, chopped as it plays (CHOP, STUTTER, FILL, HUMAN), SPEED x2 for a drum and bass

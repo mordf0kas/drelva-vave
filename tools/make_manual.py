@@ -301,7 +301,9 @@ def build():
                      ["LEVEL", "Track level (the same value PRESETS turns)."],
                      ["DELAY", "How much of the track goes to the master delay."],
                      ["REVERB", "How much goes to the master reverb."],
-                     ["LOAD", "Which machine the track holds. Turn it to load another one, or NONE to empty the track."],
+                     ["LOAD", "Which machine the track holds. Turning it opens a list over the picture with the machines no "
+                             "other track holds (and EMPTY); the one in the middle loads when the knob rests for 0.7 s, "
+                             "or at once on OCT- / OCT+. A machine on another track is never taken from it."],
                  ], [22, 96]),
                  Spacer(1, 4),
                  p("Each machine exists once. If you load a machine that another track is holding, the two tracks "
@@ -317,7 +319,7 @@ def build():
     add(Paragraph("6. The machines", S["h1"]))
     add(p("In alphabetical order. Each table lists the pages in the order OCT+ reaches them; MIX always comes after."))
 
-    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-11"] + ["b0"] * 5 + ["r3.3"],
+    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-6"] + ["b0"] * 5 + ["r3.3"],
                 "Techno bleeps, from the Drelvarom program. A pure sine that drops onto each note from up to two "
                 "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
                 "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
@@ -377,7 +379,7 @@ def build():
              "For a figure that never repeats with the bar, set LAST to 5 or 7.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b1", "b1", "e5:-9"] + ["b0"] * 7 + ["r3.3"],
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b1", "b1", "e5:-5"] + ["b0"] * 7 + ["r3.3"],
                 "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
                 "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
                 "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
@@ -395,7 +397,7 @@ def build():
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-8"] + ["b0"] * 9 + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-4"] + ["b0"] * 9 + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -464,7 +466,7 @@ def build():
                 ["<b>Picture:</b> the groove, 16 bars grouped by beat; a dot under each kick. White: playing now.",
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one. The keys do nothing here."]))
 
-    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b1", "b1", "e5:-7", "b0", "b0", "b0", "b0", "b0", "r3.3"],
+    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b1", "b1", "e5:-3", "b0", "b0", "b0", "b0", "b0", "r3.3"],
                 "The Axiom plugin's voice made small: two wavetable oscillators reading twelve of Axiom's tables "
                 "at the same position, a wave folder, a resonant low-pass with its own envelope and a modal "
                 "resonator (the first three modes of a struck bar, tuned to the note). It plays its own "
@@ -482,7 +484,7 @@ def build():
                  "<b>Picture:</b> the wave as it sounds now (it moves with MOVE) and the line, one bar per step, "
                  "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root."]))
 
-    add(machine("Prisma", "prisma", PLAY + ["b4", "b1", "b1", "e5:-4", "b0", "b0", "b0", "b0", "r3.3"],
+    add(machine("Prisma", "prisma", PLAY + ["b4", "b1", "b1", "e5:-2", "b0", "b0", "b0", "b0", "r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
                 "line, like Mini Axiom. Not on a track at switch-on; load it with LOAD.",
@@ -500,7 +502,7 @@ def build():
                  "<b>Picture:</b> a trace of the sound as it is and the line. <b>SEQ:</b> a new seed. "
                  "<b>Keys:</b> move the root."]))
 
-    add(machine("Stab Box", "stab", PLAY + ["b4", "b1", "b1", "e5:-2", "b0", "b0", "b0", "r3.3"],
+    add(machine("Stab Box", "stab", PLAY + ["b4", "b1", "b1", "e5:-1", "b0", "b0", "b0", "r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
                 "Not on a track at switch-on; load it with LOAD. It wants the delay: turn up DELAY on its MIX page.",
                 [["CHORD", "CHORD Min, Min7, Min9, Dub, Sus4, 5th, Min11", "RHYTHM Off, Dub, Push, 3/16, One, Man "

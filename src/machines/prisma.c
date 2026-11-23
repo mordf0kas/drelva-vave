@@ -166,10 +166,33 @@ static void render(float *out, unsigned n)
     /* the gate: a fast rise (no jump), then the decay; its filter opens with it */
     float lpg_hz = 0.0f;
 
+    /* The pitch is worked out at the ends of the block and moved in a straight line between them (the
+       device's CPU pays dearly for an exponential per sample); the glide itself is still per sample. */
+    float units_end = v.units;
+    for (unsigned i = 0; i < n; i++)
+        units_end = k.glide ? v.target_units + (units_end - v.target_units) * k.glide : v.target_units;
+    float hz_a = dv_pitch_hz(dv_clampf(v.units, 0.0f, 13000.0f)), hz_b = dv_pitch_hz(dv_clampf(units_end, 0.0f, 13000.0f));
+    float hz = hz_a, hz_step = (hz_b - hz_a) / (float)n;
+    v.units = units_end;
+    /* PARTIAL: the eight amplitudes for this block, and their sum */
+    float amp[8], amp_norm = 0.0f;
+    if (model == M_PARTIAL) {
+        float centre = 1.0f + h * 7.0f, width = 0.6f + m * 6.0f, top = hz_b > hz_a ? hz_b : hz_a;
+        for (int p = 1; p <= 8; p++) {
+            float d = ((float)p - centre) / width, a = 1.0f / (1.0f + d * d);
+            if (!(p & 1)) a *= 1.0f - timbre;                        /* TIMBRE thins the even ones */
+            if (top * (float)p >= 0.48f * (float)DV_FS) a = 0.0f;     /* none above the Nyquist limit */
+            amp[p - 1] = a;
+            amp_norm += a;
+        }
+        amp_norm = amp_norm > 0.0f ? 1.0f / (amp_norm * 0.6f + 0.4f) : 0.0f;
+    }
+    float string_len = (float)DV_FS / hz_b, excite_step = 1.0f / (string_len * 1.5f);
+    if (string_len > (float)(STRING_MAX - 2u)) string_len = (float)(STRING_MAX - 2u);
+
     for (unsigned i = 0; i < n; i++) {
-        if (k.glide) v.units = v.target_units + (v.units - v.target_units) * k.glide;
-        else v.units = v.target_units;
-        float hz = dv_pitch_hz(dv_clampf(v.units, 0.0f, 13000.0f)), inc = hz / (float)DV_FS;
+        hz += hz_step;
+        float inc = hz * (1.0f / (float)DV_FS);
         if (inc > 0.45f) inc = 0.45f;
         v.phase += inc;
         if (v.phase >= 1.0f) v.phase -= 1.0f;
@@ -211,20 +234,14 @@ static void render(float *out, unsigned n)
             break;
         }
         case M_PARTIAL: {
-            float centre = 1.0f + h * 7.0f, width = 0.6f + m * 6.0f, sum = 0.0f, norm = 0.0f;
-            for (int p = 1; p <= 8; p++) {
-                if (inc * (float)p >= 0.48f) break;
-                float d = ((float)p - centre) / width, a = 1.0f / (1.0f + d * d);
-                if (!(p & 1)) a *= 1.0f - timbre;                    /* TIMBRE thins the even ones */
-                sum += dv_sin(v.phase * (float)p) * a;
-                norm += a;
-            }
-            x = norm > 0.0f ? sum / (norm * 0.6f + 0.4f) : 0.0f;
+            float sum = 0.0f;
+            for (int p = 0; p < 8; p++)
+                if (amp[p] > 0.0f) sum += dv_sin(v.phase * (float)(p + 1)) * amp[p];
+            x = sum * amp_norm;
             break;
         }
         case M_STRING: {
-            float len = (float)DV_FS / hz;
-            if (len > (float)(STRING_MAX - 2u)) len = (float)(STRING_MAX - 2u);
+            float len = string_len;
             float rd = (float)v.str_w - len;
             if (rd < 0.0f) rd += (float)STRING_MAX;
             unsigned r0 = (unsigned)rd, r1 = (r0 + 1u) % STRING_MAX;
@@ -234,7 +251,7 @@ static void render(float *out, unsigned n)
             if (v.excite > 0.0f) {                                        /* the pluck: a soft noise burst */
                 float noise = dv_rng_bipolar(&v.noise);
                 in = noise * v.excite * (1.0f - m * 0.6f);
-                v.excite -= 1.0f / (len * 1.5f);
+                v.excite -= excite_step;
             }
             in += dv_rng_bipolar(&v.noise) * m * m * 0.02f;               /* MORPH: bowed, a breath of noise */
             v.str[v.str_w] = dv_softclip(in + v.str_lp * (0.97f + timbre * 0.0295f));

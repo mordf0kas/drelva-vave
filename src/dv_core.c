@@ -217,25 +217,42 @@ static unsigned machine_number(const dv_machine_t *m)
         if (MACHINES[i] == m) return i + 1u;
     return 0;
 }
-/* LOAD on the MIX page: the next or previous machine on this track. Each machine exists
- * once, so one that another track has loaded changes places with this track's. */
-static void load_machine(track_t *t, int direction)
+/* LOAD as a list: turning KNOB 4 on MIX opens a list over the picture with only the machines no other
+ * track holds (and EMPTY), and moves through it; the choice loads when the knob has rested 0.7 s, or at
+ * once on leaving the page. So a turn never takes a machine away from another track. */
+static int load_cursor = -1;                     /* machine number in the open list (0: EMPTY); -1: closed */
+static uint8_t load_track;
+static float load_rest;
+static int machine_free(unsigned number, const track_t *t)
 {
-    int number = (int)machine_number(t->machine) + (direction > 0 ? 1 : -1);
-    if (number < 0 || number > (int)NMACHINE) return;
-    const dv_machine_t *wanted = number ? MACHINES[number - 1] : 0, *old = t->machine;
-    for (unsigned k = 0; wanted && k < DV_TRACKS; k++)
-        if (tracks[k].machine == wanted) {
-            tracks[k].machine = old;
-            tracks[k].page = 0;
-        }
-    t->machine = wanted;
-    t->page = (uint8_t)(wanted ? wanted->npages : 0u);   /* stay on MIX */
-    if (wanted && wanted->reset) wanted->reset();
+    if (!number) return 1;
+    for (unsigned k = 0; k < DV_TRACKS; k++)
+        if (&tracks[k] != t && tracks[k].machine == MACHINES[number - 1]) return 0;
+    return 1;
+}
+static void load_list_turn(track_t *t, int direction)
+{
+    if (load_cursor < 0) { load_cursor = (int)machine_number(t->machine); load_track = (uint8_t)(t - tracks); }
+    for (int n = load_cursor + (direction > 0 ? 1 : -1); n >= 0 && n <= (int)NMACHINE; n += direction > 0 ? 1 : -1)
+        if (machine_free((unsigned)n, t)) { load_cursor = n; break; }
+    load_rest = 0.0f;
+}
+static void load_list_apply(void)
+{
+    if (load_cursor < 0) return;
+    track_t *t = &tracks[load_track];
+    const dv_machine_t *wanted = load_cursor ? MACHINES[load_cursor - 1] : 0;
+    if (wanted != t->machine && machine_free((unsigned)load_cursor, t)) {
+        t->machine = wanted;
+        t->page = (uint8_t)(wanted ? wanted->npages : 0u);   /* stay on MIX */
+        if (wanted && wanted->reset) wanted->reset();
+    }
+    load_cursor = -1;
 }
 
 static void select(unsigned which)
 {
+    load_list_apply();
     if (selected == SYSTEM && which != SYSTEM) dv_system_save();
     if (which < DV_TRACKS) last_track = (uint8_t)which;
     selected = (uint8_t)which;
@@ -293,6 +310,7 @@ void dv_buttons(uint32_t held)
     }
     if (pressed & (1u << DV_BTN_ARP)) select(selected < MASTER ? MASTER : selected == MASTER ? SYSTEM : last_track);
     track_t *t = &tracks[selected];
+    if (pressed & ((1u << DV_BTN_OCT_DN) | (1u << DV_BTN_OCT_UP))) load_list_apply();
     if ((pressed & (1u << DV_BTN_OCT_DN)) && t->page > 0) t->page--;
     if ((pressed & (1u << DV_BTN_OCT_UP)) && t->page + 1u < page_count(t)) t->page++;
     if ((pressed & (1u << DV_BTN_SEQ)) && t->machine && t->machine->action) t->machine->action();
@@ -324,7 +342,7 @@ void dv_encoder(unsigned id, int delta)
     } else if (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {
         int16_t *value = 0;
         if (is_mix_page(t) && id == DV_ENC_KNOB4) {
-            load_machine(t, delta);
+            load_list_turn(t, delta);
             return;
         }
         const dv_param_t *d = knob_param(t, id - DV_ENC_KNOB1, &value);
@@ -446,7 +464,8 @@ static const dv_param_t LOAD_PARAM = {"LOAD", 0, 1, 0, 0};
 static float knob_target(track_t *t, unsigned kn)
 {
     int16_t *value = 0;
-    if (is_mix_page(t) && kn == 3u) return (float)machine_number(t->machine) / (float)NMACHINE;
+    if (is_mix_page(t) && kn == 3u)
+        return (float)(load_cursor >= 0 ? (unsigned)load_cursor : machine_number(t->machine)) / (float)NMACHINE;
     const dv_param_t *d = knob_param(t, kn, &value);
     if (!d || d->max == d->min) return 0.0f;
     return (float)(*value - d->min) / (float)(d->max - d->min);
@@ -459,6 +478,7 @@ void dv_ui_tick(void)
     ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.25f);   /* the device draws ~10-30 frames a second: keep real time */
     ui_time += ui_dt;
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
+    if (load_cursor >= 0 && (load_rest += ui_dt) > 0.7f) load_list_apply();
 
     if (selected < DV_TRACKS) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 38.0f, 0.045f);
 
@@ -569,7 +589,18 @@ void dv_draw(uint16_t *fb)
 
     /* the machine's picture */
     dv_rframe(fb, 8, 68, 224, 72, 8, DV_C_LINE, DV_C_PANEL);
-    if (m && m->visual) m->visual(fb, 18, 76, 204, 56, playing ? step16 : 16u);
+    if (load_cursor >= 0) {                      /* the LOAD list: the choice in the middle, its free neighbours */
+        for (int d = -2; d <= 2; d++) {
+            int n = load_cursor, steps = d < 0 ? -d : d, dir = d < 0 ? -1 : 1, ok = 1;
+            for (int i = 0; i < steps && ok; i++) {
+                do n += dir; while (n >= 0 && n <= (int)NMACHINE && !machine_free((unsigned)n, t));
+                ok = n >= 0 && n <= (int)NMACHINE;
+            }
+            if (ok)
+                dv_text(fb, d ? DV_FONT_SMALL : DV_FONT_MEDIUM, 120, 72 + (d + 2) * 13 - (d ? 0 : 3), 1,
+                        n ? MACHINES[n - 1]->name : "EMPTY", d ? DV_C_FAINT : DV_C_LIME);
+        }
+    } else if (m && m->visual) m->visual(fb, 18, 76, 204, 56, playing ? step16 : 16u);
     else dv_text(fb, DV_FONT_SMALL, 120, 99, 1, "NO MACHINE YET", DV_C_FAINT);
 
     if (preset_open) {
