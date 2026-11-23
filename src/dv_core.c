@@ -203,6 +203,11 @@ void dv_init(void)
     step16 = 15;
     preset_open = 0;
     preset_scan();
+    /* power-on: preset 1, if it holds one (Diogo: always start from the first preset) */
+    if (preset_used & 1u) {
+        unsigned size = dv_store_read(0, preset_data, DV_PRESET_BYTES);
+        if (size && preset_unpack(preset_data, size)) preset_slot = 0;
+    }
 }
 
 static int clampi(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
