@@ -25,19 +25,19 @@ if [ "$1" = "--base" ]; then
 fi
 
 cd "$ROOT"
-# --eco: the second OS, Ecossistema (src/eco in place of src/machines), into build/emu-eco; the tools take
-# its wasm with DV_WASM=build/emu-eco/drelva-vave.wasm
+# --breaks: the second OS, Breaks (src/eco in place of src/machines), into build/emu-breaks; the tools take
+# its wasm with DV_WASM=build/emu-breaks/drelva-vave.wasm
 OUT=build/emu; MACHINES="src/machines/*.c"; FLAGS=""
-MACHINES="src/machines/*.c src/eco/*.c"    # every OS is in the image; --eco starts in Ecossistema
-if [ "$1" = "--eco" ]; then OUT=build/emu-eco; FLAGS="-DDV_DEFAULT_OS=1"; fi
+MACHINES="src/machines/*.c"    # every OS is in the image; --breaks starts in the second (Breaks)
+if [ "$1" = "--breaks" ]; then OUT=build/emu-breaks; FLAGS="-DDV_DEFAULT_OS=1"; fi
 mkdir -p build/gen "$OUT"
 "$PY" tools/gen_font.py build/gen/dv_font.h
 emcc -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Werror=double-promotion -Ibuild/gen -Isrc $FLAGS \
     --no-entry -sSTANDALONE_WASM -sSTACK_SIZE=262144 -sINITIAL_MEMORY=4194304 -sFILESYSTEM=0 \
     -o "$OUT/drelva-vave.wasm" emu/dv_web.c src/*.c $MACHINES
 cp emu/worklet.js "$OUT/"
-if [ "$1" = "--eco" ]; then
-    sed -e 's/drelva-vave-presets/ecossistema-presets/g' -e 's/<title>[^<]*</<title>Ecossistema</' emu/index.html > "$OUT/index.html"
+if [ "$1" = "--breaks" ]; then
+    sed -e 's/drelva-vave-presets/breaks-presets/g' -e 's/<title>[^<]*</<title>Breaks</' emu/index.html > "$OUT/index.html"
 else
     cp emu/index.html "$OUT/"
 fi

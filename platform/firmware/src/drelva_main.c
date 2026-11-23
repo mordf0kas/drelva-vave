@@ -310,7 +310,7 @@ static void drelva_choose_os(void)
     dv_set_os(at);
     if (flash_ok && at != saved) { uint8_t b = (uint8_t)at; (void)st_save(DRELVA_OS_OBJ, &b, 1); }
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 100, 240, TY_HR, at ? "ECOSSISTEMA" : "DRELVA VAVE", T_THEME, 1);
+    draw_text_box(0, 100, 240, TY_HR, dv_os_name(at), T_THEME, 1);
     lcd_sync();
 }
 

@@ -216,6 +216,18 @@ def build():
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, "
           "6 Perc Box. Bleeps, Fabrica, Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
+    add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
+          "<b>BREAKS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts after "
+          "3 s; the choice is kept, and each OS has its own presets and settings. BREAKS starts at 86 BPM with: "
+          "1 Breaks, 2 Stab Box, 3 Textura, 4 Fabrica, 5 Bleeps, 6 Prisma (LOAD also offers Elastico, Mini Axiom "
+          "and Swarm Engine). <b>Breaks</b> is a synthesized breakbeat (kick, snare, ghosts, hats, ride; no "
+          "samples) on a two-bar pattern of 32 slices: GROOVE (STYLE Break, 2-Step, Jungle, Half; SEED; SPEED "
+          "x1 or x2, x2 being a drum and bass break over the half-time tempo; SWING), CHOP (CHOP swaps a slice "
+          "for another, STUTTER rolls two or three hits into one, FILL chops more in every fourth bar, HUMAN "
+          "loosens the velocities), KIT (the four levels) and TONE (TUNE, DECAY, CRUNCH: drive and a lower "
+          "sample rate, BRIGHT). SEQ rolls a new pattern; the keys retune the kit. Its picture: the two bars, a "
+          "column of dots per slice (kick at the bottom), the slice playing in white and, when it was chopped, "
+          "a mark over the slice it came from."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
           "the Master ducks the other tracks on every beat, and Phrase Box marks every 8 bars with a different "

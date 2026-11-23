@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The second OS is now BREAKS (Ecossistema removed: Diogo disliked it). New machine Breaks (id 13): a
+  synthesized break (kick, snare, ghosts, hats, ride, no samples) on 32 slices from STYLE (Break, 2-Step,
+  Jungle, Half) and SEED, chopped as it plays (CHOP, STUTTER, FILL, HUMAN), SPEED x2 for a drum and bass
+  break over a half-time 86 BPM, SWING, CRUNCH. The OS starts at 86 BPM with Breaks, Stab Box, Textura,
+  Fabrica, Bleeps and Prisma. In fm1-emu: CPU 38/39 %, no late blocks. `tools/build-emu.sh --breaks`
+  builds an emulator that starts in it.
+
 - Clock follower: the phase correction accepts a master boundary up to a whole step old (it was half),
   which a slow Bluetooth link (a packet every 90 ms) needs: steps wandered +-5 ms there, now under
   0.1 ms. The tempo estimate is smoothed more (Diogo saw it move 133.9-134.1). `tools/clock_test.mjs`

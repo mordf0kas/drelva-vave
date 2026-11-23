@@ -48,10 +48,10 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
 - Pictures (`visual`) only read state: the device draws them once per band.
 - OSes in one image, chosen at power-on by a boot menu (platform `drelva_choose_os`, core `dv_set_os`):
-  0 Drelva Vave, 1 Ecossistema (`src/eco/eco.c`, ids 40-45; Diogo disliked it, a placeholder until he
-  picks another). Each OS has its own storage objects (`drelva_obj`).
-  Builds: `tools/build-emu.sh --eco` (build/emu-eco; tools take `DV_WASM=build/emu-eco/drelva-vave.wasm`),
-  `tools/build-fw.py --eco`, install `tools\install-fw.ps1 -Eco`. Test: `node tools/eco_test.mjs [minutes]`.
+  0 Drelva Vave, 1 Breaks (86 BPM; Breaks machine id 13 + Stab Box, Textura, Fabrica, Bleeps, Prisma).
+  Ecossistema (ids 40-45) was removed (Diogo disliked it); never reuse those ids. Each OS has its own
+  storage objects (`drelva_obj`). `tools/build-emu.sh --breaks` starts the emulator in Breaks.
+  The tools take another wasm with `DV_WASM=build/emu-breaks/drelva-vave.wasm`.
   The clock is shared in `src/dv_clock.c`; `tools/clock_test.mjs` measures the follower.
 - Tests: `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
 

@@ -63,8 +63,8 @@ SDK_SHA256 = {
 # check below applies to it unchanged.
 DRELVA = os.environ.get("DRELVA_APP") == "1"
 ECO = DRELVA and os.environ.get("DV_OS") == "eco"   # Ecossistema: src/eco in place of src/machines
-DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c"),
-                                 *(SRC.parent / "src" / "eco").glob("*.c")])   # every OS: one is chosen at power-on
+DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c")])
+# (every OS in the image shares src/machines; one is chosen at power-on)
 
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY[Z] (0.10: FM-1_9010, 0.11.1: FM-1_90111)
 if DRELVA:

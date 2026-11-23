@@ -1,0 +1,206 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio */
+/* Breaks: a synthesized breakbeat, chopped. The kit (kick, snare, ghost snare, closed and open hat,
+ * ride) is drawn live, no samples; a two-bar pattern of 32 slices comes from STYLE and SEED (BREAK, a
+ * syncopated funk break; 2-STEP, drum and bass; JUNGLE, busier with rolls; HALF, half-time with the
+ * snare on 3). Each slice that comes round may be swapped for another slice of the pattern (CHOP), may
+ * stutter into two or three hits (STUTTER), and the last bar of every four chops more (FILL): the
+ * break is cut up and re-sequenced as it plays, the way jungle and drum and bass edit theirs.
+ * SPEED x2 plays the slices twice as fast: a drum and bass break over a half-time 86 BPM.
+ * SEQ rolls a new pattern; the keys retune the kit. Every hit rises over a fraction of a millisecond. */
+#include "../dv.h"
+#include "../dv_dsp.h"
+#include "../dv_gfx.h"
+
+#define NSLICE 32
+enum { STYLE, SEED, SPEED, SWING, CHOP, STUTTER, FILL, HUMAN, L_KICK, L_SNARE, L_HATS, L_RIDE,
+       TUNE, DECAY, CRUNCH, BRIGHT, NPARAM };
+enum { KICK = 1, SNARE = 2, GHOST = 4, HAT = 8, OPEN = 16, RIDE = 32 };
+static const char *const STYLES[4] = {"BREAK", "2-STEP", "JUNGLE", "HALF"};
+static const char *const SPEEDS[2] = {"X1", "X2"};
+static const dv_param_t PARAMS[NPARAM] = {
+    {"STYLE", 0, 3, 1, STYLES}, {"SEED", 0, 127, 5, 0}, {"SPEED", 0, 1, 1, SPEEDS}, {"SWING", 0, 100, 20, 0},
+    {"CHOP", 0, 100, 25, 0},    {"STUTTER", 0, 100, 15, 0}, {"FILL", 0, 100, 50, 0}, {"HUMAN", 0, 100, 30, 0},
+    {"KICK", 0, 100, 75, 0},    {"SNARE", 0, 100, 80, 0}, {"HATS", 0, 100, 60, 0},  {"RIDE", 0, 100, 35, 0},
+    {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 45, 0}, {"CRUNCH", 0, 100, 20, 0}, {"BRIGHT", 0, 100, 55, 0},
+};
+static const int8_t LAYOUT[4][4] = {{STYLE, SEED, SPEED, SWING}, {CHOP, STUTTER, FILL, HUMAN},
+                                    {L_KICK, L_SNARE, L_HATS, L_RIDE}, {TUNE, DECAY, CRUNCH, BRIGHT}};
+static const char *const PAGES[4] = {"GROOVE", "CHOP", "KIT", "TONE"};
+
+static int16_t values[NPARAM];
+static uint8_t pattern[NSLICE], accent[NSLICE];
+static volatile uint8_t playing_slice, played_from, chopped, regen = 1;
+static uint8_t slice_at, bar;
+static volatile int8_t key_tune;
+static dv_rng_t rng = {0xB4EA45u};
+static struct { float tune, decay, crunch, bright, level[4], swing; } k;
+static struct {
+    float pending, ratchet_left, ratchet_every, slice_len;   /* samples to the second slice / next ratchet */
+    uint8_t pending_slice, ratchets, ratchet_mask;
+    float k_env, k_att, k_phase, k_pitch;
+    float s_env, s_att, s_phase, h_env, h_att, h_decay, r_env, r_att, r_phase, r_mod;
+    float vel_k, vel_s, vel_h, vel_r, crush_hold, crush_n;
+    dv_svf_t s_band, h_high;
+} v;
+
+/* a two-bar pattern from STYLE and SEED: a fixed skeleton per style, with ghosts, hats and the odd
+   extra kick drawn from the seed */
+static void generate(void)
+{
+    static const uint32_t KICKS[4] = {0x00410041u ^ 0x00000400u, 0x04010401u ^ 0x00000000u, 0x24010421u, 0x00010001u};
+    static const uint32_t SNARES[4] = {0x10101010u, 0x10101010u, 0x10109010u, 0x01000100u};
+    dv_rng_t r = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
+    int style = values[STYLE];
+    for (int i = 0; i < NSLICE; i++) {
+        uint8_t s = 0;
+        if (KICKS[style] >> i & 1u) s |= KICK;
+        if (SNARES[style] >> i & 1u) s |= SNARE;
+        uint32_t x = dv_rng_u32(&r);
+        if (!(s & SNARE) && (x & 0xFFu) < (style == 2 ? 90u : 55u)) s |= GHOST;
+        if (!(s & KICK) && ((x >> 8) & 0xFFu) < (style == 3 ? 20u : 38u) && (i & 1)) s |= KICK;
+        if (style != 3 || (i & 1) == 0) s |= ((x >> 16) & 7u) == 0u ? OPEN : HAT;
+        if (((x >> 20) & 0xFFu) < 40u && (i & 3) == 2) s |= RIDE;
+        pattern[i] = s;
+        accent[i] = (uint8_t)(((x >> 28) & 3u) == 0u || (s & (KICK | SNARE)));
+    }
+}
+
+static void update(void)
+{
+    k.tune = dv_exp2((float)(values[TUNE] + key_tune) * (1.0f / 12.0f));
+    k.decay = 0.5f + (float)values[DECAY] * 0.015f;
+    k.crunch = (float)values[CRUNCH] * 0.01f;
+    k.bright = (float)values[BRIGHT] * 0.01f;
+    for (int i = 0; i < 4; i++) { float l = (float)values[L_KICK + i] * 0.01f; k.level[i] = l * l; }
+    k.swing = (float)values[SWING] * 0.003f;          /* up to 30 % of a slice, on the off ones */
+}
+
+static void init(void)
+{
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    update();
+    generate();
+}
+static void reset(void) { slice_at = 0; bar = 0; }
+static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
+static void key(int note) { if (note >= 0) { key_tune = (int8_t)(note - 12); update(); } }
+
+static float chance(void) { return (float)(dv_rng_u32(&rng) >> 8) * (1.0f / 16777216.0f); }
+
+/* the slice that plays at position `at`: itself, or (CHOP, more in a fill bar) another one */
+static void play_slice(int at, float slice_len)
+{
+    int src = at;
+    float chop = (float)values[CHOP] * 0.01f;
+    if ((bar & 3u) == 3u) chop += (1.0f - chop) * (float)values[FILL] * 0.008f;
+    if (chance() < chop) src = (int)(dv_rng_u32(&rng) % NSLICE) & ~((dv_rng_u32(&rng) & 1u) ? 0 : 1);
+    played_from = (uint8_t)src;
+    playing_slice = (uint8_t)at;
+    chopped = (uint8_t)(src != at);
+    uint8_t s = pattern[src];
+    float human = (float)values[HUMAN] * 0.004f, vel = (accent[src] ? 1.0f : 0.7f) * (1.0f - human * chance());
+    if (s & KICK) { v.vel_k = vel; v.k_att = 8.0f; v.k_pitch = 1.0f; }
+    if (s & (SNARE | GHOST)) { v.vel_s = s & SNARE ? vel : vel * 0.35f; v.s_att = 10.0f; }
+    if (s & (HAT | OPEN)) { v.vel_h = vel * 0.8f; v.h_att = 4.0f; v.h_decay = s & OPEN ? 0.9996f : 0.9975f; }
+    if (s & RIDE) { v.vel_r = vel * 0.6f; v.r_att = 6.0f; }
+    /* STUTTER: two or three quick hits of the snare or hats inside the slice */
+    v.ratchets = 0;
+    v.ratchet_mask = (uint8_t)(s & (SNARE | GHOST | HAT));
+    if (v.ratchet_mask && chance() < (float)values[STUTTER] * 0.01f) {
+        v.ratchets = (uint8_t)(1u + (dv_rng_u32(&rng) & 1u));
+        v.ratchet_every = slice_len / (float)(v.ratchets + 1u);
+        v.ratchet_left = v.ratchet_every;
+    }
+}
+
+static void step(unsigned s16, float step_len)
+{
+    (void)s16;
+    if (regen) { regen = 0; generate(); }
+    int x2 = values[SPEED] == 1;
+    float slice_len = x2 ? step_len * 0.5f : step_len;
+    play_slice(slice_at, slice_len);
+    slice_at = (uint8_t)((slice_at + 1u) % NSLICE);
+    if (slice_at == 0u || slice_at == 16u) bar++;
+    if (x2) {                                       /* the second slice of this 1/16, swung */
+        v.pending = slice_len * (1.0f + k.swing);
+        v.slice_len = slice_len;
+        v.pending_slice = slice_at;
+        slice_at = (uint8_t)((slice_at + 1u) % NSLICE);
+        if (slice_at == 0u || slice_at == 16u) bar++;
+    }
+}
+
+static void render(float *out, unsigned n)
+{
+    float inv = 1.0f / (float)DV_FS, tune = k.tune;
+    dv_svf_set(&v.s_band, 1800.0f + 2500.0f * k.bright, 0.5f);
+    dv_svf_set(&v.h_high, 6000.0f + 3000.0f * k.bright, 0.4f);
+    float k_decay = dv_decay_ms(90.0f * k.decay), s_decay = dv_decay_ms(70.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
+    for (unsigned i = 0; i < n; i++) {
+        if (v.pending > 0.0f && (v.pending -= 1.0f) <= 0.0f) play_slice(v.pending_slice, v.slice_len);
+        if (v.ratchets && (v.ratchet_left -= 1.0f) <= 0.0f) {
+            v.ratchets--; v.ratchet_left = v.ratchet_every;
+            if (v.ratchet_mask & (SNARE | GHOST)) { v.vel_s *= 0.8f; v.s_att = 10.0f; }
+            if (v.ratchet_mask & HAT) { v.vel_h *= 0.8f; v.h_att = 4.0f; }
+        }
+        /* each voice: rises over a few samples to its velocity, then decays */
+        if (v.k_att > 0.0f) { v.k_env += (v.vel_k - v.k_env) / v.k_att; v.k_att -= 1.0f; } else v.k_env *= k_decay;
+        if (v.s_att > 0.0f) { v.s_env += (v.vel_s - v.s_env) / v.s_att; v.s_att -= 1.0f; } else v.s_env *= s_decay;
+        if (v.h_att > 0.0f) { v.h_env += (v.vel_h - v.h_env) / v.h_att; v.h_att -= 1.0f; } else v.h_env *= v.h_decay;
+        if (v.r_att > 0.0f) { v.r_env += (v.vel_r - v.r_env) / v.r_att; v.r_att -= 1.0f; } else v.r_env *= r_decay;
+        /* kick: a sine that drops from about 160 Hz to 50 */
+        v.k_pitch *= 0.9993f;
+        v.k_phase += (50.0f + 110.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
+        float kick = dv_sin(v.k_phase) * v.k_env;
+        /* snare: a body at ~190 Hz and noise through a band */
+        float noise = dv_rng_bipolar(&rng);
+        v.s_phase += 190.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
+        dv_svf_lp(&v.s_band, noise);
+        float snare = (dv_sin(v.s_phase) * 0.45f + v.s_band.band * 1.2f) * v.s_env;
+        /* hats: noise, high-passed */
+        float hl = dv_svf_lp(&v.h_high, noise);
+        float hats = (noise - hl - 0.4f * v.h_high.band) * v.h_env * 0.6f;
+        /* ride: an inharmonic FM ping */
+        v.r_mod += 1170.0f * tune * inv; if (v.r_mod >= 1.0f) v.r_mod -= 1.0f;
+        v.r_phase += 520.0f * tune * inv; if (v.r_phase >= 1.0f) v.r_phase -= 1.0f;
+        float ride = dv_sin(v.r_phase + dv_sin(v.r_mod) * 0.6f) * v.r_env * 0.5f;
+        float x = kick * k.level[0] + snare * k.level[1] + hats * k.level[2] + ride * k.level[3];
+        /* CRUNCH: drive and a lower sample rate, the sampler grit of old jungle */
+        if (k.crunch > 0.0f) {
+            x = dv_softclip(x * (1.0f + 3.0f * k.crunch));
+            v.crush_n += 1.0f;
+            if (v.crush_n >= 1.0f + k.crunch * 5.0f) { v.crush_n = 0.0f; v.crush_hold = x; }
+            x = x + (v.crush_hold - x) * k.crunch;
+        }
+        out[i] = dv_softclip(x * 1.3f);
+    }
+}
+
+/* the two bars: a cell per slice, its drums as a stack of dots (kick at the bottom); the slice playing
+   in white, and when it was chopped, a line from where it came */
+static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
+{
+    (void)s16;
+    int cell = w / 16, half = h / 2;
+    for (int i = 0; i < NSLICE; i++) {
+        int cx = x + (i % 16) * cell, cy = y + (i / 16) * half;
+        uint8_t s = pattern[i];
+        int now = i == playing_slice && dv_is_playing();
+        dv_rrect(fb, cx, cy, cell - 2, half - 3, 2, now ? DV_C_LINE : DV_C_BASE);
+        static const uint8_t order[6] = {KICK, SNARE, GHOST, HAT, OPEN, RIDE};
+        for (int d = 0; d < 6; d++)
+            if (s & order[d]) dv_fill(fb, cx + 3, cy + half - 7 - d * 3, cell - 8, 2,
+                                      now ? DV_C_TEXT : d < 2 ? DV_C_LIME : DV_C_DEEP);
+    }
+    if (chopped && dv_is_playing()) {
+        int fx = x + (played_from % 16) * cell + cell / 2, fy = y + (played_from / 16) * half + 2;
+        dv_fill(fb, fx - 2, fy, 4, 2, DV_C_TEXT);
+    }
+}
+
+const dv_machine_t DV_BREAKS = {
+    "BREAKS", "BREAKS", 13, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
+    action, key, visual,
+};
