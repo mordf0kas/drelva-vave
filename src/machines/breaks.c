@@ -7,15 +7,21 @@
  * stutter into two or three hits (STUTTER), and the last bar of every four chops more (FILL): the
  * break is cut up and re-sequenced as it plays, the way jungle and drum and bass edit theirs.
  * SPEED x2 plays the slices twice as fast: a drum and bass break over a half-time 86 BPM.
- * SEQ rolls a new pattern; the keys retune the kit. Every hit rises over a fraction of a millisecond. */
+ * EDIT: INST picks a drum and BAR one of the two bars; the sixteen white keys then switch that drum
+ * on and off on the bar's sixteen steps (ACCENT marks the loud ones). The steps are parameters, so
+ * presets keep them. SEQ rolls a new pattern (from STYLE and SEED) over them; elsewhere the keys
+ * retune the kit. Every hit rises over a fraction of a millisecond. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
 
 #define NSLICE 32
 enum { STYLE, SEED, SPEED, SWING, CHOP, STUTTER, FILL, HUMAN, L_KICK, L_SNARE, L_HATS, L_RIDE,
-       TUNE, DECAY, CRUNCH, BRIGHT, NPARAM };
-enum { KICK = 1, SNARE = 2, GHOST = 4, HAT = 8, OPEN = 16, RIDE = 32 };
+       TUNE, DECAY, CRUNCH, BRIGHT, INST, EBAR, S_STEP, NPARAM = S_STEP + NSLICE };
+enum { PAGE_EDIT = 4 };
+enum { KICK = 1, SNARE = 2, GHOST = 4, HAT = 8, OPEN = 16, RIDE = 32, ACCENT = 64 };
+static const char *const INSTS[7] = {"KICK", "SNARE", "GHOST", "HAT", "OPEN", "RIDE", "ACCENT"};
+static const char *const BARS[2] = {"1", "2"};
 static const char *const STYLES[4] = {"BREAK", "2-STEP", "JUNGLE", "HALF"};
 static const char *const SPEEDS[2] = {"X1", "X2"};
 static const dv_param_t PARAMS[NPARAM] = {
@@ -23,14 +29,19 @@ static const dv_param_t PARAMS[NPARAM] = {
     {"CHOP", 0, 100, 25, 0},    {"STUTTER", 0, 100, 15, 0}, {"FILL", 0, 100, 50, 0}, {"HUMAN", 0, 100, 30, 0},
     {"KICK", 0, 100, 75, 0},    {"SNARE", 0, 100, 80, 0}, {"HATS", 0, 100, 50, 0},  {"RIDE", 0, 100, 20, 0},
     {"TUNE", -12, 12, 0, 0},    {"DECAY", 0, 100, 55, 0}, {"CRUNCH", 0, 100, 40, 0}, {"BRIGHT", 0, 100, 25, 0},
+    {"INST", 0, 6, 0, INSTS},   {"BAR", 0, 1, 0, BARS},
+#define S8 {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}, {"STEP", 0, 127, 0, 0}
+    S8, S8, S8, S8,
+#undef S8
 };
-static const int8_t LAYOUT[4][4] = {{STYLE, SEED, SPEED, SWING}, {CHOP, STUTTER, FILL, HUMAN},
-                                    {L_KICK, L_SNARE, L_HATS, L_RIDE}, {TUNE, DECAY, CRUNCH, BRIGHT}};
-static const char *const PAGES[4] = {"GROOVE", "CHOP", "KIT", "TONE"};
+static const int8_t LAYOUT[5][4] = {{STYLE, SEED, SPEED, SWING}, {CHOP, STUTTER, FILL, HUMAN},
+                                    {L_KICK, L_SNARE, L_HATS, L_RIDE}, {TUNE, DECAY, CRUNCH, BRIGHT},
+                                    {INST, EBAR, -1, -1}};
+static const char *const PAGES[5] = {"GROOVE", "CHOP", "KIT", "TONE", "EDIT"};
 
 static int16_t values[NPARAM];
-static uint8_t pattern[NSLICE], accent[NSLICE];
-static volatile uint8_t playing_slice, played_from, chopped, regen = 1;
+#define PAT(i) ((uint8_t)values[S_STEP + (i)])            /* drum bits, ACCENT for a loud one */
+static volatile uint8_t playing_slice, played_from, chopped, regen;
 static uint8_t slice_at, bar;
 static volatile int8_t key_tune;
 static dv_rng_t rng = {0xB4EA45u};
@@ -61,8 +72,8 @@ static void generate(void)
         if (!(s & KICK) && ((x >> 8) & 0xFFu) < (style == 3 ? 20u : 38u) && (i & 1)) s |= KICK;
         if (style != 3 || (i & 1) == 0) s |= ((x >> 16) & 7u) == 0u ? OPEN : HAT;
         if (((x >> 20) & 0xFFu) < 40u && (i & 3) == 2) s |= RIDE;
-        pattern[i] = s;
-        accent[i] = (uint8_t)(((x >> 28) & 3u) == 0u || (s & (KICK | SNARE)));
+        if (((x >> 28) & 3u) == 0u || (s & (KICK | SNARE))) s |= ACCENT;
+        values[S_STEP + i] = s;
     }
 }
 
@@ -84,7 +95,23 @@ static void init(void)
 }
 static void reset(void) { slice_at = 0; bar = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
-static void key(int note) { if (note >= 0) { key_tune = (int8_t)(note - 12); update(); } }
+/* on EDIT the white keys (F3 .. G5) are the bar's sixteen steps: each press switches INST there;
+   elsewhere they retune the kit */
+static void key(int note)
+{
+    static const int8_t white[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+    if (note < 0) return;
+    if (dv_machine_page(&DV_BREAKS) == PAGE_EDIT) {
+        for (int i = 0; i < 16; i++)
+            if (white[i] == note) {
+                int at = S_STEP + values[EBAR] * 16 + i;
+                values[at] = (int16_t)(values[at] ^ (1 << values[INST]));
+            }
+        return;
+    }
+    key_tune = (int8_t)(note - 12);
+    update();
+}
 
 static float chance(void) { return (float)(dv_rng_u32(&rng) >> 8) * (1.0f / 16777216.0f); }
 
@@ -98,8 +125,8 @@ static void play_slice(int at, float slice_len)
     played_from = (uint8_t)src;
     playing_slice = (uint8_t)at;
     chopped = (uint8_t)(src != at);
-    uint8_t s = pattern[src];
-    float human = (float)values[HUMAN] * 0.004f, vel = (accent[src] ? 1.0f : 0.7f) * (1.0f - human * chance());
+    uint8_t s = PAT(src);
+    float human = (float)values[HUMAN] * 0.004f, vel = (s & ACCENT ? 1.0f : 0.7f) * (1.0f - human * chance());
     if (s & KICK) { v.vel_k = vel; v.k_att = 8.0f; v.k_pitch = 1.0f; }
     if (s & (SNARE | GHOST)) { v.vel_s = s & SNARE ? vel : vel * 0.35f; v.s_att = 10.0f; }
     if (s & (HAT | OPEN)) { v.vel_h = vel * 0.8f; v.h_att = 4.0f; v.h_decay = s & OPEN ? 0.9996f : 0.9975f; }
@@ -138,7 +165,7 @@ static void render(float *out, unsigned n)
     /* dark by default: a deep kick, a fat snare low in its band, dull hats; BRIGHT opens them */
     dv_svf_set(&v.s_band, 900.0f + 2600.0f * k.bright, 0.55f);
     dv_svf_set(&v.h_high, 3800.0f + 4500.0f * k.bright, 0.45f);
-    float k_decay = dv_decay_ms(150.0f * k.decay), s_decay = dv_decay_ms(95.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
+    float k_decay = dv_decay_ms(240.0f * k.decay), s_decay = dv_decay_ms(95.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
     for (unsigned i = 0; i < n; i++) {
         if (v.pending > 0.0f && (v.pending -= 1.0f) <= 0.0f) play_slice(v.pending_slice, v.slice_len);
         if (v.ratchets && (v.ratchet_left -= 1.0f) <= 0.0f) {
@@ -151,10 +178,11 @@ static void render(float *out, unsigned n)
         if (v.s_att > 0.0f) { v.s_env += (v.vel_s - v.s_env) / v.s_att; v.s_att -= 1.0f; } else v.s_env *= s_decay;
         if (v.h_att > 0.0f) { v.h_env += (v.vel_h - v.h_env) / v.h_att; v.h_att -= 1.0f; } else v.h_env *= v.h_decay;
         if (v.r_att > 0.0f) { v.r_env += (v.vel_r - v.r_env) / v.r_att; v.r_att -= 1.0f; } else v.r_env *= r_decay;
-        /* kick: a sine that drops from about 160 Hz to 50 */
-        v.k_pitch *= 0.9993f;
-        v.k_phase += (42.0f + 100.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
-        float kick = dv_sin(v.k_phase) * v.k_env;
+        /* kick: a sine that drops from 200 Hz to a body at 55-60 (heard on any speaker, not only as sub),
+           driven for punch, like the drum and bass kicks Diogo plays against */
+        v.k_pitch *= 0.9995f;
+        v.k_phase += (55.0f + 145.0f * v.k_pitch) * tune * inv; if (v.k_phase >= 1.0f) v.k_phase -= 1.0f;
+        float kick = dv_softclip(dv_sin(v.k_phase) * 1.8f) * v.k_env;
         /* snare: a body at ~190 Hz and noise through a band */
         float noise = dv_rng_bipolar(&rng);
         v.s_phase += 165.0f * tune * inv; if (v.s_phase >= 1.0f) v.s_phase -= 1.0f;
@@ -184,17 +212,21 @@ static void render(float *out, unsigned n)
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / 16, half = h / 2;
+    int cell = w / 16, half = h / 2, edit = dv_machine_page(&DV_BREAKS) == PAGE_EDIT;
     for (int i = 0; i < NSLICE; i++) {
         int cx = x + (i % 16) * cell, cy = y + (i / 16) * half;
-        uint8_t s = pattern[i];
+        uint8_t s = PAT(i);
         int now = i == playing_slice && dv_is_playing();
         dv_rrect(fb, cx, cy, cell - 2, half - 3, 2, now ? DV_C_LINE : DV_C_BASE);
-        static const uint8_t order[6] = {KICK, SNARE, GHOST, HAT, OPEN, RIDE};
         for (int d = 0; d < 6; d++)
-            if (s & order[d]) dv_fill(fb, cx + 3, cy + half - 7 - d * 3, cell - 8, 2,
-                                      now ? DV_C_TEXT : d < 2 ? DV_C_LIME : DV_C_DEEP);
+            if (s & (1 << d)) {
+                int lit = edit && d == values[INST] && i / 16 == values[EBAR];
+                dv_fill(fb, cx + 3, cy + half - 7 - d * 3, cell - 8, 2,
+                        now || lit ? DV_C_TEXT : d < 2 ? DV_C_LIME : DV_C_DEEP);
+            }
+        if (s & ACCENT) dv_fill(fb, cx + 3, cy + 2, cell - 8, 1, edit && values[INST] == 6 ? DV_C_TEXT : DV_C_DIM);
     }
+    if (edit) dv_fill(fb, x, y + values[EBAR] * half + half - 3, w - 2, 1, DV_C_LIME);   /* the bar the keys edit */
     if (chopped && dv_is_playing()) {
         int fx = x + (played_from % 16) * cell + cell / 2, fy = y + (played_from / 16) * half + 2;
         dv_fill(fb, fx - 2, fy, 4, 2, DV_C_TEXT);
@@ -202,6 +234,6 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_BREAKS = {
-    "BREAKS", "BREAKS", 13, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
+    "BREAKS", "BREAKS", 13, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
     action, key, visual,
 };

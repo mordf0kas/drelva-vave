@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Breaks OS heavier, measured against Diogo's 170 BPM reference loops (still "too light"). Breaks
+  kick: 200 Hz down to a 55-60 Hz body (was 142 to 42 Hz, sub that small speakers lose), driven,
+  longer. Reese: an octave up (E2), notes hold at SUSTAIN (replaces DECAY) instead of dying, RATE
+  synced from 1/8 to 4 bars with a 1/4 wub by default, MOVE 65, level dips with the wub, about 7x
+  louder (RMS 0.04 to 0.28; the reference wub is 0.22).
+- Breaks: an EDIT page (Diogo: edit the break on the keys). INST picks a drum (or ACCENT), BAR one of
+  the two bars, and the sixteen white keys switch it on each step. The 32 steps are now parameters
+  (presets keep them); SEQ still rolls a new pattern over them.
 - Breaks OS has only its own machines (Diogo: none shared between OSes): Breaks, Reese and four new
   ones. Atmos (id 15): a dark pad, four detuned saws on a minor progression, noise AIR, a low filter
   swinging slowly, long swells. Hoover (id 16): the rave stab, four detuned pulse-like saws swooping
