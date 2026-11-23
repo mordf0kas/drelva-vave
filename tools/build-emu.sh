@@ -27,7 +27,7 @@ fi
 cd "$ROOT"
 mkdir -p build/gen build/emu
 "$PY" tools/gen_font.py build/gen/dv_font.h
-emcc -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Ibuild/gen -Isrc \
+emcc -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Werror=double-promotion -Ibuild/gen -Isrc \
     --no-entry -sSTANDALONE_WASM -sSTACK_SIZE=262144 -sINITIAL_MEMORY=4194304 -sFILESYSTEM=0 \
     -o build/emu/drelva-vave.wasm emu/dv_web.c src/*.c src/machines/*.c
 cp emu/index.html emu/worklet.js build/emu/

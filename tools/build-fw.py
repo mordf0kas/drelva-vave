@@ -10,7 +10,7 @@ build.py unchanged and only maps its four tools to the Windows binaries:
     common/bin/objcopy  -> pi32/bin/llvm-objcopy.exe
     common/bin/objdump  -> pi32/bin/llvm-objdump.exe
 
-    python tools/build-fw.py [build.py arguments]
+    python tools/build-fw.py [--platform] [build.py arguments]
 
 JIELI_WIN (default %LOCALAPPDATA%/drelva-cc/jieli) is the toolchain, extracted from JieLi's
 2.5.3.exe with innoextract (the installer itself insists on JieLi's CodeBlocks). AC79_SDK
@@ -23,7 +23,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE_TOOLS = ROOT / "base" / "tools"
+# --platform builds the Drelva fork in platform/; without it, the untouched Melodee in base/
+TREE = ROOT / ("platform" if "--platform" in sys.argv else "base")
+BASE_TOOLS = TREE / "tools"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", "")) / "drelva-cc"
 JIELI = Path(os.environ.get("JIELI_WIN", LOCAL / "jieli")) / "pi32" / "bin"
 CLANG_SHA256 = "d4bc97cf421c1ccc373dd8924ce88720ff7457b3f1478d15df4aeda6ae923bce"   # FM1 Open's pin for 2.5.3
@@ -45,6 +47,8 @@ def main():
     os.environ.setdefault("PYTHONUTF8", "1")
     sys.path.insert(0, str(BASE_TOOLS))
     sys.argv[0] = str(BASE_TOOLS / "build.py")
+    if "--platform" in sys.argv:
+        sys.argv.remove("--platform")
     import build  # Melodee's build, unmodified
 
     def tc(tool, *args):
