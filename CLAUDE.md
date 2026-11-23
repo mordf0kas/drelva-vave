@@ -24,7 +24,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - `tools/render_test.mjs OUT [seconds]` renders mix, per-track stems and the screen headless.
 - `base/` is Melodee, unmodified: the future platform layer (USB audio, LCD, keys, boot,
   recovery). Its UI and engines are not used; Diogo found Melodee's navigation confusing and
-  chose a Drelva-only interface. Not yet wired to the core; needs the JieLi Linux toolchain.
+  chose a Drelva-only interface. Not yet wired to the core. Firmware builds on Windows with
+  `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
 - Default tracks: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, 6 Perc Box;
   Mini Atlantis and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11).
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed

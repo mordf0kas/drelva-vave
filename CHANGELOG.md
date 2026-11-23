@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `tools/build-fw.py` builds the FM-1 firmware on Windows with JieLi's Windows toolchain
+  (no Docker or WSL); unmodified Melodee builds with it.
 - Screen animation, timed by the audio rendered (the same on the device at any frame rate):
   the track highlight slides, knobs glide to new values, beat lamps glow and fill through the
   beat, meters fall smoothly with a peak mark, messages slide in and fade. Sismo Box bars jump

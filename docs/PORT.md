@@ -41,9 +41,14 @@ Code is about 48 KB against an application slot of just under 600 KB.
    paths are written for V15. Check Melodee's notes on V16 before the first flash.
 4. **Windows and 8 channels.** How many UAC1 channels Windows takes without a driver is unknown.
 
-## Toolchain
-Melodee's build expects the JieLi Linux toolchain (clang 4.0.1 pi32v2) under Docker or Linux.
-The official FM1 Open uses the JieLi Windows toolchain 2.5.3, the same compiler as a Windows
-build (`C:\JL\pi32\bin\clang.exe`). Plan: a wrapper in `tools/` that runs Melodee's
-`tools/build.py` with the Windows binaries instead of Docker, after listing which tools
-`build.py` calls. Also needs three files from the JieLi AC79 SDK (gitee, Apache-2.0).
+## Toolchain (working, 2026-11-23)
+`python tools/build-fw.py` (vave-venv, fribidi on PATH) builds Melodee's firmware on Windows with
+JieLi's Windows toolchain 2.5.3: it imports `base/tools/build.py` unchanged and maps its four
+tools (clang, pi32v2 ld, llvm-objcopy, llvm-objdump) to the Windows binaries. The toolchain was
+extracted from `2.5.3.exe` with innoextract into `%LOCALAPPDATA%\drelva-cc\jieli` (the installer
+refuses to run without JieLi's CodeBlocks); `clang.exe` matches FM1 Open's SHA-256 pin. The three
+AC79 SDK files are a sparse clone in `%LOCALAPPDATA%\drelva-ccw-AC79_AIoT_SDK`.
+
+First build of unmodified Melodee v1.6.1: app 559 060 B, `.data+.bss` 97 192 of 98 304 B,
+pool 133 028 of 357 888 B (about 220 KB free: enough for the FX lines and a screen band even
+before Melodee's engines go), package `base/build/melodee.fwsc` 668 948 B. Not flashed.
