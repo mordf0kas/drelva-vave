@@ -55,7 +55,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   storage objects (`drelva_obj`). `tools/build-emu.sh --breaks` starts the emulator in Breaks.
   The tools take another wasm with `DV_WASM=build/emu-breaks/drelva-vave.wasm`.
   The clock is shared in `src/dv_clock.c`; `tools/clock_test.mjs` measures the follower.
-- Tests: `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
+- Tests: `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/boot_preset_test.mjs` (power-on loads preset 1), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
 
 ## Owed at the end (asked by Diogo, 2026-11-10)
 - The PDF manual exists (docs/); complete its "On the device" parts after the first hardware test.

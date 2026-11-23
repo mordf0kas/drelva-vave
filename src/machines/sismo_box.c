@@ -7,12 +7,23 @@
  * The kick's attack has three parts: it starts at the top of the sine (a hard edge), a very
  * fast extra pitch drop (the tick) and a short bright noise burst (the click). Ported from the
  * Drelvarom program of the same name; times and depths are the same, the arithmetic is float
- * at 44.1 kHz instead of Q15 at 16.7 kHz. */
+ * at 44.1 kHz instead of Q15 at 16.7 kHz.
+ *
+ * The keyboard is the step editor on every page, as on Breaks: the sixteen white keys (F3 .. G5) are
+ * the sixteen steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen
+ * one. A white key switches the kick there, or the rumble burst (strong, or a hole). The keys light the
+ * steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change (the
+ * kicks stay); the steps are parameters, so presets keep them. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
 
-enum { RUMBLE, GROOVE, WEIGHT, GRIT, PUMP, PITCH, DECAY, TAIL, CLICK, SNAP, SEED, NPARAM };
+enum { RUMBLE, GROOVE, WEIGHT, GRIT, PUMP, PITCH, DECAY, TAIL, CLICK, SNAP, SEED,
+       GEN,                     /* the GROOVE and SEED the rumble steps were written from */
+       S_STEP, NPARAM = S_STEP + 16 };   /* the steps: rumble level 0..255, +256 a kick */
+#define KICK_BIT 256
+#define HOLE 12
+#define STRONG 217
 
 static const char *const GROOVES[6] = {"ROLL", "OFFBT", "GALLP", "TRIPL", "WAREH", "GEN"};
 static const dv_param_t PARAMS[NPARAM] = {
@@ -20,6 +31,10 @@ static const dv_param_t PARAMS[NPARAM] = {
     {"GRIT", 0, 100, 45, 0},   {"PUMP", 0, 100, 80, 0},      {"PITCH", -12, 12, 0, 0},
     {"DECAY", 0, 100, 34, 0},  {"TAIL", 0, 100, 50, 0},      {"CLICK", 0, 100, 55, 0},
     {"SNAP", 0, 100, 50, 0},   {"SEED", 0, 127, 1, 0},
+    {"GEN", -1, 32767, -1, 0},
+#define S4 {"STEP", 0, 511, 0, 0}, {"STEP", 0, 511, 0, 0}, {"STEP", 0, 511, 0, 0}, {"STEP", 0, 511, 0, 0}
+    S4, S4, S4, S4,
+#undef S4
 };
 static const int8_t LAYOUT[3][4] = {
     {RUMBLE, GROOVE, WEIGHT, GRIT}, {PUMP, PITCH, DECAY, TAIL}, {CLICK, SNAP, SEED, -1}};
@@ -29,9 +44,9 @@ static const char *const PAGES[3] = {"RUMBLE", "KICK", "PUNCH"};
 #define PITCH_CEILING_HZ 6000.0f
 
 static int16_t values[NPARAM];
-static uint8_t groove[16];
-static int16_t seed_seen = -1, groove_seen = -1;
-static volatile uint8_t regenerate;
+#define LEVEL(i) (values[S_STEP + (i)] & 255)
+static uint8_t voice;                    /* the keys edit: 0 kick, 1 rumble */
+static volatile uint8_t step_now = 255;
 
 /* coefficients, written by update() and read by the audio */
 static struct {
@@ -58,10 +73,10 @@ static void generate(void)
         {102, 255, 191, 217},  /* Warehouse Tail */
     };
     int g = values[GROOVE];
-    regenerate = 0;
+    uint8_t groove[16];
     if (g < 5) {
         for (int i = 0; i < 16; i++) groove[i] = fixed[g][i & 3];
-        return;
+        goto write;
     }
     dv_rng_t rng = {(uint32_t)values[SEED] * 7919u * 2654435761u + 0x9E3779B9u};
     int cycle = (dv_rng_u32(&rng) & 3u) == 0u ? 4 : ((dv_rng_u32(&rng) & 1u) ? 8 : 16);
@@ -79,6 +94,8 @@ static void generate(void)
         if (fig[best] < 217) fig[best] = 217;
     }
     for (int i = 0; i < 16; i++) groove[i] = fig[i % cycle];
+write:                                   /* into the steps, the kicks kept */
+    for (int i = 0; i < 16; i++) values[S_STEP + i] = (int16_t)((values[S_STEP + i] & KICK_BIT) | groove[i]);
 }
 
 static void update(void)
@@ -99,9 +116,9 @@ static void update(void)
     k.rumble = (float)values[RUMBLE] * 0.01f;
     k.grit = (float)values[GRIT] * (1.0f / 32.0f);
     k.pump = (float)values[PUMP] * 0.01f;
-    if (regenerate || values[SEED] != seed_seen || values[GROOVE] != groove_seen) {
-        seed_seen = values[SEED];
-        groove_seen = values[GROOVE];
+    int code = values[SEED] * 8 + values[GROOVE];   /* rewritten only when they change, not on a preset load */
+    if (code != values[GEN]) {
+        values[GEN] = (int16_t)code;
         generate();
     }
 }
@@ -111,7 +128,7 @@ static void init(void)
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     v.noise.s = 0x1234ABCDu;
     v.burst_cutoff_hz = 100.0f;
-    regenerate = 1;
+    for (int i = 0; i < 16; i += 4) values[S_STEP + i] = KICK_BIT;   /* four on the floor */
     update();
 }
 
@@ -126,14 +143,15 @@ static void step(unsigned s, float step_len)
 {
     const int accent = 0;
     (void)step_len;
-    if ((s & 3u) == 0u) {              /* kick on every beat */
+    step_now = (uint8_t)(s & 15u);
+    if (values[S_STEP + (s & 15u)] & KICK_BIT) {   /* the kick steps (every beat unless edited) */
         v.kick_phase = 0.25f;          /* top of the sine: the body starts on a hard edge */
         v.kick_env = accent ? 1.1f : 1.0f;
         v.pitch_env = 1.0f;
         v.tick_env = 1.0f;
         v.click_env = accent ? 1.0f : 0.79f;
     }
-    float level = (float)groove[s & 15u] * (1.0f / 255.0f);
+    float level = (float)LEVEL(s & 15u) * (1.0f / 255.0f);
     v.burst_env = level * k.rumble;
     v.burst_cutoff_hz = k.cutoff_hz * dv_exp2(level * k.cutoff_oct);
 }
@@ -185,17 +203,47 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s)
         float behind = pos - (float)i;                                         /* steps since this bar played */
         if (behind < 0.0f) behind += 16.0f;
         float trail = s < 16u && behind < 3.0f ? 1.0f - behind / 3.0f : 0.0f;
-        int bh = 4 + groove[i] * (top - 4) / 255;
+        int bh = 4 + LEVEL(i) * (top - 4) / 255;
         if (now) bh += (int)(kick * (float)(top - bh) * 0.6f);                 /* the kick pushes it up */
-        uint16_t c = groove[i] > 200 ? DV_C_LIME : DV_C_DEEP;
+        uint16_t c = LEVEL(i) > 200 ? DV_C_LIME : DV_C_DEEP;
         dv_rrect(fb, bx, y, bw - 3, top, 3, dv_mix565(DV_C_BASE, DV_C_LINE, trail * 0.6f));   /* the slot */
         dv_rrect(fb, bx, y + top - bh, bw - 3, bh, 3, dv_mix565(c, DV_C_TEXT, now ? 1.0f : trail));
-        if ((i & 3) == 0)
+        if (values[S_STEP + i] & KICK_BIT)
             dv_disc(fb, (float)bx + (float)(bw - 3) * 0.5f, (float)(y + top) + 7.5f, 2.5f + (now ? kick * 1.5f : 0.0f),
                     now ? DV_C_TEXT : DV_C_LIME);
     }
 }
 
+static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static const int8_t BLACK[3] = {1, 3, 5};
+
+static void key(int note)
+{
+    if (note < 0) return;
+    for (int i = 0; i < 16; i++) {
+        if (WHITE[i] != note) continue;
+        int16_t *st = &values[S_STEP + i];
+        if (voice == 0) *st = (int16_t)(*st ^ KICK_BIT);
+        else *st = (int16_t)((*st & KICK_BIT) | ((*st & 255) > 40 ? HOLE : STRONG));
+    }
+    if (BLACK[0] == note) voice = 0;
+    if (BLACK[1] == note) voice = 1;
+    if (BLACK[2] == note)
+        for (int i = 0; i < 16; i++)
+            values[S_STEP + i] = (int16_t)(voice == 0 ? values[S_STEP + i] & 255 : (values[S_STEP + i] & KICK_BIT) | HOLE);
+}
+
+static uint32_t leds(void)
+{
+    uint32_t on = 1u << BLACK[voice];
+    int now = dv_is_playing() ? step_now : -1;
+    for (int i = 0; i < 16; i++) {
+        int set = voice == 0 ? (values[S_STEP + i] & KICK_BIT) != 0 : LEVEL(i) > 40;
+        if (set != (now == i)) on |= 1u << WHITE[i];
+    }
+    return on;
+}
+
 const dv_machine_t DV_SISMO_BOX = {
-    "SISMO BOX", "SISMO", 3, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, action, 0, visual, 0,
+    "SISMO BOX", "SISMO", 3, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, action, key, visual, leds,
 };

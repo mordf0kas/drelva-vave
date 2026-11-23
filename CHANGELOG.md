@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Step editor on the keys for Sismo Box (KICK / RUMBLE / CLEAR on the black keys; the kick pattern is
+  editable now, four on the floor by default), Stab Box (white keys switch stabs, first black CLEARs)
+  and Bleeps (white keys pick the stage on any page, black keys set its gate and accent). All light
+  their keys with the playing step blinking through; the steps are parameters (presets keep them) and
+  the pattern knobs (GROOVE/SEED, RHYTHM) only rewrite when they change (GEN). Keys no longer transpose
+  these; ROOT does. Phrase Box has no steps, so it keeps no key editor.
+- Phrase Box ZAP rebuilt (Diogo: "mesmo podre"): an FM dub laser that rises in over 2 ms (no phase
+  reset), drops from five octaves over the hit to one with a slower curve, its FM bite fading as it falls.
+- Power-on loads preset 1 when it holds one (Diogo asked). Test: `node tools/boot_preset_test.mjs`.
 - Perc Box: step editor on the keys, as on Breaks (Diogo asked). White keys: the 16 steps; black keys:
   HAT, CLAP, PERC, CLEAR; lit steps with the playing step blinking. The steps are parameters (presets
   keep them); HITS or ROTATE rewrite only their own voice, and only when turned (GEN remembers what the

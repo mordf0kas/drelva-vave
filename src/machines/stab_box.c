@@ -3,14 +3,21 @@
 /* Stab Box: dub techno chord stabs. Four band-limited saws play a chord, a resonant low-pass
  * pings open on each stab and closes with the amp envelope. The stabs follow a rhythm figure
  * (or SEQ), and the root can walk a short progression, one chord per bar. Send it to the
- * master delay for the full dub sound; the keyboard moves the root.
+ * master delay for the full dub sound.
+ *
+ * The keyboard is the step editor on every page, as on Breaks: the sixteen white keys (F3 .. G5)
+ * switch a stab on each step; the first black key CLEARs them. The keys light the stab steps, the step
+ * playing blinks through. RHYTHM writes its figure again when it is turned; ROOT moves the chord. The
+ * steps are parameters, so presets keep them.
  *
  * Ported from the Drelvarom program of the same name. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
 
-enum { CHORD, RHYTHM, PROG, ROOT, CUTOFF, ENV, DECAY, RES, DETUNE, NPARAM };
+enum { CHORD, RHYTHM, PROG, ROOT, CUTOFF, ENV, DECAY, RES, DETUNE,
+       GEN,                              /* the RHYTHM the steps were written from */
+       S_STEP, NPARAM = S_STEP + 16 };
 #define NCHORD 7
 #define NRHYTHM 6
 #define NPROG 5
@@ -47,6 +54,10 @@ static const dv_param_t PARAMS[NPARAM] = {
     {"PROG", 0, NPROG - 1, 0, PROG_NAMES},    {"ROOT", -12, 12, -5, 0},
     {"CUTOFF", 0, 100, 30, 0}, {"ENV", 0, 100, 55, 0}, {"DECAY", 0, 100, 35, 0}, {"RESO", 0, 100, 50, 0},
     {"DETUNE", 0, 100, 40, 0},
+    {"GEN", -1, 32767, -1, 0},
+#define S4 {"STEP", 0, 1, 0, 0}, {"STEP", 0, 1, 0, 0}, {"STEP", 0, 1, 0, 0}, {"STEP", 0, 1, 0, 0}
+    S4, S4, S4, S4,
+#undef S4
 };
 static const int8_t LAYOUT[3][4] = {{CHORD, RHYTHM, PROG, ROOT}, {CUTOFF, ENV, DECAY, RES}, {DETUNE, -1, -1, -1}};
 static const char *const PAGES[3] = {"CHORD", "FILTER", "VOICE"};
@@ -55,6 +66,7 @@ static int16_t values[NPARAM];
 static volatile uint8_t bar, stab_now;
 static volatile uint16_t flash;                 /* samples the picture stays lit after a stab */
 static volatile int8_t transpose;
+static volatile uint8_t step_now = 255;
 static struct { float cutoff_units, env_units, res, amp_decay, filt_decay, detune_units; } k;
 static struct {
     float phase[4], env, fenv;
@@ -63,6 +75,10 @@ static struct {
 
 static void update(void)
 {
+    if (values[GEN] != values[RHYTHM]) {          /* RHYTHM turned: its figure into the steps */
+        values[GEN] = values[RHYTHM];
+        for (int i = 0; i < 16; i++) values[S_STEP + i] = (int16_t)((RHYTHMS[values[RHYTHM]] >> i) & 1u);
+    }
     /* 60 ms .. 1.5 s, exponential */
     float decay = 60.0f * dv_exp2((float)values[DECAY] * 0.01f * 4.6439f);
     k.cutoff_units = 6000.0f + (float)values[CUTOFF] * 70.0f;   /* about 120 Hz .. 1.6 kHz before the envelope */
@@ -83,13 +99,30 @@ static void init(void)
 
 static void reset(void) { bar = NBAR - 1; }
 static void action(void) { stab_now = 1; }
-static void key(int note) { if (note >= 0) transpose = (int8_t)(note - 7); }
+static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static void key(int note)
+{
+    if (note < 0) return;
+    for (int i = 0; i < 16; i++)
+        if (WHITE[i] == note) values[S_STEP + i] = (int16_t)!values[S_STEP + i];
+    if (note == 1)
+        for (int i = 0; i < 16; i++) values[S_STEP + i] = 0;
+}
+static uint32_t leds(void)
+{
+    uint32_t on = 0;
+    int now = dv_is_playing() ? step_now : -1;
+    for (int i = 0; i < 16; i++)
+        if ((values[S_STEP + i] != 0) != (now == i)) on |= 1u << WHITE[i];
+    return on;
+}
 
 static void step(unsigned s16, float step_len)
 {
     (void)step_len;
     if ((s16 & 15u) == 0u) bar = (uint8_t)((bar + 1u) % NBAR);
-    if (RHYTHMS[values[RHYTHM]] & (1u << (s16 & 15u))) stab_now = 1;
+    step_now = (uint8_t)(s16 & 15u);
+    if (values[S_STEP + (s16 & 15u)]) stab_now = 1;
 }
 
 static void render(float *out, unsigned n)
@@ -133,12 +166,12 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     for (int b = 0; b < NBAR; b++)
         dv_rrect(fb, x + 70 + b * 34, y, 30, 5, 2, b == bar && s16 < 16u ? DV_C_LIME : DV_C_LINE);
     for (int i = 0; i < 16; i++) {
-        int on = (RHYTHMS[values[RHYTHM]] >> i) & 1, now = i == (int)s16;
+        int on = values[S_STEP + i] != 0, now = i == (int)s16;
         int bx = x + 70 + i * 8 + (i / 4) * 2;
         dv_rrect(fb, bx, y + 16, 6, on ? h - 16 : 6, 2, now ? DV_C_TEXT : on ? DV_C_LIME : DV_C_LINE);
     }
 }
 
 const dv_machine_t DV_STAB_BOX = {
-    "STAB BOX", "STAB", 4, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0,
+    "STAB BOX", "STAB", 4, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, leds,
 };

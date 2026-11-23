@@ -7,8 +7,11 @@
  * It is played by an eight-stage sequencer in the manner of the ML-185: each stage has a PITCH, a
  * LENGTH in pulses (1 to 8) and a GATE mode (REST, SINGLE: one note on the first pulse, MULTI: a note
  * on every pulse, HOLD: one long note). STAGES sets how many play. SEQ rolls a new pattern from SEED in
- * a dark scale: sparse, with some repeats and holds; accented notes ring longer and louder. On the STEP
- * page the first eight white keys pick the stage to edit (STEP); elsewhere the keys transpose.
+ * a dark scale: sparse, with some repeats and holds; accented notes ring longer and louder.
+ * The keyboard edits the stages on every page: the first eight white keys pick the stage (STEP, shown on
+ * the STEP page); the black keys set its gate, REST, SINGLE, MULTI or HOLD, and the fifth one switches
+ * its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black
+ * keys light the chosen stage's gate and accent. ROOT moves the key.
  *
  * Not like the original in one thing: the sine is never restarted and every note rises over about a
  * millisecond from where the last one is, so a note that starts while another still rings does not
@@ -112,16 +115,28 @@ static void action(void)
     generate();
 }
 
+static const int8_t WHITE[NSTAGE] = {0, 2, 4, 6, 7, 9, 11, 12};
+static const int8_t BLACK[5] = {1, 3, 5, 8, 10};          /* REST, SINGLE, MULTI, HOLD, ACCENT */
+
 static void key(int note)
 {
-    static const int8_t white[NSTAGE] = {0, 2, 4, 6, 7, 9, 11, 12};
     if (note < 0) return;
-    if (dv_machine_page(&DV_BLEEPS) == PAGE_STEP) {
-        for (int i = 0; i < NSTAGE; i++)
-            if (white[i] == note) { values[STEP] = (int16_t)(i + 1); update(); }
-    } else {
-        transpose = (int8_t)(note - 7);
-    }
+    int stage = values[STEP] - 1;
+    for (int i = 0; i < NSTAGE; i++)
+        if (WHITE[i] == note) { values[STEP] = (int16_t)(i + 1); update(); }
+    for (int g = 0; g < 4; g++)
+        if (BLACK[g] == note) values[S_GATE + stage] = (int16_t)g;
+    if (BLACK[4] == note) values[S_ACC + stage] = (int16_t)!values[S_ACC + stage];
+}
+
+static uint32_t leds(void)
+{
+    int stage = values[STEP] - 1, now = dv_is_playing() && running ? stage_now : -1;
+    uint32_t on = 1u << BLACK[values[S_GATE + stage]];
+    if (values[S_ACC + stage]) on |= 1u << BLACK[4];
+    for (int i = 0; i < NSTAGE; i++)
+        if ((i < values[STAGES] && values[S_GATE + i] != REST) != (now == i)) on |= 1u << WHITE[i];
+    return on;
 }
 
 static void trigger(int stage, float pulse_len, int pulses, int mode)
@@ -212,5 +227,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_BLEEPS = {
     "BLEEPS", "BLEEPS", 11, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0,
+    action, key, visual, leds,
 };

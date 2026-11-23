@@ -340,7 +340,7 @@ def build():
                  "note, REST none. Accented stages (rolled by SEQ) ring longer and louder.",
                  "<b>Picture:</b> a bar per stage, its height the pitch, white while it plays, hollow for REST; "
                  "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
-                 "<b>Keys:</b> on STEP the first eight white keys pick the stage, elsewhere they transpose."]))
+                 "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key."]))
 
     add(machine("Elastico", "elastico", PLAY + ["b3", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
@@ -470,7 +470,8 @@ def build():
                   "TAIL of the rumble"],
                  ["PUNCH", "CLICK attack", "SNAP depth of the pitch drop", "SEED which generated groove", "-"]],
                 ["<b>Picture:</b> the groove, 16 bars grouped by beat; a dot under each kick. White: playing now.",
-                 "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one. The keys do nothing here."]))
+                 "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
+                 "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
     add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b1", "b1", "e5:-3", "b0", "b0", "b0", "b0", "b0", "r3.3"],
                 "The Axiom plugin's voice made small: two wavetable oscillators reading twelve of Axiom's tables "
@@ -516,7 +517,7 @@ def build():
                  ["FILTER", "CUTOFF", "ENV how far the stab opens it", "DECAY", "RESO"],
                  ["VOICE", "DETUNE", "-", "-", "-"]],
                 ["<b>Picture:</b> the chord as four bars, the four bars of the progression, and the rhythm.",
-                 "<b>SEQ:</b> a stab now. <b>Keys:</b> move the root."]))
+                 "<b>SEQ:</b> a stab now. <b>Keys:</b> the step editor, on every page: the sixteen white keys switch a stab on each step, the first black key CLEARs them; lit steps, the step playing blinks through. RHYTHM writes its figure again when turned. Presets keep the steps."]))
 
     add(machine("Swarm Engine", "swarm", PLAY + ["b5", "r3.3"],
                 "A drone of 16 oscillators: four voices at an interval, each a centre oscillator and three detuned "

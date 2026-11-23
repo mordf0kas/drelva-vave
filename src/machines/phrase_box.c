@@ -11,7 +11,7 @@
  *   Kicks  a kick roll on the same accelerating grid, its pitch climbing
  * On the downbeat:
  *   Hit    an impact: sub boom with a pitch drop, noise crash, click
- *   Zap    a laser: a sine falling from very high
+ *   Zap    a dub laser: an FM tone that rises in, then drops four octaves, its bite fading
  * After it (the first LEAD steps of the new phrase):
  *   Down   a downlifter: the riser played backwards
  *   Sub    a sub drop: a low sine gliding down an octave and fading
@@ -70,6 +70,7 @@ static struct {
     uint8_t half_fired;
     float boom_phase, saw_a, saw_b, siren_lfo, siren_phase, kick_phase, zap_phase, sub_phase;
     float boom_env, boom_pitch, crash_env, click_env, roll_env, kick_env, kick_pitch, zap_env, zap_pitch, last_noise;
+    float zap_peak, zap_att, zap_mod;
     dv_svf2_t sweep, crash, swell;
     dv_rng_t noise;
 } v;
@@ -93,8 +94,8 @@ static void update(void)
     k.drive = (float)values[DRIVE] * 0.02f;
     k.roll_decay = dv_settle_ms(70.0f);
     k.kick_decay = dv_settle_ms(120.0f);
-    k.zap_drop = dv_settle_ms(180.0f);
-    k.zap_decay = dv_settle_ms(260.0f);
+    k.zap_drop = dv_settle_ms(420.0f);
+    k.zap_decay = dv_settle_ms(520.0f);
     if (values[FX] != fx_seen || values[LEAD] != lead_seen) {
         fx_seen = values[FX];
         lead_seen = values[LEAD];
@@ -143,7 +144,7 @@ static void step(unsigned s16, float step_len)
     if (s == 0u) {
         /* the phrase line: the FX that ended the old phrase hits now, then the next one is chosen */
         if (next & F_HIT) hit();
-        if (next & F_ZAP) { v.zap_phase = 0.0f; v.zap_env = v.zap_pitch = 1.0f; }
+        if (next & F_ZAP) { v.zap_peak = 0.8f; v.zap_att = 88.0f; v.zap_pitch = 1.0f; }   /* rises in 2 ms, no reset */
         if (next & F_SUB) v.sub_phase = 0.0f;
         current = next;
         if (TYPE_MASK[values[FX]] == VARY) {
@@ -238,13 +239,18 @@ static void render(float *out, unsigned n)
             mix += dv_sin(turn(&v.kick_phase, hz)) * v.kick_env * (lead_p >= 0.0f ? 0.366f + lead_p * 0.61f : 0.977f);
         }
 
-        /* zap: a sine falling from about 6 octaves to 1 octave above the hit, driven */
-        if (v.zap_env > 0.0f) {
+        /* zap: the dub laser. An FM tone (modulator a fifth and a hair above) that drops from about
+           five octaves over the hit to one, quick at first and slower at the end; the FM bite fades as
+           it falls, so it starts as a "pew" and ends as a round tone. It rises in, never restarts. */
+        if (v.zap_env > 0.0f || v.zap_att > 0.0f) {
+            if (v.zap_att > 0.0f) { v.zap_env += (v.zap_peak - v.zap_env) / v.zap_att; v.zap_att -= 1.0f; }
+            else v.zap_env *= k.zap_decay;
             v.zap_pitch *= k.zap_drop;
-            float hz = dv_pitch_hz(dv_clampf(k.base + 1536.0f + v.zap_pitch * 5.0f * 1536.0f, 0.0f, 14000.0f));
-            v.zap_env *= k.zap_decay;
-            if (v.zap_env < FLOOR) v.zap_env = 0.0f;
-            mix += dv_softclip(dv_sin(turn(&v.zap_phase, hz)) * 1.5f) * v.zap_env * 0.5f;
+            float hz = dv_pitch_hz(dv_clampf(k.base + 1536.0f + v.zap_pitch * v.zap_pitch * 4.0f * 1536.0f, 0.0f, 14000.0f));
+            float bite = 0.35f * v.zap_pitch;                       /* index, in turns */
+            float mod = dv_sin(turn(&v.zap_mod, hz * 1.503f));
+            if (v.zap_env < FLOOR && v.zap_att <= 0.0f) v.zap_env = 0.0f;
+            mix += dv_sin(turn(&v.zap_phase, hz) + bite * mod) * v.zap_env * 0.45f;
         }
 
         /* sub: a low sine that glides down an octave over the fall and fades out */
