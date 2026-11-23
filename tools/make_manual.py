@@ -444,7 +444,8 @@ def build():
                  ["SHAPE", "HAT TON brightness", "FM amount", "RATIO 1.41, 2.00, 2.76, 3.50", "ACCENT how much the "
                   "strong steps stand out"],
                  ["LEVELS", "HAT", "CLAP", "PERC", "-"]],
-                ["<b>Picture:</b> three rows of 16 steps, H, C and P. White: playing now.",
+                ["<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the sixteen steps and switch the chosen voice there; the first three black keys choose HAT, CLAP or PERC, the fourth CLEARs that voice. The keys light the voice's steps and the step playing blinks through them. Turning HITS or ROTATE writes that voice's Euclidean pattern again, over its edits. Presets keep the steps.",
+                 "<b>Picture:</b> three rows of 16 steps, H, C and P; a bar under the letter of the voice the keys edit. White: playing now.",
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 

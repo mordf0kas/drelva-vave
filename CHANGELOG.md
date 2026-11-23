@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Perc Box: step editor on the keys, as on Breaks (Diogo asked). White keys: the 16 steps; black keys:
+  HAT, CLAP, PERC, CLEAR; lit steps with the playing step blinking. The steps are parameters (presets
+  keep them); HITS or ROTATE rewrite only their own voice, and only when turned (GEN remembers what the
+  steps were written from, so loading a preset never overwrites edits).
 - Textura rebuilt (Diogo: "uma valente merda"): noise through four resonators tuned to a chord on the
   root (CHORD, TONE breathy to singing, OCTAVE, DRIFT: each voice swells and fades on its own), still
   pumped by the beat; AIR and CRACKLE on MOTION. The keys move the root, SEQ rolls a new drift. Same

@@ -6,14 +6,21 @@
  *   Clap  three quick noise bursts and a tail through a band-pass
  *   Perc  a two-operator FM hit with a short pitch drop: toms, rims, bells
  * ACCENT sets how much the off-beats stand out. A new machine, built on the Hat Box idea
- * from Drelvarom. */
+ * from Drelvarom.
+ * The keyboard is the step editor on every page, as on Breaks: the sixteen white keys (F3 .. G5) are
+ * the sixteen steps and switch the chosen voice there; the first black keys choose HAT, CLAP or PERC,
+ * the fourth CLEARs that voice. The keys light the voice's steps, the step playing blinks through.
+ * HITS and ROTATE still write a voice's Euclidean pattern when they are turned (over its edits); the
+ * steps are parameters, so presets keep them. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
 
 enum {
     H_HITS, H_ROT, H_DECAY, H_OPEN, C_HITS, C_ROT, C_DECAY, C_TONE, P_HITS, P_ROT, P_PITCH, P_DECAY,
-    H_TONE, P_FM, P_RATIO, ACCENT, L_HAT, L_CLAP, L_PERC, NPARAM
+    H_TONE, P_FM, P_RATIO, ACCENT, L_HAT, L_CLAP, L_PERC,
+    GEN,                            /* the HITS and ROTATE the steps were written from, 3 voices x 5 bits each */
+    S_STEP, NPARAM = S_STEP + 16    /* the steps: bit 0 hat, 1 clap, 2 perc */
 };
 static const char *const RATIOS[4] = {"1.41", "2.00", "2.76", "3.50"};
 static const float RATIO[4] = {1.41f, 2.0f, 2.76f, 3.5f};
@@ -23,6 +30,10 @@ static const dv_param_t PARAMS[NPARAM] = {
     {"HITS", 0, 16, 5, 0},   {"ROTATE", 0, 15, 3, 0}, {"PITCH", -12, 24, 5, 0},  {"DECAY", 0, 100, 22, 0},
     {"HAT TON", 0, 100, 72, 0}, {"FM", 0, 100, 58, 0}, {"RATIO", 0, 3, 2, RATIOS}, {"ACCENT", 0, 100, 50, 0},
     {"HAT", 0, 100, 75, 0},  {"CLAP", 0, 100, 45, 0}, {"PERC", 0, 100, 60, 0},
+    {"GEN", -1, 32767, -1, 0},
+#define S4 {"STEP", 0, 7, 0, 0}, {"STEP", 0, 7, 0, 0}, {"STEP", 0, 7, 0, 0}, {"STEP", 0, 7, 0, 0}
+    S4, S4, S4, S4,
+#undef S4
 };
 static const int8_t LAYOUT[5][4] = {
     {H_HITS, H_ROT, H_DECAY, H_OPEN}, {C_HITS, C_ROT, C_DECAY, C_TONE}, {P_HITS, P_ROT, P_PITCH, P_DECAY},
@@ -30,6 +41,8 @@ static const int8_t LAYOUT[5][4] = {
 static const char *const PAGES[5] = {"HAT", "CLAP", "PERC", "SHAPE", "LEVELS"};
 
 static int16_t values[NPARAM];
+static uint8_t voice;                            /* the voice the keys edit: 0 hat, 1 clap, 2 perc */
+static volatile uint8_t step_now = 255;
 static struct {
     float hat_closed, hat_open, hat_hp, clap_tail, clap_hz, perc_hz, perc_decay, fm, accent, level[3];
 } k;
@@ -47,8 +60,27 @@ static int hit_on(int hits, int rotate, unsigned s16)
     return hits > 0 && ((s16 + 16u - (unsigned)rotate) * (unsigned)hits) % 16u < (unsigned)hits;
 }
 
+/* a voice's Euclidean pattern written into the steps whenever its HITS or ROTATE differ from what the
+   steps were written from (GEN): turning them rewrites that voice, loading a preset does not */
+static void write_euclid(void)
+{
+    static const uint8_t hits[3] = {H_HITS, C_HITS, P_HITS}, rots[3] = {H_ROT, C_ROT, P_ROT};
+    int gen = values[GEN], next = 0;
+    for (int r = 0; r < 3; r++) {
+        int code = (values[hits[r]] * 16 + values[rots[r]]) % 31;     /* 5 bits are plenty to tell a change */
+        next |= code << (5 * r);
+        if (gen >= 0 && ((gen >> (5 * r)) & 0x1F) == code) continue;
+        for (int i = 0; i < 16; i++) {
+            int on = hit_on(values[hits[r]], values[rots[r]], (unsigned)i);
+            values[S_STEP + i] = (int16_t)((values[S_STEP + i] & ~(1 << r)) | (on << r));
+        }
+    }
+    values[GEN] = (int16_t)next;
+}
+
 static void update(void)
 {
+    write_euclid();
     k.hat_closed = dv_settle_ms(15.0f + (float)values[H_DECAY] * 1.2f);
     k.hat_open = dv_settle_ms((15.0f + (float)values[H_DECAY] * 1.2f) * (1.0f + (float)values[H_OPEN] * 0.09f));
     k.hat_hp = dv_clampf(6.2831853f * 3000.0f * dv_exp2((float)values[H_TONE] * 0.0174f) / (float)DV_FS, 0.05f, 0.95f);
@@ -74,16 +106,18 @@ static void step(unsigned s16, float step_len)
     (void)step_len;
     int off_beat = (s16 & 3u) == 2u;
     float strong = 1.0f, weak = 1.0f - k.accent;
-    if (hit_on(values[H_HITS], values[H_ROT], s16 & 15u)) {
+    uint8_t s = (uint8_t)values[S_STEP + (s16 & 15u)];
+    step_now = (uint8_t)(s16 & 15u);
+    if (s & 1u) {
         v.hat_env = 1.0f;
         v.hat_decay = off_beat ? k.hat_open : k.hat_closed;
         v.hat_gain = off_beat ? strong : weak;
     }
-    if (hit_on(values[C_HITS], values[C_ROT], s16 & 15u)) {
+    if (s & 2u) {
         v.clap_t = 0.0f;
         v.clap_gain = (s16 & 3u) == 0u ? strong : weak;
     }
-    if (hit_on(values[P_HITS], values[P_ROT], s16 & 15u)) {
+    if (s & 4u) {
         v.perc_env = v.perc_mod = v.perc_drop = 1.0f;
         v.carrier = 0.0f;
         v.perc_gain = (s16 & 1u) ? weak : strong;
@@ -145,15 +179,15 @@ static void render(float *out, unsigned n)
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     static const char *const rows[3] = {"H", "C", "P"};
-    static const uint8_t hits[3] = {H_HITS, C_HITS, P_HITS}, rots[3] = {H_ROT, C_ROT, P_ROT};
     int cell = (w - 18 - 9) / 16, rh = h / 3;
     float pos = s16 < 16u ? (float)s16 + dv_step_phase() : -9.0f;
     float env[3] = {v.hat_env, v.clap_env, v.perc_env};
     for (int r = 0; r < 3; r++) {
         int ry = y + r * rh;
+        if (r == voice) dv_fill(fb, x, ry + rh / 2 + 7, 10, 2, DV_C_TEXT);   /* the voice the keys edit */
         dv_text(fb, DV_FONT_SMALL, x, ry + rh / 2 - 6, 0, rows[r], dv_mix565(DV_C_DIM, DV_C_LIME, s16 < 16u ? dv_clampf(env[r] * 1.5f, 0.0f, 1.0f) : 0.0f));
         for (int i = 0; i < 16; i++) {
-            int on = hit_on(values[hits[r]], values[rots[r]], (unsigned)i);
+            int on = (values[S_STEP + i] >> r) & 1;
             int bx = x + 18 + i * cell + (i / 4) * 3;
             float behind = pos - (float)i;
             if (behind < 0.0f) behind += 16.0f;
@@ -169,6 +203,29 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     }
 }
 
+static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static const int8_t BLACK[4] = {1, 3, 5, 8};
+
+static void key(int note)
+{
+    if (note < 0) return;
+    for (int i = 0; i < 16; i++)
+        if (WHITE[i] == note) values[S_STEP + i] = (int16_t)(values[S_STEP + i] ^ (1 << voice));
+    for (int i = 0; i < 3; i++)
+        if (BLACK[i] == note) voice = (uint8_t)i;
+    if (BLACK[3] == note)
+        for (int i = 0; i < 16; i++) values[S_STEP + i] = (int16_t)(values[S_STEP + i] & ~(1 << voice));
+}
+
+static uint32_t leds(void)
+{
+    uint32_t on = 1u << BLACK[voice];
+    int now = dv_is_playing() ? step_now : -1;
+    for (int i = 0; i < 16; i++)
+        if ((((values[S_STEP + i] >> voice) & 1) != 0) != (now == i)) on |= 1u << WHITE[i];
+    return on;
+}
+
 const dv_machine_t DV_PERC_BOX = {
-    "PERC BOX", "PERC", 6, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, 0, 0, visual, 0,
+    "PERC BOX", "PERC", 6, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, 0, key, visual, leds,
 };
