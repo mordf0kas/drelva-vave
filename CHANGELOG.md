@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New machine, Prisma: a macro oscillator with eight models of our own (VA, Fold, FM, Vowel,
+  Partial, String, Modal, Dust), each played with HARM, TIMBRE and MORPH, through a low-pass gate
+  (DECAY, COLOR), on a generative line with MOVE and TMOD on TIMBRE. Its picture is a live trace of
+  the sound. In fm1-emu, PARTIAL on track 4: CPU 39 %, no late blocks; image 193 KB.
 - New machine, Mini Axiom: the Axiom voice made small. Two wavetable oscillators on twelve of
   Axiom's tables (8 frames, 4 band limits, 96 KB, made by `tools/gen_wavetables.py`), POS swept by
   MOVE, a wave folder, a resonant low-pass and a modal resonator, playing its own generative line

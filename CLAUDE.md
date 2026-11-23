@@ -27,8 +27,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   chose a Drelva-only interface. Not yet wired to the core. Firmware builds on Windows with
   `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
 - Default tracks: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, 6 Perc Box;
-  Mini Atlantis, Mini Axiom and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
-  Mini Axiom added 2026-11-23, id 9). Diogo wants no more kick or sub machines (2026-11-23).
+  Mini Atlantis, Mini Axiom, Prisma and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
+  Mini Axiom id 9 and Prisma id 10 added 2026-11-23). Diogo wants no more kick or sub machines (2026-11-23).
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed
   (see each `dv_machine_t`); never renumber or reuse.
 - Diogo's taste (2026-11-11): hypnotic techno. He rejected Mini Atlantis (its SH-101 voice)
