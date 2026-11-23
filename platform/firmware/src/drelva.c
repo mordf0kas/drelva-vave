@@ -34,7 +34,8 @@
 #define MELODEE_UART 1             /* TRS MIDI IN: clock */
 #endif
 #undef MELODEE_BLE
-#define MELODEE_BLE 0              /* off in the first image; back later for Bluetooth clock */
+#define MELODEE_BLE 1              /* Bluetooth MIDI (Melodee's port of Optimist's stack), peripheral: VISIBLE */
+#define BLE_DEVICE_NAME "Drelva"   /* advertised as "Drelva XXXX" */
 #ifndef MELODEE_ID
 #define MELODEE_ID "FM-1_900"
 #endif
@@ -47,7 +48,7 @@
 
 /* ------------------------------------------------------------- HAL --- */
 #include <stdint.h>
-static uint8_t res_ok __attribute__((unused));
+static uint8_t res_ok;
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_power.h"
@@ -78,7 +79,13 @@ static int16_t drelva_ua_extra[2048] __attribute__((section(".pool"), aligned(4)
 #define UA_TRACKS_MEMORY(bytes) ((bytes) ? drelva_ua_extra : (int16_t *)0)
 #define MIDI_TIME_NOW() fm1_ticks()
 #define MIDI_TICKS_PER_MS (1000u * FM1_TICKS_PER_US)
+#if MELODEE_BLE
+#include "midi_ble.h"
+#endif
 #include "usb.c"
+#if MELODEE_BLE
+#include "midi_ble.c"
+#endif
 #if MELODEE_UART
 #include "midi_uart.c"
 #endif
@@ -95,6 +102,23 @@ extern uint8_t _resource_start[], _resource_end[];   /* (app.ld) the boot decode
 /* The resource region (Melodee's res.c): the package carries one, Drelva has nothing in it.
  * build.py patches this marker with the payload's length and CRC, as for Melodee. */
 __attribute__((used)) static const volatile uint32_t res_want[3] = {0x544E5752u, 0u, 0u};   /* RWNT */
+/* res.c's check, alone: the region the update loader wrote holds this build's payload (with BLE on, the radio
+ * program, which mel_ble_set refuses to start without). res_ok 0: no Bluetooth, everything else works. */
+#define RES_BASE 0xCB000u
+#define RES_MAGIC 0x3153524Du                    /* MRS1 */
+typedef struct { uint32_t magic, len, crc, rsv[4], hcrc; } res_hdr_t;
+extern const uint8_t _mres_start[], _mres_end[];
+static void res_check(void)
+{
+    res_hdr_t h;
+    uint32_t len = res_want[1];
+    res_ok = 0;
+    if (!flash_ok || res_want[0] != 0x544E5752u || !len || len != (uint32_t)(_mres_end - _mres_start)) return;
+    if (st_read(RES_BASE, &h, sizeof h) || h.magic != RES_MAGIC || h.hcrc != st_crc32(&h, sizeof h - 4u) ||
+        h.len != len || h.crc != res_want[2])
+        return;
+    res_ok = (uint8_t)(st_crc32(_mres_start, len) == h.crc);
+}
 #if MELODEE_OTA
 static uint8_t drelva_ota_scratch[4096] __attribute__((aligned(4)));
 #define OTA_SCRATCH drelva_ota_scratch

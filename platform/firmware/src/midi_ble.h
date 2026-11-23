@@ -2,7 +2,9 @@
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio) */
 #pragma once
 #define BLE_API static
+#ifndef BLE_DEVICE_NAME
 #define BLE_DEVICE_NAME "Melodee"
+#endif
 #define BLE_CENTRAL 1
 #define BLE_MIDI_INITIAL_READ 1
 #define FELUCCA_BLE_BOND 1

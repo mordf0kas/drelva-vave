@@ -551,13 +551,11 @@ def build():
         ["", "OFFSET", "-40 to +40 ms", "Moves the instrument against the clock it follows. Negative plays earlier: "
                                         "use it to take out the delay of a Bluetooth link. Works now."],
         ["", "SEND", "OFF, ON", DEVICE + "Sends its own MIDI clock, Start and Stop."],
-        ["LINK", "BT MIDI", "OFF, ON", DEVICE + "Switches Bluetooth MIDI on. This is where Bluetooth is turned on; "
-                                       "see section 10."],
-        ["", "USB OUT", "STEREO, TRACKS", DEVICE + "What the computer sees: the stereo mix only, or the six tracks. "
-                                          "See section 11."],
-        ["", "BITS", "16, 24", DEVICE + "Bit depth of the USB audio. With TRACKS, 16 bits also sends the stereo "
-                                        "mix (8 channels); 24 bits sends the six tracks only, because USB has no "
-                                        "room for eight 24-bit channels."],
+        ["LINK", "BT MIDI", "OFF, ON", DEVICE + "Switches Bluetooth MIDI on; the radio starts while stopped. "
+                                       "See section 10."],
+        ["", "USB OUT", "STEREO, TRACKS", DEVICE + "What the computer sees: the stereo mix, or tracks 1 to 4 as four "
+                                          "mono inputs. A change makes the FM-1 reconnect to the computer. See section 11."],
+        ["", "BITS", "16, 24", "No effect yet: the computer chooses 16 or 24 bits itself."],
         ["PANEL", "BRIGHT", "10 to 100", "Screen brightness. The emulator dims its screen with it."],
         ["", "KEY LED", "OFF, ON", DEVICE + "Lights in the keys."],
     ], [16, 20, 28, 106]))
@@ -584,32 +582,35 @@ def build():
     add(p("The average lateness is about half the unevenness, and it is steady, so OFFSET removes it: for a link "
           "that is up to 20 ms late, try OFFSET -10. With a very uneven clock the first two or three beats after "
           "Start can be off by a few tens of milliseconds before it settles."))
-    add(note(DEVICE + "<b>Bluetooth is not active yet.</b> The plan: set LINK &gt; BT MIDI to ON; the FM-1 then "
-             "appears as a Bluetooth MIDI device; connect to it from the sending device's Bluetooth MIDI list "
-             "(on a Mac: Audio MIDI Setup; on an iPhone or iPad: the Bluetooth MIDI screen of the app). The base "
-             "this firmware is built on has been used that way with a Mac and an iPhone by its author; a Windows "
-             "PC has not been tried. The exact pairing steps, and what the real unevenness of the link is, will be "
-             "written here after the first test on hardware. Until then, clock can be tried in the emulator "
-             "through the MIDI in menu under the drawn panel."))
+    add(p("<b>Bluetooth:</b> stop playback, open System (ARP twice), go to the LINK page and set BT MIDI to ON. The "
+          "radio starts and the Bluetooth line reads <b>VISIBLE XXXX</b>: the FM-1 now advertises as "
+          "<b>Drelva XXXX</b>. Connect to it from the other side: on an OXI One, from its Bluetooth MIDI device list; "
+          "on a Mac, Audio MIDI Setup; on a phone, the app's Bluetooth MIDI screen. When the link is up the line "
+          "reads <b>BLE CONNECTED</b> and the light beside it turns on; with SOURCE on AUTO the clock follows. "
+          "The pairing is kept across power-on. The line can also read STOP TO START (press PLAY to stop first), "
+          "PAIRING CODE (enter the code on the other device), FORGET ON PEER (forget Drelva on the other device and "
+          "connect again) or NO RADIO DATA (reinstall the firmware). Starting the radio briefly holds the audio, "
+          "which can add one to LATE."))
+    add(note(DEVICE + "The Bluetooth code is Melodee's port of the Optimist stack, unchanged; on this firmware it "
+             "has run only in the emulator. The real unevenness of the link will be written here after the first "
+             "test with the OXI One."))
 
     # ---- 11
     add(Paragraph("11. USB audio", S["h1"]))
-    add(note(DEVICE + "Not active yet. This is the layout the firmware is designed to present, with USB OUT on TRACKS."))
-    add(Spacer(1, 4))
+    add(p("The FM-1 is a class-compliant USB audio device: no driver. It uses the USB audio layout of Melodee, "
+          "the firmware it is built on, which has two modes (System &gt; LINK &gt; USB OUT):"))
     add(table([
-        ["Channel", "Carries"],
-        ["1 to 6", "Tracks 1 to 6, mono, after the track's level and mute, without delay, reverb, filter or drive."],
-        ["7 and 8", "With BITS on 16 only: the stereo mix, left and right, with the Master effects, as the "
-                    "headphone output plays it. At 24 bits USB has no room for it and only 1 to 6 are sent."],
-    ], [24, 146]))
+        ["USB OUT", "Inputs", "Carries"],
+        ["STEREO", "2", "The stereo mix with the Master effects, as the headphone output plays it."],
+        ["TRACKS", "4", "Tracks 1 to 4, mono, after the track's level and mute, without delay, reverb, filter or "
+                        "drive. Tracks 5 and 6 are only in the headphone output."],
+    ], [22, 18, 130]))
     add(Spacer(1, 4))
     add(p("The channels follow the tracks, not the machines: if you load another machine on track 3, channel 3 "
-          "carries it. In a DAW, make six mono audio tracks with inputs 1 to 6, and one stereo track on 7/8 if you "
-          "want the effects. Do not monitor 7/8 together with 1 to 6, or the dry sound is heard twice."))
+          "carries it. All six tracks as separate inputs need a new USB layout; that is planned, not done."))
     add(p("On Windows a device with more than two channels usually needs an ASIO layer for Ableton Live to see "
           "them all (ASIO4ALL or FlexASIO). How many channels Windows accepts from the FM-1 without a driver is "
-          "not known yet; if it is fewer than eight, the fallback is the stereo mix over USB and recording tracks "
-          "one at a time."))
+          "not known yet."))
 
     # ---- 12
     add(Paragraph("12. Quick reference", S["h1"]))

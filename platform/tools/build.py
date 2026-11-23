@@ -500,6 +500,8 @@ def check(img, syms, dis, rt):
         minimum = sym("_resource_minimum")
         notes.append(f"audio working arena {arena} B available on demand (minimum {minimum})")
         if arena < minimum: errors.append("audio working arena below worst-case budget")
+        if DRELVA and arena < 200848:   # src/dv_fx.c dv_fx_mem_size(): the master FX lines live in the arena
+            errors.append("Drelva's master FX memory (200848 B) no longer fits the arena")
     if bss > 96 * 1024:
         errors.append("RAM region overflow")
     tails = 0

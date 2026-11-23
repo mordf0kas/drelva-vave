@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Bluetooth MIDI: Melodee's port of the Optimist BLE stack, as a peripheral. BT MIDI ON (System >
+  LINK, while stopped) starts the radio and the FM-1 advertises as "Drelva XXXX"; the OXI One or a
+  computer connects to it, and clock follows as from any input. Address, pairing and calibration
+  have their own storage object; SYSTEM's Bluetooth line shows the radio's state. The resource
+  region (now with the radio program) is checked at boot. Image 240 KB; arena 232 KB (the build now
+  fails if the FX lines stop fitting). In fm1-emu the radio starts and reads VISIBLE; not tried on
+  hardware.
+- USB OUT TRACKS now acts: tracks 1-4 as four mono inputs (Melodee's descriptor has 2 or 4), and a
+  change replugs. SYSTEM and the manual no longer promise six tracks or 7/8; BITS has no effect
+  (the host picks 16 or 24 bits).
+- First hardware install, 2026-11-23: on Diogo's FM-1 (reporting FM-1_015 before), `tools/install-fw.ps1`
+  installed the package and it runs.
+
 - Master effects: three new pages. MOD (chorus, flanger or phaser: TYPE, RATE, DEPTH, MIX), CORPUS
   (a resonator with the four modes of a struck bar, tuned to NOTE: DECAY, BRIGHT, MIX) and GLUE
   (Axiom's chaos compressor on the whole mix: AMOUNT, RELEASE, CHAOS, MIX; on its page the picture

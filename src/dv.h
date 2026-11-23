@@ -78,7 +78,8 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
        DV_SET_COUNT };
 int dv_setting(unsigned which);
 void dv_system_save(void);                 /* writes the settings if they changed */
-void dv_set_load(int cpu_percent, unsigned late);   /* the platform's audio load, shown on SYSTEM; -1: unknown */
+void dv_set_load(int cpu_percent, unsigned late);
+void dv_set_bluetooth(const char *status, int connected);   /* the radio's state for SYSTEM; 0: the setting alone */   /* the platform's audio load, shown on SYSTEM; -1: unknown */
 
 /* for the machines and the master section */
 int dv_is_playing(void);

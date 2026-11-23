@@ -1,6 +1,11 @@
 # Installing Drelva Vave on an FM-1
 
-**Status (2026-11-23): never run on a real FM-1.** The package `platform/build/drelva-vave.fwsc`
+**Status (2026-11-23): installed and running on one FM-1** (Diogo's; `-Info` read `FM-1_015`
+before, so step 1 was not needed there). Bluetooth (added after) has not been tried on hardware.
+Updating Drelva over Drelva uses the same path as Melodee over Melodee (the running firmware's update
+entry, then Melodee's loader); not yet tried.
+
+Earlier status: The package `platform/build/drelva-vave.fwsc`
 (identity `FM-1_770`) has run in fm1-emu: it boots, draws, plays and saves presets on both flash
 parts (the old Puya and the one in units with the logo under the screen). With every master effect
 on, CPU reads 47 % and no audio block is late. Use it at your own risk.

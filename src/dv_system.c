@@ -55,6 +55,9 @@ static void init(void)
 static int load_cpu = -1;
 static unsigned load_late;
 void dv_set_load(int cpu_percent, unsigned late) { load_cpu = cpu_percent; load_late = late; }
+static const char *bt_status;
+static int bt_connected;
+void dv_set_bluetooth(const char *status, int connected) { bt_status = status; bt_connected = connected; }
 
 static char *put(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
 static char *put_number(char *p, unsigned n)
@@ -82,10 +85,10 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? "FOLLOWING" : "INTERNAL, LISTENING";
     /* full-speed USB carries at most 1023 bytes a millisecond: 8 channels fit at 16 bits
        (720 B), at 24 bits only the 6 tracks do (810 B), so the mix is left out there */
-    state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : values[DV_SET_USB_BITS] ? "6 TRACKS" : "6 TRACKS + MIX";
-    state[2] = values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
+    state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : "TRACKS 1-4";   /* Melodee's descriptor: 2 or 4 inputs */
+    state[2] = bt_status ? bt_status : values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
     for (int i = 0; i < 4; i++) {
-        int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : i == 2 ? values[DV_SET_BLUETOOTH]
+        int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : i == 2 ? (bt_status ? bt_connected : values[DV_SET_BLUETOOTH])
                 : load_cpu >= 0 && load_late == 0u;
         uint16_t ink = i == 3 && load_cpu >= 80 ? DV_C_LIME : DV_C_TEXT;
         dv_disc(fb, (float)x + 4.0f, (float)(y + 6 + i * 14), 3.0f, lit ? DV_C_LIME : DV_C_LINE);

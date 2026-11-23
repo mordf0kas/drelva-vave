@@ -78,6 +78,9 @@ void fm1_timer5_irq(void)
         owed &= ~2u;
     }
 #endif
+#if MELODEE_BLE
+    if (!drelva_in_audio) mel_ble_drain();       /* the BLE ring into the shared MIDI input (clock) */
+#endif
     if (drelva_in_audio) {
         t5_nested_ticks += fm1_ticks() - t0;
         return;                                  /* usb_poll never runs nested in the render */
@@ -87,6 +90,59 @@ void fm1_timer5_irq(void)
     owed = 0;
 }
 extern void isr_timer5(void);
+
+#if MELODEE_BLE
+/* ---- Bluetooth MIDI: one link, the FM-1 visible as "Drelva XXXX" (the OXI or a computer connects to it).
+ * SYSTEM's BT MIDI switches the radio; it starts only while stopped with USB audio idle (its start holds
+ * the interrupts), and its address, pairing and calibration live in their own storage object. ---- */
+#define DRELVA_BLE_OBJ (OBJ_UPRESET0 + 1u)
+static int mel_ble_flash_read(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    (void)ctx;                                   /* read only: never writes a stock VM sector */
+    if (off > 0x100000u || n > 0x100000u - off) return -1;
+    return st_read(off, dst, n);
+}
+static void mel_ble_radio_start(const struct ble_rf_trims *t)
+{
+    uint32_t ie = fm1_icfg(); fm1_irq_off();
+    audio_silence();
+    ble_hw_wl82_start(t);
+    fm1_icfg_set(ie);
+}
+static void drelva_ble_load(void)
+{
+    mel_ble_saved_t s;
+    if (flash_ok && st_exists(DRELVA_BLE_OBJ) && st_load(DRELVA_BLE_OBJ, &s, sizeof s) == (int)sizeof s &&
+        s.magic == MEL_BLE_MAGIC)
+        mb_saved = s;
+}
+static void drelva_ble(void)
+{
+    static int8_t tried = -1;                    /* the setting last acted on */
+    int want = dv_setting(DV_SET_BLUETOOTH) != 0;
+    int quiet = !dv_is_playing()
+#if MELODEE_USB_AUDIO
+        && !ua.play_alt && !ua.cap_alt
+#endif
+        ;
+    if (want != tried) {
+        if (!want) { if (mb.on) (void)mel_ble_set(0); tried = 0; }
+        else if (quiet) {
+            mel_ble_visible(1);                  /* advertise: the other side connects */
+            (void)mel_ble_set(1);
+            tried = 1;
+        }
+    }
+    mel_ble_poll();
+    if (mb_revision != mb_committed && quiet && flash_ok) {
+        uint32_t rev = mb_revision;
+        mb_saved.magic = MEL_BLE_MAGIC;
+        if (st_save(DRELVA_BLE_OBJ, &mb_saved, sizeof mb_saved) == 0) mb_committed = rev;
+    }
+    const char *status = !want ? 0 : !res_ok ? "NO RADIO DATA" : !mb.on && !quiet ? "STOP TO START" : mel_ble_status();
+    dv_set_bluetooth(status, mb.ready);
+}
+#endif
 
 static void fm1_fault(const fm1_crash_t *c)
 {
@@ -188,8 +244,17 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     drelva_fx_memory();
+    res_check();
+#if MELODEE_BLE
+    drelva_ble_load();
+    mel_ble_boot();                              /* IRQs still off; the radio starts later, from SYSTEM */
+#endif
     dv_init();                                   /* reads presets and settings through dv_store_read */
     audio_init();
+#if MELODEE_USB_AUDIO
+    if (dv_setting(DV_SET_USB_AUDIO) && ua_tracks_memory_prepare(1))
+        ua_tracks = ua_tracks_want = 1;          /* USB OUT TRACKS: tracks 1-4 as four mono inputs */
+#endif
     usb_start();
 #if MELODEE_UART
     uart_midi_init();
@@ -207,6 +272,7 @@ static void fm1_main(void)
         fm1_wdt_feed();
         usb_retry(fm1_ms);
 #if MELODEE_USB_AUDIO
+        ua_tracks_set(dv_setting(DV_SET_USB_AUDIO), fm1_ms);   /* a change replugs USB after 0.6 s */
         (void)ua_off_apply(fm1_ms);
 #endif
         if (fm1_ms > 30000u && bootguard.pending) {    /* survived 30 s: not a failed boot */
@@ -239,6 +305,9 @@ static void fm1_main(void)
         if (usb.uboot_req)                       /* SysEx F0 22 24 35 7D F7 from the host */
             drelva_uboot("UBOOT (USB)");
         drelva_input();                          /* (the core writes SYSTEM's settings when SYSTEM is left) */
+#if MELODEE_BLE
+        drelva_ble();
+#endif
         dv_set_load((int)(drelva_cpu_q8 * 100u / 256u), drelva_late);
         drelva_leds();
         drelva_screen();

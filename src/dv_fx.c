@@ -133,6 +133,8 @@ static void init(void)
     update();
 }
 
+/* (the device keeps these lines in its resource arena: platform/tools/build.py checks they fit; update its
+   number with this one) */
 unsigned dv_fx_mem_size(void)
 {
     return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float)
