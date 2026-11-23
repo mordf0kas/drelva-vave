@@ -60,8 +60,12 @@ static void draw(void)
     fb_gen += (uint32_t)changed;
 }
 
+/* the device takes this from its SRAM pool; here a static block stands in */
+static float fx_mem[118928u / sizeof(float)];
+
 EXPORT(web_boot) void web_boot(uint32_t master)
 {
+    if (dv_fx_mem_size() <= sizeof fx_mem) dv_fx_attach(fx_mem);
     dv_init();
     master_q12 = (master * master) >> 8;
     draw();

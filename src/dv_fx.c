@@ -23,15 +23,20 @@ static const int8_t LAYOUT[3][4] = {
 static const char *const PAGES[3] = {"DELAY", "REVERB", "OUTPUT"};
 static int16_t values[NPARAM];
 
+/* The delay and reverb lines (about 116 KB) do not fit in the device's static RAM, so the
+   platform hands over one block with dv_fx_attach() before audio starts. Until then the
+   master section passes the dry mix through. */
 #define DELAY_LEN 32768u
-static int16_t delay_line[DELAY_LEN];
+static int16_t *delay_line;
 static uint32_t delay_pos;
 static float delay_lp, delay_hp;
 
 #define NCOMB 4
 static const uint16_t COMB_LEN[NCOMB] = {1116, 1188, 1277, 1356}, AP_LEN[2] = {556, 441};
 #define STEREO_SPREAD 23u
-static float comb_buf[2][NCOMB][1356 + STEREO_SPREAD], ap_buf[2][2][556 + STEREO_SPREAD];
+#define COMB_MAX (1356u + STEREO_SPREAD)
+#define AP_MAX (556u + STEREO_SPREAD)
+static float (*comb_buf)[NCOMB][COMB_MAX], (*ap_buf)[2][AP_MAX];
 static float comb_lp[2][NCOMB];
 static uint16_t comb_at[2][NCOMB], ap_at[2][2];
 
@@ -58,6 +63,22 @@ static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     update();
+}
+
+unsigned dv_fx_mem_size(void)
+{
+    return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float);
+}
+
+void dv_fx_attach(void *mem)
+{
+    uint8_t *m = (uint8_t *)mem;
+    for (unsigned i = 0; i < dv_fx_mem_size(); i++) m[i] = 0;
+    comb_buf = (float (*)[NCOMB][COMB_MAX])m;
+    m += 2u * NCOMB * COMB_MAX * sizeof(float);
+    ap_buf = (float (*)[2][AP_MAX])m;
+    m += 2u * 2u * AP_MAX * sizeof(float);
+    delay_line = (int16_t *)m;
 }
 
 float dv_fx_pump(void) { return (float)values[O_PUMP] * 0.01f; }
@@ -89,6 +110,7 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
     uint32_t delay = (uint32_t)(step_len * (float)steps[values[D_TIME]]);
     if (delay > DELAY_LEN - 64u) delay = DELAY_LEN - 64u;
     if (delay < 32u) delay = 32u;
+    if (!delay_line) return;
     if (k.f_mode) {
         dv_svf_set(&out_filter[0], k.f_hz, 1.1f);
         out_filter[1].f = out_filter[0].f;

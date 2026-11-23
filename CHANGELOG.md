@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Master delay and reverb memory now comes from the platform (`dv_fx_attach`), so it can live
+  in the device's SRAM pool instead of static RAM; the sound is bit-identical.
+- SYSTEM: with USB OUT on TRACKS, 24 bits sends the six tracks only (full-speed USB has no room
+  for eight 24-bit channels); 16 bits sends the six tracks plus the mix. Manual updated.
+- `docs/PORT.md`: how the core meets Melodee's platform layer, RAM budget, open risks.
 - tools/pack-emu.py packs the web emulator into one HTML file that opens from disk; it is published on GitHub Pages and as a release download.
 - Project created; research notes in `docs/RESEARCH.md`.
 - Melodee v1.6.1 imported unmodified in `base/` as the platform to build on.

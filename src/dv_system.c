@@ -59,7 +59,9 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     static const char *const names[3] = {"CLOCK", "USB", "BLUETOOTH"};
     const char *state[3];
     state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? "FOLLOWING" : "INTERNAL, LISTENING";
-    state[1] = values[DV_SET_USB_AUDIO] ? "6 TRACKS + MIX" : "STEREO MIX";
+    /* full-speed USB carries at most 1023 bytes a millisecond: 8 channels fit at 16 bits
+       (720 B), at 24 bits only the 6 tracks do (810 B), so the mix is left out there */
+    state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : values[DV_SET_USB_BITS] ? "6 TRACKS" : "6 TRACKS + MIX";
     state[2] = values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
     for (int i = 0; i < 3; i++) {
         int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : values[DV_SET_BLUETOOTH];

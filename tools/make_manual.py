@@ -507,9 +507,11 @@ def build():
         ["", "SEND", "OFF, ON", DEVICE + "Sends its own MIDI clock, Start and Stop."],
         ["LINK", "BT MIDI", "OFF, ON", DEVICE + "Switches Bluetooth MIDI on. This is where Bluetooth is turned on; "
                                        "see section 10."],
-        ["", "USB OUT", "STEREO, TRACKS", DEVICE + "What the computer sees: the stereo mix only, or six tracks plus "
-                                          "the mix (8 channels). See section 11."],
-        ["", "BITS", "16, 24", DEVICE + "Bit depth of the USB audio."],
+        ["", "USB OUT", "STEREO, TRACKS", DEVICE + "What the computer sees: the stereo mix only, or the six tracks. "
+                                          "See section 11."],
+        ["", "BITS", "16, 24", DEVICE + "Bit depth of the USB audio. With TRACKS, 16 bits also sends the stereo "
+                                        "mix (8 channels); 24 bits sends the six tracks only, because USB has no "
+                                        "room for eight 24-bit channels."],
         ["PANEL", "BRIGHT", "10 to 100", "Screen brightness. The emulator dims its screen with it."],
         ["", "KEY LED", "OFF, ON", DEVICE + "Lights in the keys."],
     ], [16, 20, 28, 106]))
@@ -551,7 +553,8 @@ def build():
     add(table([
         ["Channel", "Carries"],
         ["1 to 6", "Tracks 1 to 6, mono, after the track's level and mute, without delay, reverb, filter or drive."],
-        ["7 and 8", "The stereo mix, left and right, with the Master effects: what the headphone output plays."],
+        ["7 and 8", "With BITS on 16 only: the stereo mix, left and right, with the Master effects, as the "
+                    "headphone output plays it. At 24 bits USB has no room for it and only 1 to 6 are sent."],
     ], [24, 146]))
     add(Spacer(1, 4))
     add(p("The channels follow the tracks, not the machines: if you load another machine on track 3, channel 3 "

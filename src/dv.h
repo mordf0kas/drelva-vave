@@ -81,6 +81,8 @@ float dv_meter(unsigned track);            /* recent peak of a track, 0..1 */
 float dv_meter_out(unsigned channel);      /* recent peak of the mix, left / right */
 
 /* master effects (dv_fx.c): sends in, stereo mix in and out */
+unsigned dv_fx_mem_size(void);             /* bytes of delay/reverb memory the platform must provide */
+void dv_fx_attach(void *mem);              /* once, before audio starts; 4-byte aligned; no FX until then */
 float dv_fx_pump(void);                    /* 0..1: how far each beat ducks the tracks without the kick */
 void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, float *right, float step_len);
 

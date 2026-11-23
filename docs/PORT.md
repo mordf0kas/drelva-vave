@@ -1,0 +1,43 @@
+# Porting the core to the FM-1 (2026-11-23)
+
+How the Drelva core (`src/`) meets Melodee's platform layer (`base/firmware/`). Read from
+Melodee v1.6.1 source; nothing here has run on the device yet. `base/` stays unmodified:
+the port copies or wraps what it needs.
+
+## Seams
+
+| Need | Drelva core | Melodee platform | Port work |
+| --- | --- | --- | --- |
+| Audio render | `dv_render()`: 64-frame float blocks, 6 mono stems + stereo mix | `audio.c`: I2S half buffer of 128 frames (`HALF_FRAMES`), rendered in `CTL`-sized steps by `mix_block()` into int32 | Call `dv_render()` twice per half; convert float to the codec's 24-bit format. The ISR runs from SRAM: the whole render graph must sit in `.audio_text` (`tools/audio_ram.py` fails the build on any flash call reachable from audio). |
+| USB audio | stems + mix per block | `usb_audio_stream.c`: UAC1, 44.1 kHz, capture stride follows the mode (stereo or 4 stems), stereo rings in `.pool`, extra stems from an arena | Widen `UA_CAP_CHANNELS` to 6 or 8 and the descriptor (`usb_audio_desc.h`). Full-speed USB carries at most 1023 B per ms: 8 ch x 16 bit = 720 B fits, 6 ch x 24 bit = 810 B fits, 8 ch x 24 bit = 1080 B does not. SYSTEM now shows this (24-bit TRACKS = 6 tracks, no mix). |
+| Screen | `dv_draw(fb)`: one full 240x240 RGB565 frame (115 200 B) | `lcd.c` ST7789 240x240 on SPI1; `gfx.c` draws bands of 64..124 rows and sends only changed blocks | A full frame does not fit next to the FX. Add `dv_draw_band(fb, top, rows)` (same drawing, clipped and offset) and blit band by band. |
+| Keys, knobs | `dv_buttons()`, `dv_keys()`, `dv_encoder()` | `hal/fm1_input.h`: matrix scan, `fm1__key(id, closed)` | Map Melodee key ids to our masks; knobs from `fm1_adc.h`. Panel sticker file follows this map. |
+| Presets, settings | `dv_store_read/write(slot)`, 9 slots x 512 B | `storage.c` objects over `hal/fm1_flash.h` (4 KB erase, program from RAM functions) | One storage object per slot, written from the main loop only, never from audio. |
+| MIDI clock | `dv_midi_realtime(status)` from any transport | `usb.c` (USB-MIDI), `midi_uart.c` (DIN), `midi_ble.c` (BLE, optional build item) already pick out 0xF8/FA/FB/FC | Forward those bytes with their arrival time. |
+| Master FX memory | `dv_fx_mem_size()` = 118 928 B, handed over with `dv_fx_attach()` | `.pool` section (344 064 B; 162 112 B used by Melodee with its engines) | Take the block from the pool once at boot. Without it the master passes the dry mix. |
+
+## RAM budget (static, measured on 32-bit objects)
+
+| Part | Bytes | Where on the device |
+| --- | --- | --- |
+| Core, machines, system | about 10 000 | `.data/.bss` (Melodee's limit is 98 304 B, of which it uses 97 016 with its own UI and engines; ours replace them) |
+| Fonts (`build/gen/dv_font.h`) | 24 102 | `const`: flash, not RAM |
+| Delay + reverb lines | 118 928 | `.pool`, through `dv_fx_attach()` |
+| Screen band (120 rows) | 57 600 | `.pool` or the canvas Melodee already reserves |
+
+Code is about 48 KB against an application slot of just under 600 KB.
+
+## Open risks, in order
+1. **CPU.** Six machines plus FX in float on the pi32v2 FPU. Only the device can tell. The first
+   hardware build is a CPU-meter build that adds tracks one at a time.
+2. **SRAM code space.** `.audio_text` competes with the RAM above.
+3. **Stock V16 (SK16).** Diogo's unit runs V16; Melodee's recovery and "return to official"
+   paths are written for V15. Check Melodee's notes on V16 before the first flash.
+4. **Windows and 8 channels.** How many UAC1 channels Windows takes without a driver is unknown.
+
+## Toolchain
+Melodee's build expects the JieLi Linux toolchain (clang 4.0.1 pi32v2) under Docker or Linux.
+The official FM1 Open uses the JieLi Windows toolchain 2.5.3, the same compiler as a Windows
+build (`C:\JL\pi32\bin\clang.exe`). Plan: a wrapper in `tools/` that runs Melodee's
+`tools/build.py` with the Windows binaries instead of Docker, after listing which tools
+`build.py` calls. Also needs three files from the JieLi AC79 SDK (gitee, Apache-2.0).
