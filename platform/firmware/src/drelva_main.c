@@ -192,6 +192,8 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(400);
+    drelva_late = 0;                             /* the halves before this were silent (codec muted, the boot
+                                                    still had IRQs off while USB came up): count from here */
     fm1_audio_unmute();
 
     for (;;) {
