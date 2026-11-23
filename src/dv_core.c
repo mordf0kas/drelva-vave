@@ -25,6 +25,7 @@
 #include "dv.h"
 #include "dv_dsp.h"
 #include "dv_gfx.h"
+#include "dv_clock.h"
 
 #define MASTER DV_TRACKS           /* the master section is selected like a seventh track */
 #define SYSTEM (DV_TRACKS + 1u)     /* and the settings like an eighth */
@@ -46,12 +47,9 @@ typedef struct {
 static track_t tracks[DV_TRACKS + 2u];
 static uint8_t last_track;
 static uint32_t held_buttons, held_keys;
-static uint8_t selected, playing;
+static uint8_t selected;
 static int16_t bpm = 134;
 static volatile uint8_t step16;
-static float to_next_step;         /* samples until the next 1/16 */
-static float step_len_now;
-static volatile uint8_t restart;
 static float meter[DV_TRACKS], meter_out[2];
 static float pump_env;             /* 1 on each beat, falling: the master's PUMP */
 
@@ -60,18 +58,8 @@ static uint8_t preset_open, preset_slot, preset_used;   /* preset_used: one bit 
 static const char *message;
 static float message_left = 0.0f, message_age;     /* seconds; the text slides in, then fades */
 
-/* external clock */
-#define EXT_HISTORY 48u            /* ticks kept: two beats */
-static uint32_t now;               /* samples rendered so far */
-static uint32_t ext_times[EXT_HISTORY], ext_count;
-static float ext_period;           /* samples per MIDI tick (24 per quarter) */
-static uint8_t ext_locked, ext_tick;             /* ext_tick: 0..5 inside the 1/16 */
-static volatile uint8_t ext_phase_pending, ext_first_step, ext_align;
-static int32_t ext_steps, int_steps;             /* 1/16 boundaries: the master's, ours */
-static float ext_phase_ago;        /* how long before this block the master's 1/16 boundary was, in samples */
 
-int dv_is_playing(void) { return playing; }
-int dv_clock_is_external(void) { return ext_locked; }
+#define playing dv_is_playing()
 int dv_machine_page(const dv_machine_t *m)
 {
     for (unsigned t = 0; t <= DV_TRACKS; t++)       /* the master too */
@@ -81,63 +69,6 @@ int dv_machine_page(const dv_machine_t *m)
 float dv_meter(unsigned track) { return meter[track % DV_TRACKS]; }
 float dv_meter_out(unsigned channel) { return meter_out[channel & 1u]; }
 
-void dv_midi_realtime(uint8_t status) { dv_midi_realtime_late(status, 0u); }
-static uint32_t last_step_at;
-uint32_t dv_last_step_sample(void) { return last_step_at; }
-
-/* one master tick at sample time `at`: the history, the tempo and, every sixth tick, the master's 1/16 */
-static void ext_add_tick(uint32_t at)
-{
-    ext_times[ext_count % EXT_HISTORY] = at;
-    ext_count++;
-    float fitted = (float)(int32_t)(at - now);            /* the tick's time on the fitted line, from now */
-    if (ext_count >= 7u) {                  /* a 1/16 of history at least */
-        /* a straight line through the recent ticks (least squares): its slope is the tick length, and
-           ticks that arrive bunched (Bluetooth sends several per connection event) average out */
-        uint32_t n = ext_count < EXT_HISTORY ? ext_count : EXT_HISTORY, first = ext_count - n;
-        uint32_t base = ext_times[first % EXT_HISTORY];
-        float sx = 0.0f, sy = 0.0f, sxx = 0.0f, sxy = 0.0f;
-        for (uint32_t i = 0; i < n; i++) {
-            float x = (float)i, y = (float)(int32_t)(ext_times[(first + i) % EXT_HISTORY] - base);
-            sx += x; sy += y; sxx += x * x; sxy += x * y;
-        }
-        float fn = (float)n, den = fn * sxx - sx * sx;
-        float measured = den > 0.0f ? (fn * sxy - sx * sy) / den : ext_period;
-        if (measured > 1.0f) {
-            ext_period = ext_locked ? ext_period + (measured - ext_period) * 0.3f : measured;
-            ext_locked = 1;
-        }
-        float mx = sx / fn, my = sy / fn;
-        fitted = (float)(int32_t)(base - now) + my + measured * ((float)(n - 1u) - mx);
-    }
-    if (ext_tick == 0) { ext_phase_pending = 1; ext_phase_ago = -fitted; }
-    ext_tick = (uint8_t)((ext_tick + 1u) % 6u);
-}
-
-void dv_midi_realtime_late(uint8_t status, uint32_t samples_ago)
-{
-    if (dv_setting(DV_SET_CLOCK_SOURCE) == 1) return;   /* internal only */
-    if (status == 0xFA) {                       /* start: the next tick is step 0 */
-        playing = 1;
-        ext_tick = 0;
-        ext_first_step = 1;
-    } else if (status == 0xFB) {
-        playing = 1;
-        ext_align = 1;
-    } else if (status == 0xFC) {
-        playing = 0;
-    } else if (status == 0xF8) {
-        uint32_t at = now - (samples_ago < now ? samples_ago : now);   /* when the master sent it */
-        uint32_t last = ext_count ? ext_times[(ext_count - 1u) % EXT_HISTORY] : 0u;
-        int32_t gap = (int32_t)(at - last);
-        if (ext_count && gap > (int32_t)(DV_FS / 2u)) {   /* the clock came back */
-            ext_count = 0;
-            ext_locked = 0;
-            ext_align = 1;
-        }
-        ext_add_tick(at);
-    }
-}
 
 /* ----------------------------------------------------------------- presets --- */
 /* "DV" version, tempo, then for each track and the master: machine id (0: none), parameter
@@ -236,9 +167,8 @@ void dv_init(void)
         for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = mix[t][i];
     }
     selected = last_track = 0;
-    playing = 0;
+    dv_clock_reset();
     step16 = 15;
-    to_next_step = 0.0f;
     preset_open = 0;
     preset_scan();
 }
@@ -302,8 +232,7 @@ void dv_buttons(uint32_t held)
     uint32_t pressed = held & ~held_buttons;
     held_buttons = held;
     if (pressed & (1u << DV_BTN_PLAY)) {
-        playing = !playing;
-        if (playing) { restart = 1; ext_align = 1; }
+        dv_clock_toggle();
     }
     if (pressed & (1u << DV_BTN_SAVE)) {
         if (!preset_open) {
@@ -361,7 +290,7 @@ void dv_encoder(unsigned id, int delta)
         if (preset_open) preset_slot = (uint8_t)clampi((int)preset_slot + (delta > 0 ? 1 : -1), 0, (int)DV_PRESETS - 1);
         else select((unsigned)clampi((int)selected + (delta > 0 ? 1 : -1), 0, (int)SYSTEM));
     } else if (id == DV_ENC_ALGORITHM) {
-        if (!ext_locked) bpm = (int16_t)clampi(bpm + delta, 60, 200);
+        if (!dv_clock_is_external()) bpm = (int16_t)clampi(bpm + delta, 60, 200);
     } else if (id == DV_ENC_PRESETS) {
         if (selected < MASTER) t->mix[MIX_LEVEL] = (int16_t)clampi(t->mix[MIX_LEVEL] + delta, 0, 100);
     } else if (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {
@@ -391,64 +320,23 @@ static void reset_machines(void)
 static void advance_step(void)
 {
     step16 = (uint8_t)((step16 + 1u) & 15u);
-    int_steps++;
     if ((step16 & 3u) == 0u) pump_env = 1.0f;
     for (unsigned t = 0; t < DV_TRACKS; t++)
-        if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, step_len_now);
+        if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, dv_clock_step_len());
 }
 
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 {
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK];
-    float step_len = (float)DV_FS * 15.0f / (float)bpm;   /* samples per 1/16 */
     unsigned done = 0;
-    if (ext_locked && now - ext_times[(ext_count - 1u) % EXT_HISTORY] > (uint32_t)DV_FS) {
-        ext_locked = 0;                         /* clock gone: back to our own tempo */
-        ext_count = 0;
-    }
-    if (ext_locked) step_len = ext_period * 6.0f;
-    step_len_now = step_len;
-    if (restart) {
-        restart = 0;
+    if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
-        to_next_step = 0.0f;
         reset_machines();
     }
-    if (ext_phase_pending) {                    /* a 1/16 boundary of the master is now */
-        ext_phase_pending = 0;
-        ext_steps++;
-        if (ext_first_step) {                   /* after Start: step 0 falls on this tick */
-            ext_first_step = 0;
-            ext_align = 0;
-            step16 = 15;
-            to_next_step = 0.0f;
-            reset_machines();
-            ext_steps = int_steps;
-        } else if (ext_align) {                 /* no Start seen: take the nearest boundary */
-            ext_align = 0;
-            ext_steps = to_next_step > step_len * 0.5f ? int_steps - 1 : int_steps;
-        }
-        if (playing && ext_locked) {
-            /* samples until we play the step the master is playing now (negative: played already) */
-            float ago = dv_clampf(ext_phase_ago, -step_len * 0.5f, step_len * 0.5f);
-            float error = to_next_step + ago + (float)(ext_steps - int_steps) * step_len
-                        + (float)dv_setting(DV_SET_CLOCK_OFFSET) * ((float)DV_FS / 1000.0f);
-            to_next_step -= error * 0.15f;
-        }
-    }
-    now += DV_BLOCK;
     while (done < DV_BLOCK) {
-        unsigned n = DV_BLOCK - done;
-        if (playing) {
-            if (to_next_step < 1.0f) {
-                last_step_at = now - DV_BLOCK + done;
-                advance_step();
-                to_next_step += step_len;
-            }
-            if ((float)n > to_next_step) n = (unsigned)to_next_step;
-            if (n == 0) n = 1;
-            to_next_step -= (float)n;
-        }
+        int step;
+        unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
+        if (step) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
             if (tracks[t].machine && tracks[t].machine->render) {
                 tracks[t].machine->render(stems[t] + done, n);
@@ -478,7 +366,7 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         meter[t] = peak;
     }
     for (unsigned i = 0; i < DV_BLOCK; i++) right[i] = left[i];
-    dv_fx_process(to_delay, to_reverb, left, right, step_len);
+    dv_fx_process(to_delay, to_reverb, left, right, dv_clock_step_len());
     for (unsigned c = 0; c < 2u; c++) {
         const float *out = c ? right : left;
         float peak = meter_out[c] * 0.985f;
@@ -524,11 +412,6 @@ static unsigned anim_knob_key = 0xFFFFu;         /* track and page they belong t
 float dv_ui_dt(void) { return ui_dt; }
 float dv_ui_time(void) { return ui_time; }
 float dv_ease(float x, float target, float tau) { return x + (target - x) * (ui_dt / (tau + ui_dt)); }
-float dv_step_phase(void)
-{
-    if (!playing || step_len_now <= 0.0f) return 0.0f;
-    return dv_clampf(1.0f - to_next_step / step_len_now, 0.0f, 1.0f);
-}
 
 static const dv_param_t LOAD_PARAM = {"LOAD", 0, 1, 0, 0};
 
@@ -543,7 +426,7 @@ static float knob_target(track_t *t, unsigned kn)
 
 void dv_ui_tick(void)
 {
-    uint32_t n = now - ui_now;
+    uint32_t now = dv_clock_now(), n = now - ui_now;
     ui_now = now;
     ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.25f);   /* the device draws ~10-30 frames a second: keep real time */
     ui_time += ui_dt;
@@ -616,7 +499,7 @@ void dv_draw(uint16_t *fb)
     dv_fill(fb, 0, 0, (int)DV_LCD, (int)DV_LCD, DV_C_BASE);
 
     /* header: machine name (or a message); tempo with its source; four beat lamps */
-    int shown = ext_locked ? (int)((float)DV_FS * 2.5f / ext_period + 0.5f) : bpm;
+    int ext_locked = dv_clock_is_external(), shown = ext_locked ? dv_clock_ext_bpm() : bpm;
     if (message_left > 0.0f) {
         float in = dv_clampf(message_age / 0.12f, 0.0f, 1.0f), out = dv_clampf(message_left / 0.25f, 0.0f, 1.0f);
         int slide = (int)((1.0f - in) * (1.0f - in) * 24.0f);
