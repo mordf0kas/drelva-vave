@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- MACHINE menu on REC (Diogo: a dropdown, not a knob): every machine of the OS in a column; SELECT or
+  any knob moves, REC or SEQ loads, OCT- closes. Machines on other tracks are greyed with their track
+  number and passed over, so nothing is taken from another track. KNOB 4 on MIX still works.
 - Breaks OS heavier, measured against Diogo's 170 BPM reference loops (still "too light"). Breaks
   kick: 200 Hz down to a 55-60 Hz body (was 142 to 42 Hz, sub that small speakers lose), driven,
   longer. Reese: an octave up (E2), notes hold at SUSTAIN (replaces DECAY) instead of dying, RATE

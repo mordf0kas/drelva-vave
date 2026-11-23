@@ -144,7 +144,7 @@ class Panel(Flowable):
         for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], [f"track {n}" for n in range(1, 7)])):
             buttons.append((582 + i * 63, 174, 54, 48, name, does))
         for i, (name, does) in enumerate(zip(["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"],
-                                             ["mute (hold)", "presets", "master", "action", "start/stop", "free"])):
+                                             ["mute (hold)", "presets", "master", "action", "start/stop", "machine"])):
             buttons.append((582 + i * 63, 236, 54, 48, name, does))
         for x, y, w, h, name, does in buttons:
             box(x, y, w, h, 7)
@@ -254,7 +254,7 @@ def build():
         ["SEQ", "The machine's action: a new pattern, or a hit (see each machine).", "-"],
         ["SAVE", "Opens Presets.", "Stores into the slot and closes"],
         ["HOME", "Held with a track button: mute.", "-"],
-        ["REC", "Not used.", "-"],
+        ["REC", "Opens the MACHINE menu of the track: SELECT or a knob moves through every machine of the OS (one on another track is greyed, with its track number, and passed over); REC or SEQ loads it, OCT- closes.", "-"],
         ["MASTER", "Output volume.", "the same"],
         ["Keys", "Sent to the selected track's machine.", "the same"],
     ], [38, 82, 50]))
@@ -686,7 +686,7 @@ def build():
         ["GLO", "Track 6", "OCT+", "Page on / load preset"],
         ["HOME + track", "Mute", "SAVE", "Presets / store"],
         ["ARP", "Master, then System", "SEQ", "New pattern / hit"],
-        ["REC", "Not used", "Keys", "Transpose / gate"],
+        ["REC", "Machine menu", "Keys", "Transpose / gate"],
     ], [38, 47, 38, 47]))
 
     # ---- 13

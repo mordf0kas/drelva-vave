@@ -15,6 +15,8 @@
  *   PRESETS         level of the track
  *   SEQ             the machine's action (a new pattern, a hit)
  *   keys            go to the track's machine (transpose, gate, or picking a stage)
+ *   REC             the MACHINE menu of the track: SELECT or any knob moves, REC or SEQ loads,
+ *                   OCT- closes; machines on other tracks are shown but passed over
  *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads, OCT- closes
  *
  * Clock: internal by default. When MIDI clock arrives (USB, DIN or Bluetooth) the tempo
@@ -222,6 +224,7 @@ static unsigned machine_number(const dv_machine_t *m)
  * track holds (and EMPTY), and moves through it; the choice loads when the knob has rested 0.7 s, or at
  * once on leaving the page. So a turn never takes a machine away from another track. */
 static int load_cursor = -1;                     /* machine number in the open list (0: EMPTY); -1: closed */
+static uint8_t menu_open;                        /* the REC menu: waits for REC or SEQ, never loads by itself */
 static uint8_t load_track;
 static float load_rest;
 static int machine_free(unsigned number, const track_t *t)
@@ -245,10 +248,11 @@ static void load_list_apply(void)
     const dv_machine_t *wanted = load_cursor ? MACHINES[load_cursor - 1] : 0;
     if (wanted != t->machine && machine_free((unsigned)load_cursor, t)) {
         t->machine = wanted;
-        t->page = (uint8_t)(wanted ? wanted->npages : 0u);   /* stay on MIX */
+        t->page = (uint8_t)(wanted && !menu_open ? wanted->npages : 0u);   /* LOAD stays on MIX; the menu opens page 1 */
         if (wanted && wanted->reset) wanted->reset();
     }
     load_cursor = -1;
+    menu_open = 0;
 }
 
 static void select(unsigned which)
@@ -279,6 +283,18 @@ void dv_buttons(uint32_t held)
     held_buttons = held;
     if (pressed & (1u << DV_BTN_PLAY)) {
         dv_clock_toggle();
+    }
+    if (menu_open) {                             /* the MACHINE menu has the panel until it closes */
+        if (pressed & ((1u << DV_BTN_REC) | (1u << DV_BTN_SEQ))) load_list_apply();
+        else if (pressed & (1u << DV_BTN_OCT_DN)) { load_cursor = -1; menu_open = 0; }
+        return;
+    }
+    if ((pressed & (1u << DV_BTN_REC)) && selected < MASTER && !preset_open) {
+        load_list_apply();
+        load_cursor = (int)machine_number(tracks[selected].machine);
+        load_track = selected;
+        menu_open = 1;
+        return;
     }
     if (pressed & (1u << DV_BTN_SAVE)) {
         if (!preset_open) {
@@ -333,6 +349,10 @@ void dv_encoder(unsigned id, int delta)
 {
     track_t *t = &tracks[selected];
     if (!delta) return;
+    if (menu_open) {
+        if (id == DV_ENC_SELECT || (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4)) load_list_turn(&tracks[load_track], delta);
+        return;
+    }
     if (id == DV_ENC_SELECT) {
         if (preset_open) preset_slot = (uint8_t)clampi((int)preset_slot + (delta > 0 ? 1 : -1), 0, (int)DV_PRESETS - 1);
         else select((unsigned)clampi((int)selected + (delta > 0 ? 1 : -1), 0, (int)SYSTEM));
@@ -479,7 +499,7 @@ void dv_ui_tick(void)
     ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.25f);   /* the device draws ~10-30 frames a second: keep real time */
     ui_time += ui_dt;
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
-    if (load_cursor >= 0 && (load_rest += ui_dt) > 0.7f) load_list_apply();
+    if (load_cursor >= 0 && !menu_open && (load_rest += ui_dt) > 0.7f) load_list_apply();
 
     if (selected < DV_TRACKS) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 38.0f, 0.045f);
 
@@ -540,7 +560,7 @@ void dv_draw_band(uint16_t *fb, int top, int rows)
     dv_gfx_band(0, (int)DV_LCD);
 }
 
-void dv_draw(uint16_t *fb)
+static void draw_main(uint16_t *fb)
 {
     char buf[12];
     track_t *t = &tracks[selected];
@@ -590,7 +610,7 @@ void dv_draw(uint16_t *fb)
 
     /* the machine's picture */
     dv_rframe(fb, 8, 68, 224, 72, 8, DV_C_LINE, DV_C_PANEL);
-    if (load_cursor >= 0) {                      /* the LOAD list: the choice in the middle, its free neighbours */
+    if (load_cursor >= 0 && !menu_open) {        /* the LOAD list: the choice in the middle, its free neighbours */
         for (int d = -2; d <= 2; d++) {
             int n = load_cursor, steps = d < 0 ? -d : d, dir = d < 0 ? -1 : 1, ok = 1;
             for (int i = 0; i < steps && ok; i++) {
@@ -643,4 +663,32 @@ void dv_draw(uint16_t *fb)
             dv_text(fb, DV_FONT_MEDIUM, cx, 201, 1, number(*value, buf), DV_C_TEXT);
         dv_text(fb, DV_FONT_SMALL, cx, 223, 1, d->name, DV_C_DIM);
     }
+}
+
+/* the MACHINE menu (REC): every machine of this OS in a column, the choice framed in lime; one that
+   another track holds is greyed, with that track's number, and the cursor passes over it */
+static void draw_menu(uint16_t *fb)
+{
+    char buf[4];
+    int rows = (int)NMACHINE + 1, row = rows > 13 ? 11 : 13, h = rows * row + 26, y0 = 120 - h / 2;
+    dv_rframe(fb, 24, y0, 192, h, 8, DV_C_LIME, DV_C_BASE);
+    dv_text(fb, DV_FONT_SMALL, 120, y0 + 6, 1, "MACHINE", DV_C_LIME);
+    for (int n = 0; n < rows; n++) {
+        int y = y0 + 22 + n * row, mine = n == load_cursor, free = machine_free((unsigned)n, &tracks[load_track]);
+        if (mine) dv_rrect(fb, 32, y - 4, 176, row, 4, DV_C_LIME);
+        dv_text(fb, DV_FONT_SMALL, 40, y, 0, n ? MACHINES[n - 1]->name : "EMPTY",
+                mine ? DV_C_BASE : free ? DV_C_TEXT : DV_C_FAINT);
+        if (!free)
+            for (unsigned k = 0; k < DV_TRACKS; k++)
+                if (tracks[k].machine == MACHINES[n - 1]) {
+                    buf[0] = 'T'; buf[1] = (char)('1' + k); buf[2] = 0;
+                    dv_text(fb, DV_FONT_SMALL, 200, y, 2, buf, DV_C_FAINT);
+                }
+    }
+}
+
+void dv_draw(uint16_t *fb)
+{
+    draw_main(fb);
+    if (menu_open) draw_menu(fb);
 }
