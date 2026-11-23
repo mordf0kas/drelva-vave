@@ -409,6 +409,17 @@ static void advance_step(void)
         if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, dv_clock_step_len());
 }
 
+/* where the audio time goes, per track and the master, if the platform gave a clock */
+static uint32_t (*ticker)(void);
+static float block_ticks, part_load[DV_TRACKS + 1u];
+static uint32_t part_ticks[DV_TRACKS + 1u];
+void dv_set_ticker(uint32_t (*now)(void), uint32_t ticks_per_second)
+{
+    ticker = now;
+    block_ticks = (float)ticks_per_second * (float)DV_BLOCK / (float)DV_FS;
+}
+int dv_part_load(unsigned part) { return ticker && part <= DV_TRACKS ? (int)(part_load[part] + 0.5f) : -1; }
+
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 {
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
@@ -423,7 +434,9 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         if (step) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
             if (tracks[t].machine && tracks[t].machine->render) {
+                uint32_t t0 = ticker ? ticker() : 0u;
                 tracks[t].machine->render(stems[t] + done, n);
+                if (ticker) part_ticks[t] += ticker() - t0;
             } else {
                 for (unsigned i = 0; i < n; i++) stems[t][done + i] = 0.0f;
             }
@@ -471,7 +484,15 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         meter[t] = peak;
     }
     for (unsigned i = 0; i < DV_BLOCK; i++) right[i] = left[i];
+    uint32_t f0 = ticker ? ticker() : 0u;
     dv_fx_process(to_delay, to_reverb, to_mod, left, right, dv_clock_step_len());
+    if (ticker) {
+        part_ticks[DV_TRACKS] += ticker() - f0;
+        for (unsigned i = 0; i <= DV_TRACKS; i++) {             /* smoothed over about 30 blocks */
+            part_load[i] += ((float)part_ticks[i] * 100.0f / block_ticks - part_load[i]) * 0.03f;
+            part_ticks[i] = 0;
+        }
+    }
     for (unsigned c = 0; c < 2u; c++) {
         const float *out = c ? right : left;
         float peak = meter_out[c] * 0.985f;

@@ -81,12 +81,20 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     (void)s16; (void)h;
     static const char *const names[4] = {"CLOCK", "USB", "BLUETOOTH", "AUDIO"};
     const char *state[4];
-    char load[24], *p = load;
+    char load[40], *p = load;
     if (load_cpu < 0) p = put(p, "NOT MEASURED");
     else {
         p = put(p, "CPU "); p = put_number(p, (unsigned)load_cpu);
         if (load_peak >= 0) { p = put(p, "/"); p = put_number(p, (unsigned)load_peak); }
         p = put(p, "%  LATE "); p = put_number(p, load_late);
+    }
+    /* every other 2 s: where the time goes, the six tracks and the master (FX), in percent */
+    if (dv_part_load(0) >= 0 && ((int)(dv_ui_time() * 0.5f) & 1)) {
+        p = load;
+        for (unsigned i = 0; i <= DV_TRACKS; i++) {
+            p = put(p, i < DV_TRACKS ? "" : "FX"); p = put_number(p, (unsigned)dv_part_load(i));
+            if (i < DV_TRACKS) p = put(p, " ");
+        }
     }
     *p = 0;
     state[3] = load;

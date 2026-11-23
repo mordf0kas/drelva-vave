@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SYSTEM's AUDIO line now alternates every 2 s with where the audio time goes: tracks 1 to 6 and the
+  master (FX), in percent of the budget (`dv_set_ticker`, `dv_part_load`; the device passes its timer).
+  Diogo sees LATE 4763 and spikes from power-on on the device; fm1-emu shows 5 6 4 8 2 5 FX9.
 - Swarm Engine: one loop per wave (no switch in the 16-oscillator loop), the saw as an integer ramp
   with the polyBLEP only at the wrap. Same level and peak.
 - A FILTER page on every track, before MIX (Diogo asked): TYPE Off, Low, High, Band, Notch; CUTOFF

@@ -265,6 +265,8 @@ static void drelva_leds(void)
 /* ---- the boot menu: which OS starts. The one chosen last is marked; OCT- / OCT+ or SELECT move,
  * PLAY starts it at once, else it starts after 3 s untouched. IRQs are still off here: the input is
  * scanned by hand. ---- */
+static uint32_t drelva_ticks(void) { return fm1_ticks(); }   /* for the core's per-track timing */
+
 static void drelva_os_screen(unsigned at, uint32_t left_ms)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
@@ -342,6 +344,7 @@ static void fm1_main(void)
     mel_ble_boot();                              /* IRQs still off; the radio starts later, from SYSTEM */
 #endif
     dv_init();                                   /* reads presets and settings through dv_store_read */
+    dv_set_ticker(drelva_ticks, FM1_TICKS_PER_US * 1000000u);   /* SYSTEM shows each track's share */
     audio_init();
 #if MELODEE_USB_AUDIO
     if (dv_setting(DV_SET_USB_AUDIO) && ua_tracks_memory_prepare(1))

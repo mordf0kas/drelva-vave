@@ -89,7 +89,10 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
 int dv_setting(unsigned which);
 void dv_system_save(void);                 /* writes the settings if they changed */
 void dv_set_load(int cpu_percent, unsigned late);
-void dv_set_load_peak(int cpu_percent);   /* the worst block of the last seconds, for SYSTEM */
+void dv_set_load_peak(int cpu_percent);
+/* the platform's clock, to measure each track's render and the master (SYSTEM shows them); optional */
+void dv_set_ticker(uint32_t (*now)(void), uint32_t ticks_per_second);
+int dv_part_load(unsigned part);           /* percent of the audio budget: 0..5 the tracks, 6 the master; -1 unknown */   /* the worst block of the last seconds, for SYSTEM */
 void dv_set_clock_input(const char *name); /* where the followed clock comes from: "USB", "TRS", "BT" */
 int dv_clock_ext_tenths(void);             /* the followed tempo in tenths of a BPM; 0: not following */
 float dv_clock_jitter_ms(void);
