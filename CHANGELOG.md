@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- First device image: `python tools/build-fw.py --drelva` builds `platform/build/drelva-vave.fwsc`
+  (app 85 KB, `.data+.bss` 18 KB, pool 200 KB of 358 KB) with every Melodee build check passing:
+  audio graph in SRAM (all machines' render/step/reset), stack audit, boot compression, register
+  access. `platform/firmware/src/drelva.c` keeps Melodee's HAL, USB, TRS MIDI, storage, update
+  entry and boot; `drelva_audio.c` and `drelva_main.c` drive the core. One core, Bluetooth and
+  USB host off, Melodee's USB descriptor unchanged. Not run on hardware or in fm1-emu yet.
 - `platform/`: Melodee forked as the device layer; builds byte-identical to upstream.
 - Band drawing (`dv_draw_band`), checked against whole-screen drawing by `tools/band_test.mjs`.
 - The core compiles cleanly with the device compiler (JieLi clang 4.0.1, Melodee's flags):

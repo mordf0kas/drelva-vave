@@ -57,6 +57,17 @@ Code is about 48 KB against an application slot of just under 600 KB.
   packages, V16 tested; Windows build in its releases, needs a GO to download), note the V16
   rollback path, export a backup.
 
+## First image built (2026-11-23)
+`python tools/build-fw.py --drelva` (DRELVA_APP=1, one core): app 85 528 B, `.data+.bss` 18 340 B,
+pool 200 152 of 357 888 B, 45 functions resident in SRAM (dv_render, dv_fx_process, every
+machine's render/step/reset, Melodee's USB and input ISR parts), stack audit fm1_cstart 1136 B,
+isr_alnk0 872 B. Changes to Melodee's tools, all inside `DRELVA` branches or keyed on our
+symbols: `build.py` (drelva.c + the core as IR via llvm-link, single core, package name),
+`audio_ram.py` (dv_machine_t audio callbacks are roots), `stack_budget.py` (no engine_t, no
+CPU1 root). The plain fork build stays byte-identical to upstream.
+Package identity is still Melodee's (FM-1_900): never hand it to Melodee's installer, and
+give Drelva its own identity before any flash.
+
 ## Open risks, in order
 1. **CPU.** Six machines plus FX in float on the pi32v2 FPU. Only the device can tell. The first
    hardware build is a CPU-meter build that adds tracks one at a time.

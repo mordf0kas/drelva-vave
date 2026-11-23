@@ -1,0 +1,307 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio
+ * After Melodee's main.c (Kerem Kilic, Leo Kuroshita): boot, guards, TIMER5 and the update entries
+ * are kept as Melodee has them; the main loop drives the Drelva core. */
+extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
+extern uint32_t _dsp_start[], _dsp_end[], _dsp_load[], _dt_start[], _dt_end[], _dt_load[];
+extern uint32_t _audio_start[], _audio_end[], _audio_load[];
+extern uint8_t _cpu1_ustack_top[], _app_xip_end[];
+#include "boot_lzma.h"
+extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
+extern uint32_t _ustack_top[];
+
+/* ---- memory the core gets from the platform (in the SRAM pool, zeroed at boot) ---- */
+static float drelva_fx_mem[118928u / sizeof(float)] __attribute__((section(".pool"), aligned(4)));
+#define BAND_ROWS 40u
+static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));
+
+/* ---- preset storage: slots 0..7 the presets, 8 the system settings ---- */
+static uint32_t drelva_obj(unsigned slot) { return slot < 8u ? OBJ_CZBANK0 + slot : OBJ_UPRESET0; }
+unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size)
+{
+    int n;
+    if (!flash_ok || slot >= DV_STORE_SLOTS || !st_exists(drelva_obj(slot))) return 0;
+    n = st_load(drelva_obj(slot), data, size);
+    return n > 0 ? (unsigned)n : 0u;
+}
+int dv_store_write(unsigned slot, const uint8_t *data, unsigned size)
+{
+    if (!flash_ok || slot >= DV_STORE_SLOTS) return 0;
+    return st_save(drelva_obj(slot), data, size) == 0;
+}
+
+/* ---- TIMER5, 10 kHz: input scan, milliseconds, USB and TRS service (as Melodee) ---- */
+void fm1_timer5_irq(void)
+{
+    static uint32_t sub, owed;
+    uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
+    fm1_timer5_ack();
+    fm1_input_tick();
+    {
+        static uint32_t last, acc;
+        acc += t0 - last;
+        last = t0;
+        while (acc >= 1000u * FM1_TICKS_PER_US) {
+            acc -= 1000u * FM1_TICKS_PER_US;
+            fm1_ms++;
+        }
+    }
+    if (usb_due)
+        owed |= 1u;
+#if MELODEE_UART
+    if (sub % 5u == 2u)
+        owed |= 2u;
+#endif
+    if (++sub == 10u)
+        sub = 0;
+#if MELODEE_USB_AUDIO
+    {
+        static uint32_t last_ua;
+        uint32_t gap = t0 - last_ua;
+        if (!last_ua || gap >= 250u * FM1_TICKS_PER_US) {
+            last_ua = t0;
+            ua_service();
+        }
+    }
+#endif
+#if MELODEE_UART
+    if (owed & 2u) {
+        uart_midi_poll();
+        owed &= ~2u;
+    }
+#endif
+    if (drelva_in_audio) {
+        t5_nested_ticks += fm1_ticks() - t0;
+        return;                                  /* usb_poll never runs nested in the render */
+    }
+    if (owed & 1u)
+        usb_poll();
+    owed = 0;
+}
+extern void isr_timer5(void);
+
+static void fm1_fault(const fm1_crash_t *c)
+{
+    char b[12];
+    uint32_t t0, i;
+    fm1_audio_stop();
+    lcd_fill(0, 0, 240, 240, UI_CRASH_BG);
+    draw_text_line(0, 10, 240, TY_TX, "Drelva Vave crash", UI_CRASH_INK, UI_CRASH_BG, 1);
+    const uint32_t v[5] = {c->vec, c->pc, c->emu, c->dbg, c->rets};
+    for (i = 0; i < 5u; i++) {
+        uint32_t k;
+        for (k = 0; k < 8u; k++) b[k] = "0123456789ABCDEF"[(v[i] >> (28u - 4u * k)) & 15u];
+        b[8] = 0;
+        draw_text_line(10, 48 + i * 30u, 220, TY_TX, b, UI_CRASH_INK, UI_CRASH_BG, 0);
+    }
+    t0 = fm1_ticks();
+    while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US)
+        ;
+    fm1_reboot();
+}
+
+static void drelva_flash_boot(void)
+{
+#if MELODEE_FLASH
+    uint32_t f = irq_save();
+    uint32_t jid = FL_FAR(fl_jedec_ram)();
+    flash_ok = (jid == 0x856014u || jid == 0xB36014u);   /* the 1 MiB parts Melodee knows, else RAM only */
+    irq_restore(f);
+    if (flash_ok)
+        fl_plain_window_init();
+#endif
+}
+
+static void drelva_uboot(const char *why)        /* the update mode, as Melodee enters it */
+{
+    fm1_audio_stop();
+    lcd_fill(0, 0, 240, 240, T_BG);
+    draw_text_box(0, 100, 240, TY_VL, why, T_THEME, 1);
+    fm1_delay_ms(20);
+    usb_detach();
+    fm1_delay_ms(30);
+    reset_intended();
+    fm1_enter_uboot();
+}
+
+/* the screen: the core draws bands of BAND_ROWS rows; each goes out while the next is drawn */
+static void drelva_screen(void)
+{
+    uint32_t top, k = 0, i;
+    dv_ui_tick();
+    for (top = 0; top < 240u; top += BAND_ROWS, k ^= 1u) {
+        uint16_t *band = drelva_band[k];
+        lcd_sync();                              /* (the buffer two bands back may still be sending) */
+        dv_draw_band(band, (int)top, (int)BAND_ROWS);
+        for (i = 0; i < BAND_ROWS * 240u; i++)
+            band[i] = (uint16_t)(band[i] << 8 | band[i] >> 8);   /* the panel's byte order */
+        lcd_blit(0, top, 240, BAND_ROWS, band);
+    }
+}
+
+static void drelva_input(void)
+{
+    static uint32_t buttons_seen = 0xFFFFFFFFu, notes_seen = 0xFFFFFFFFu;
+    uint32_t e;
+    if (fm1_in.buttons != buttons_seen) { buttons_seen = fm1_in.buttons; dv_buttons(buttons_seen); }
+    if (fm1_in.notes != notes_seen) { notes_seen = fm1_in.notes; dv_keys(notes_seen); }
+    for (e = 0; e < FM1_NENC; e++) {
+        int32_t steps = fm1_enc_take(e);
+        for (; steps > 0; steps--) dv_encoder(e, 1);
+        for (; steps < 0; steps++) dv_encoder(e, -1);
+    }
+}
+
+static void drelva_leds(void)
+{
+    uint32_t b = dv_led_buttons(), k = dv_led_keys(), i;
+    for (i = 0; i < 14u; i++) fm1_led_key(i, (b >> i) & 1u);
+    for (i = 0; i < 27u; i++) fm1_led_key(14u + i, dv_setting(DV_SET_KEY_LEDS) && ((k >> i) & 1u));
+}
+
+static void fm1_main(void)
+{
+    int32_t knob = 512 * 16;
+    fm1__pc_out(6, 0);                           /* codec quiet before flash and splash */
+    lcd_init();
+    lcd_fill(0, 0, 240, 240, 0);
+    draw_text_box(0, 100, 240, TY_HR, "DRELVA VAVE", T_THEME, 1);
+    draw_text_box(0, 150, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
+    lcd_sync();
+    drelva_flash_boot();
+    (void)res_want[0];                           /* keeps the resource marker linked (build.py patches it) */
+#if MELODEE_OTA
+    if (flash_ok)
+        ota_boot_cleanup();                      /* staging area left by an update */
+#endif
+    fm1_input_init();
+    fm1_adc_init();
+    dv_fx_attach(drelva_fx_mem);
+    dv_init();                                   /* reads presets and settings through dv_store_read */
+    audio_init();
+    usb_start();
+#if MELODEE_UART
+    uart_midi_init();
+#endif
+    fm1_timer5_start(isr_timer5, 4);             /* above ALNK0 (3): the scan nests into the render */
+    fm1_guard_lock_top();
+    fm1_irq_enable_all();
+    fm1_delay_ms(400);
+    fm1_audio_unmute();
+
+    for (;;) {
+        uint32_t m = fm1_ms;
+        fm1_wdt_feed();
+        usb_retry(fm1_ms);
+#if MELODEE_USB_AUDIO
+        (void)ua_off_apply(fm1_ms);
+#endif
+        if (fm1_ms > 30000u && bootguard.pending) {    /* survived 30 s: not a failed boot */
+            bootguard.pending = 0;
+            bootguard.failed = 0;
+        }
+        {
+            int32_t a = fm1_adc_read(FM1_ADC_MASTER);
+            if (a >= 0) {
+                uint32_t k10;
+                knob += (a * 16 - knob) / 8;
+                k10 = (uint32_t)(knob / 16);
+                drelva_master_q12 = (k10 * k10) >> 8;
+            }
+        }
+        {   /* OCT- + OCT+ held 5 s: UBOOT (update mode), as Melodee */
+            static uint32_t t0;
+            uint32_t both = (1u << DV_BTN_OCT_DN) | (1u << DV_BTN_OCT_UP);
+            if ((fm1_in.buttons & both) != both) t0 = fm1_ms;
+            else if (fm1_ms - t0 > 5000u) drelva_uboot("UBOOT");
+        }
+#if MELODEE_OTA
+        ota_service();                           /* M-UPGRADE handshake */
+        if (usb.ota_req) {                       /* M-UPGRADE upgrade command */
+            usb.ota_req = 0;
+            if (flash_ok)
+                ota_session();                   /* returns only if nothing was committed */
+        }
+#endif
+        if (usb.uboot_req)                       /* SysEx F0 22 24 35 7D F7 from the host */
+            drelva_uboot("UBOOT (USB)");
+        drelva_input();
+        dv_system_save();
+        drelva_leds();
+        drelva_screen();
+        while (fm1_ms - m < 33u)                 /* ~30 frames a second at most */
+            drelva_input();
+    }
+}
+
+static __attribute__((noinline)) const uint32_t *boot_image(const uint32_t *rec, uint32_t *start, uint32_t *end)
+{
+    uint32_t bytes = (uint32_t)((uintptr_t)end - (uintptr_t)start), packed;
+    if ((uintptr_t)(rec + 4) > (uintptr_t)_app_xip_end || rec[0] != BOOT_LZMA_MAGIC || rec[2] != bytes || rec[3] != 0)
+        fm1_enter_uboot();
+    packed = rec[1];
+    if (packed > (uintptr_t)_app_xip_end - (uintptr_t)(rec + 4) ||
+        !boot_lzma((uint8_t *)start, bytes, (const uint8_t *)(rec + 4), packed, (uint16_t *)_resource_start))
+        fm1_enter_uboot();
+    return rec + 4 + (packed + 3u) / 4u;
+}
+
+void fm1_cstart(void)                            /* as Melodee's: guards, RAM images, then fm1_main */
+{
+    uint32_t *s, *d, p3, src, wdt;
+    fm1_time_init();
+    fm1_reset_reason();
+    p3 = fm1_boot.p3_rst;
+    src = fm1_boot.rst_src;
+    wdt = fm1_boot.wdt_con;
+    fm1_wdt_arm(0x0D);
+    fm1_core1_stop();
+    if (bootguard.magic != BOOTGUARD_MAGIC) {
+        bootguard.magic = BOOTGUARD_MAGIC;
+        bootguard.failed = 0;
+        bootguard.pending = 0;
+    }
+    if (bootguard.pending)
+        bootguard.failed++;
+    bootguard.pending = 1;
+    if (bootguard.failed >= 2u) {                /* two boots in a row died early: update mode */
+        bootguard.failed = 0;
+        bootguard.pending = 0;
+        fm1_enter_uboot();
+    }
+    fm1_irq_init();
+    for (d = _bss_start; d < _bss_end; d++)
+        *d = 0;
+    for (d = _pool_start; d < _pool_end; d++)
+        *d = 0;
+    if (_rt_load[0] == BOOT_LZMA_MAGIC) {
+        const uint32_t *at = _rt_load;
+        at = boot_image(at, _rt_start, _rt_end);
+        at = boot_image(at, _dsp_start, _dsp_end);
+        at = boot_image(at, _dt_start, _dt_end);
+        at = boot_image(at, _data_start, _data_end);
+        (void)boot_image(at, _audio_start, _audio_end);
+    } else {
+        for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
+        for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;
+        for (s = _dsp_load, d = _dsp_start; d < _dsp_end; s++, d++) *d = *s;
+        for (s = _dt_load, d = _dt_start; d < _dt_end; s++, d++) *d = *s;
+        for (s = _audio_load, d = _audio_start; d < _audio_end; s++, d++) *d = *s;
+    }
+    fm1_code_sync();
+    fm1_mailbox_clear();
+    fm1_power_ready = (uint8_t)fm1_power_init();
+#if MELODEE_CACHE_RAM
+    {
+        void (*volatile init)(uint32_t) = fm1_cache_init;
+        init(bootguard.failed);
+    }
+#endif
+    fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+    fm1_boot.p3_rst = (uint8_t)p3;
+    fm1_boot.rst_src = src;
+    fm1_boot.wdt_con = (uint8_t)wdt;
+    fm1_main();
+    for (;;)
+        ;
+}

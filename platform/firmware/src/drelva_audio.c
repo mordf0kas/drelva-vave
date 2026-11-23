@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio
+ * After Melodee's audio.c (Kerem Kilic, Leo Kuroshita). */
+/* I2S output and the audio ISR for the Drelva core. Per half buffer (HALF_FRAMES = 128
+ * frames): two dv_render() blocks of DV_BLOCK = 64. Each block: MIDI real-time bytes that
+ * arrived first go to the core (so the clock follower sees them within ~1.5 ms), the core
+ * renders six dry stems and the stereo mix, the mix (or stems 1-4 in Melodee's four-track USB
+ * mode) goes to USB capture, then the master pot's gain and the codec's 24-bit format. */
+#define OUT_SHIFT 7                  /* Q15 -> 24 bit, -6 dBFS ceiling, as Melodee */
+#define CPU_AVG 32u
+#if DV_BLOCK % CTL
+#error "the core's block must be a multiple of CTL (USB capture works in CTL blocks)"
+#endif
+
+static volatile uint32_t drelva_master_q12 = 2048u;   /* the MASTER pot, main loop */
+static volatile uint32_t drelva_cpu_q8, drelva_halves, drelva_late, drelva_max_us;
+static uint32_t drelva_cpu_rem;
+static volatile uint32_t t5_nested_ticks;              /* TIMER5 time nested in this ISR (drelva_main.c) */
+volatile uint32_t fm1_audio_irq_start_ticks, fm1_audio_irq_elapsed_ticks;   /* written by fm1_isr.S */
+static volatile uint8_t drelva_in_audio;
+
+static float dv_stems[DV_TRACKS][DV_BLOCK], dv_left[DV_BLOCK], dv_right[DV_BLOCK];
+static int32_t dv_mix_q15[2u * DV_BLOCK], dv_cap_q15[4u * DV_BLOCK];
+
+static inline int32_t q15(float x)
+{
+    if (x > 0.99997f) x = 0.99997f;
+    if (x < -0.99997f) x = -0.99997f;
+    return (int32_t)(x * 32767.0f);
+}
+
+/* MIDI clock, start, continue, stop from USB and TRS (usb.c's input ring); notes are not used yet */
+static void drelva_midi_in(void)
+{
+    while (mi_r != mi_w) {
+        uint32_t pkt = midi_in_q[mi_r % MQ], st = (pkt >> 8) & 0xFFu;
+        mi_r++;
+        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
+            dv_midi_realtime((uint8_t)st);
+    }
+    midi_in_overflow = 0;
+}
+
+static void drelva_block(int32_t *out)          /* DV_BLOCK frames, interleaved stereo */
+{
+    uint32_t i, b;
+    drelva_midi_in();
+    dv_render(dv_stems, dv_left, dv_right);
+    for (i = 0; i < DV_BLOCK; i++) {
+        dv_mix_q15[2u * i] = q15(dv_left[i]);
+        dv_mix_q15[2u * i + 1u] = q15(dv_right[i]);
+        for (b = 0; b < 4u; b++)
+            dv_cap_q15[4u * i + b] = q15(dv_stems[b][i]);
+    }
+#if MELODEE_USB_AUDIO
+    for (b = 0; b < DV_BLOCK; b += CTL) {
+        fm1_irq_off();
+        if (usb.up && usb.config && !usb.suspended)
+            ua_audio(&dv_mix_q15[2u * b], ua_cap_channels == 2u ? 0 : &dv_cap_q15[4u * b], CTL,
+                     (settings_usb_volume > 100u ? 100u : settings_usb_volume) * 4096u / 100u);
+        fm1_irq_on();
+    }
+#endif
+    for (i = 0; i < 2u * DV_BLOCK; i++)
+        out[i] = ((dv_mix_q15[i] * (int32_t)drelva_master_q12) >> 12) * (1 << OUT_SHIFT);
+}
+
+void fm1_alnk0_irq(void)                         /* via isr_alnk0 (hal/fm1_isr.S) */
+{
+    uint8_t p;
+    uint32_t t0;
+    drelva_in_audio = 1;                         /* TIMER5 nests from here on */
+    p = fm1_audio_pending();
+    t0 = fm1_ticks();
+    t5_nested_ticks = 0;
+    fm1_audio_ack_aux(p);
+    if (p & FM1_AUDIO_HALF) {
+        uint32_t half = fm1_audio_free_half(), b, us, load;
+        int32_t *o = &abuf[half * HALF_WORDS];
+        for (b = 0; b < HALF_FRAMES; b += DV_BLOCK)
+            drelva_block(o + 2u * b);
+        fm1_audio_ack_half();
+        drelva_halves++;
+        us = (fm1_ticks() - t0 - t5_nested_ticks) / FM1_TICKS_PER_US;
+        if (us > drelva_max_us) drelva_max_us = us;
+        load = drelva_cpu_q8 * (CPU_AVG - 1u) + (us * 256u) / (HALF_FRAMES * 1000000u / FS) + drelva_cpu_rem;
+        drelva_cpu_q8 = load / CPU_AVG;
+        drelva_cpu_rem = load % CPU_AVG;
+        if (fm1_audio_free_half() != half)
+            drelva_late++;                       /* the DMA moved on while we rendered */
+    }
+    drelva_in_audio = 0;
+}
+
+extern void isr_alnk0(void);
+static void audio_init(void)
+{
+    uint32_t i;
+    for (i = 0; i < 2u * HALF_WORDS; i++)
+        abuf[i] = 0;
+    fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+}

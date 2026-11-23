@@ -174,10 +174,46 @@ def relocate(ir, roots):
     return result, sorted(selected), sorted(far)
 
 
+# Drelva Vave: the machines' audio callbacks are reached through dv_machine_t (src/dv.h). Their
+# positions in that struct, counted from 0; a changed struct must be classified here again.
+DV_MACHINE_FIELDS = ('name', 'short_name', 'id', 'nparams', 'npages', 'params', 'page_names', 'layout',
+                     'values', 'init', 'update', 'reset', 'step', 'render', 'action', 'key', 'visual')
+DV_AUDIO_FIELDS = {'reset', 'step', 'render'}
+DV_STRUCT = re.compile(r'^@\w+ = (?:internal )?(?:unnamed_addr )?constant %struct\.dv_machine_t \{(.*)\}, align', re.M)
+
+
+def dv_roots(ir, header):
+    fields = re.search(r'typedef struct \{([^{}]*)\} dv_machine_t;', header.read_text())[1]
+    names = re.findall(r'(\w+)\s*(?:\[\d*\])?\s*[;,]|\(\*(\w+)\)', re.sub(r'\)\s*\([^)]*\)', ')', re.sub(r'/\*.*?\*/', '', fields, flags=re.S)))
+    names = tuple(a or b for a, b in names)
+    if names != DV_MACHINE_FIELDS:
+        raise ValueError(f'dv_machine_t changed: {names}; classify its callbacks in audio_ram.py')
+    roots = set()
+    for m in DV_STRUCT.finditer(ir):
+        items, depth, begin = [], 0, 0
+        for pos, char in enumerate(m[1] + ','):
+            depth += char in '([{<' and 1 or (char in ')]}>' and -1 or 0)
+            if char == ',' and depth == 0:
+                items.append(m[1][begin:pos].strip())
+                begin = pos + 1
+        for field, item in zip(DV_MACHINE_FIELDS, items):
+            fn = re.search(r'@([\w.]+)', item)
+            if field in DV_AUDIO_FIELDS and fn:
+                roots.add(fn[1])
+    return roots
+
+
 def main(source, destination):
     src = Path(__file__).resolve().parents[1] / 'firmware/src'
     roots = engine_roots(src)
-    result, selected, far = relocate(Path(source).read_text(), roots)
+    ir = Path(source).read_text()
+    if '@dv_render(' in ir:
+        dv = dv_roots(ir, Path(__file__).resolve().parents[2] / 'src/dv.h')
+        if not dv:
+            raise ValueError('no Drelva machine audio callbacks found')
+        roots |= dv | {'dv_render'}
+        print(f'drelva: {len(dv)} machine audio callbacks are audio roots')
+    result, selected, far = relocate(ir, roots)
     Path(destination).write_text(result)
     Path(destination).with_suffix('.json').write_text(json.dumps({'resident': selected, 'far_calls': far}, indent=2))
     print(f'audio RAM: {len(selected)} reachable functions; {len(far)} flash/RAM call boundaries')

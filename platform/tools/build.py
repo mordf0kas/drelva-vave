@@ -58,6 +58,12 @@ SDK_SHA256 = {
     "cfg/eq_cfg_hw.bin": "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d",
 }
 
+# DRELVA_APP=1: the Drelva Vave image. firmware/src/drelva.c takes melodee.c's place and the Drelva core
+# (../src, ../src/machines) joins it as one LLVM module before the size and audio-placement passes, so every
+# check below applies to it unchanged.
+DRELVA = os.environ.get("DRELVA_APP") == "1"
+DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c")])
+
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY[Z] (0.10: FM-1_9010, 0.11.1: FM-1_90111)
 VERSION = None                      # MELODEE_VERSION for release builds (default: firmware/src/melodee.c)
 
@@ -265,19 +271,31 @@ def build_app(stub):
             flags.append(f"-D{flag}={v}")
     if os.environ.get("P5_OVERSAMPLE") in ("1", "2"):
         flags.append("-DP5_OVERSAMPLE=" + os.environ["P5_OVERSAMPLE"])
+    if DRELVA:
+        flags += ["-I../src", "-I../build/gen"]          # the core and its generated font (tools/build-emu.sh)
     flags.append(f'-DMELODEE_ID="{PRODUCT}"')
     if VERSION:
         flags.append(f'-DMELODEE_VERSION="{VERSION}"')
     # melodee.c goes to LLVM IR without the optimizer, the main-loop functions (UI, stores, editor) are
     # marked minsize (tools/size_fns.py), then the IR is compiled at -Os. MELODEE_SIZE=0: -Os everywhere
     size = os.environ.get("MELODEE_SIZE") != "0"
+    unit = FW / "src" / ("drelva.c" if DRELVA else "melodee.c")
+    if DRELVA and not size:
+        raise SystemExit("the Drelva image links the core as LLVM IR: MELODEE_SIZE=0 is not supported")
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
-              FW / "src" / "melodee.c", "-o", OUT / "melodee.ll") if size else
-             ("cc", *flags, "-c", FW / "src" / "melodee.c", "-o", OUT / "melodee.o"))
+              unit, "-o", OUT / ("drelva_unit.ll" if DRELVA else "melodee.ll")) if size else
+             ("cc", *flags, "-c", unit, "-o", OUT / "melodee.o"))
     tc_all(("cc", *[f for f in flags if f.startswith("-DMELODEE_DUAL_CORE=")], "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
            ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
            cmain)
+    if DRELVA:
+        core = [OUT / f"dv_{p.stem}.ll" for p in DRELVA_CORE]
+        tc_all(*[("cc", *[f for f in flags if not f.startswith("-DMELODEE_")], "-std=gnu99", "-S", "-emit-llvm",
+                  "-Xclang", "-disable-llvm-optzns", "-c", f"../{p.relative_to(SRC.parent).as_posix()}",
+                  "-o", ll) for p, ll in zip(DRELVA_CORE, core)])
+        tc("pi32v2/bin/llvm-link", "-S", OUT / "drelva_unit.ll", *core, "-o", OUT / "melodee.ll")
+        print(f"drelva: core {len(core)} files linked into the unit")
     if size:
         subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "melodee.ll", OUT / "melodee_size.ll"],
                        check=True)
@@ -463,6 +481,7 @@ def check(img, syms, dis, rt):
         ir_name = "melodee_audio.ll" if os.environ.get("MELODEE_RAM_AUDIO") == "1" else "melodee_size.ll"
         try:
             audit = stack_budget.analyze((OUT / ir_name).read_text(), dis, FW / "src")
+            audit["single_core"] = DRELVA and os.environ.get("MELODEE_DUAL_CORE") == "0" and not sym("fm1_core1_start")
             errors += stack_budget.check(audit, sym("_ustack_top") - sym("_ustack_lo"),
                                          sym("_sstack_top") - sym("_sstack_lo"),
                                          sym("_cpu1_stacks_hi") - sym("_cpu1_stacks_lo"),
@@ -577,10 +596,13 @@ def main():
             cpu_flags[flag] = int(os.environ[flag])
         cpu_sources = {str(p.relative_to(SRC)): hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in sorted(FW.rglob('*')) if p.is_file()}
-    name = "melodee.fwsc"
-    if os.environ.get("MELODEE_DUAL_CORE", "1") != "1":
+    name = "drelva-vave.fwsc" if DRELVA else "melodee.fwsc"
+    if DRELVA:                      # the Drelva image starts on one core (CPU1 comes later, measured)
+        os.environ["MELODEE_DUAL_CORE"] = "0"
+    elif os.environ.get("MELODEE_DUAL_CORE", "1") != "1":
         ap.error("Single-core firmware is retired; MELODEE_DUAL_CORE must be 1")
-    os.environ["MELODEE_DUAL_CORE"] = "1"
+    else:
+        os.environ["MELODEE_DUAL_CORE"] = "1"
     if a.release:                   # X one digit, Y one or two (1.0: FM-1_910; 1.0.0: FM-1_91000),
         try:
             PRODUCT = fm1pkg_make.release_product(a.release)

@@ -10,7 +10,9 @@ build.py unchanged and only maps its four tools to the Windows binaries:
     common/bin/objcopy  -> pi32/bin/llvm-objcopy.exe
     common/bin/objdump  -> pi32/bin/llvm-objdump.exe
 
-    python tools/build-fw.py [--platform] [build.py arguments]
+    python tools/build-fw.py [--platform] [--drelva] [build.py arguments]
+
+--drelva (implies --platform) builds the Drelva Vave image: DRELVA_APP=1, one CPU core.
 
 JIELI_WIN (default %LOCALAPPDATA%/drelva-cc/jieli) is the toolchain, extracted from JieLi's
 2.5.3.exe with innoextract (the installer itself insists on JieLi's CodeBlocks). AC79_SDK
@@ -24,7 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # --platform builds the Drelva fork in platform/; without it, the untouched Melodee in base/
-TREE = ROOT / ("platform" if "--platform" in sys.argv else "base")
+DRELVA = "--drelva" in sys.argv
+TREE = ROOT / ("platform" if "--platform" in sys.argv or DRELVA else "base")
 BASE_TOOLS = TREE / "tools"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", "")) / "drelva-cc"
 JIELI = Path(os.environ.get("JIELI_WIN", LOCAL / "jieli")) / "pi32" / "bin"
@@ -34,6 +37,7 @@ TOOLS = {
     "pi32v2/bin/ld": "pi32v2-ld.exe",
     "common/bin/objcopy": "llvm-objcopy.exe",
     "common/bin/objdump": "llvm-objdump.exe",
+    "pi32v2/bin/llvm-link": "llvm-link.exe",          # the Drelva image only (platform/tools/build.py)
 }
 
 
@@ -47,8 +51,12 @@ def main():
     os.environ.setdefault("PYTHONUTF8", "1")
     sys.path.insert(0, str(BASE_TOOLS))
     sys.argv[0] = str(BASE_TOOLS / "build.py")
-    if "--platform" in sys.argv:
-        sys.argv.remove("--platform")
+    for flag in ("--platform", "--drelva"):
+        if flag in sys.argv:
+            sys.argv.remove(flag)
+    if DRELVA:
+        os.environ["DRELVA_APP"] = "1"
+        os.environ.setdefault("MELODEE_DUAL_CORE", "0")
     import build  # Melodee's build, unmodified
 
     def tc(tool, *args):

@@ -19,7 +19,7 @@ from audio_ram import FUNCTION, REFERENCE, call_arguments
 def analyze(ir, dis, src):
     seq = (src / 'seq.c').read_text()
     usb = (src / 'usb_host.c').read_text()
-    if not ("if (song.playing || cin_left" in seq and
+    if '@melodee_init(' in ir and not ("if (song.playing || cin_left" in seq and
             "if (started) seq_advance(0);" in seq and
             "#define UH_HUB_LEVELS 2u" in usb and
             "return depth < UH_HUB_LEVELS ? uh_hub_probe" in usb and
@@ -100,22 +100,27 @@ def analyze(ir, dis, src):
     for n in taken:
         if n in asm:
             by_sig.setdefault(sig[n], set()).add(n)
-    engine_definition = re.search(
-        r'typedef struct\s*\{[^}]*\}\s*engine_t;', (src/'core.h').read_text(), re.S)[0]
-    callback_names = re.findall(r'\(\*(\w+)\)', engine_definition)
-    layout = re.search(r'^%struct.engine_t = type \{(.*)\}$', ir, re.M)[1]
-    engine_fields, _ = call_arguments('('+layout+')', 1)
-    callback_fields = [i for i, field in enumerate(
-        engine_fields)if '(' in field]
-    assert len(callback_fields) == len(callback_names)
-    engine_callbacks = {}
-    for source in src.glob('eng_*.c'):
-        for field, fn in re.findall(r'\.(\w+)\s*=\s*(\w+)\s*[,}]', source.read_text()):
-            if field in callback_names and fn in asm:
-                engine_callbacks.setdefault(
-                    callback_names.index(field), set()).add(fn)
-    field_targets = {field: engine_callbacks.get(
-        i, set())for i, field in enumerate(callback_fields)}
+    # Drelva Vave has no engine_t (its machines are called through dv_machine_t, resolved by
+    # signature below, conservatively: every taken function of that type)
+    if re.search(r'^%struct.engine_t = type', ir, re.M):
+        engine_definition = re.search(
+            r'typedef struct\s*\{[^}]*\}\s*engine_t;', (src/'core.h').read_text(), re.S)[0]
+        callback_names = re.findall(r'\(\*(\w+)\)', engine_definition)
+        layout = re.search(r'^%struct.engine_t = type \{(.*)\}$', ir, re.M)[1]
+        engine_fields, _ = call_arguments('('+layout+')', 1)
+        callback_fields = [i for i, field in enumerate(
+            engine_fields)if '(' in field]
+        assert len(callback_fields) == len(callback_names)
+        engine_callbacks = {}
+        for source in src.glob('eng_*.c'):
+            for field, fn in re.findall(r'\.(\w+)\s*=\s*(\w+)\s*[,}]', source.read_text()):
+                if field in callback_names and fn in asm:
+                    engine_callbacks.setdefault(
+                        callback_names.index(field), set()).add(fn)
+        field_targets = {field: engine_callbacks.get(
+            i, set())for i, field in enumerate(callback_fields)}
+    else:
+        field_targets = {}
     indirect = {}
     missing = []
     for name, m in fns.items():
@@ -234,6 +239,9 @@ def check(report, foreground, irq, worker, worker_user=None):
     errors = []
     required = {'fm1_cstart', 'isr_alnk0',
                 'isr_timer5', 'fm1_core1_main', 'fm1_fault_c'}
+    single_core = 'fm1_core1_main' not in paths and report.get('single_core')
+    if single_core:                 # the Drelva image: no CPU1 worker yet
+        required.discard('fm1_core1_main')
     if not required <= paths.keys():
         return ['missing stack roots: '+str(sorted(required-paths.keys()))]
     # Extra 2 KiB foreground margin beyond the full linked call path.
@@ -257,6 +265,8 @@ def check(report, foreground, irq, worker, worker_user=None):
     # including a 256-byte bottom guard and at least 512 bytes of margin.
     # The separate 1 KiB supervisor bank handles its early fault branch;
     # that branch returns before entering CPU0's display/recovery path.
+    if single_core:
+        return errors
     if worker_user is None:
         worker_user = worker - 1024
     need = paths['fm1_core1_main'][0] + 512 + 256
