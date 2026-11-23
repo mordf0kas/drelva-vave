@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Swarm Engine: one loop per wave (no switch in the 16-oscillator loop), the saw as an integer ramp
+  with the polyBLEP only at the wrap. Same level and peak.
 - A FILTER page on every track, before MIX (Diogo asked): TYPE Off, Low, High, Band, Notch; CUTOFF
   20 Hz to 20 kHz; RESO. A state-variable filter run twice a sample on the machine's output, before
   its level (USB stems filtered too); Off skips it. Presets: version 4 (seven mix values); versions 2

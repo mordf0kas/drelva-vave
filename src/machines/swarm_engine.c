@@ -88,18 +88,39 @@ static void render(float *out, unsigned n)
     sweep += sweep_inc * (float)n;
     if (sweep >= 1.0f) sweep -= 1.0f;
     dv_svf2_set(&tone, 80.0f * dv_exp2((float)values[TONE] * 0.075f + dv_sin(sweep) * (float)values[MOVE] * 0.02f), 35.0f);
+    /* the sixteen oscillators, one loop per wave (no choice inside the loop: this is the device's
+       heaviest inner loop). The saw is a plain ramp with the polyBLEP only on the sample that wraps. */
+    uint32_t *ph = &phase[0][0];
+    const uint32_t *in = &inc[0][0];
     for (unsigned i = 0; i < n; i++) {
+        int32_t acc = 0;
         float sum = 0.0f;
-        for (int v = 0; v < 4; v++)
-            for (int o = 0; o < 4; o++) {
-                uint32_t p = phase[v][o] += inc[v][o];
-                switch (wave) {
-                case 0: sum += dv_saw_blep((float)p * (1.0f / 4294967296.0f), (float)inc[v][o] * (1.0f / 4294967296.0f)); break;
-                case 1: sum += p < 0x80000000u ? 0.73f : -0.73f; break;
-                case 2: sum += (float)(int32_t)((((p >> 16) ^ fold) & 0xFFFFu) - 32768u) * (1.0f / 32768.0f); break;
-                default: sum += (float)(int32_t)((((p ^ phase[v][(o + 1) & 3]) >> 16) & 0xFFFFu) - 32768u) * (1.0f / 32768.0f); break;
+        if (wave == 0) {
+            for (int o = 0; o < 16; o++) {
+                uint32_t before = ph[o], p = ph[o] = before + in[o];
+                acc += (int32_t)(p >> 5) - 0x4000000;             /* the ramp, -1..1 in Q26 (16 fit) */
+                if (p < before) {                                 /* just wrapped: smooth the step after */
+                    float t = (float)p / (float)in[o];
+                    sum -= t + t - t * t - 1.0f;
+                } else if (p + in[o] < p) {                       /* wraps next: smooth the step before */
+                    float t = -(float)(0u - p) / (float)in[o];
+                    sum -= t * t + t + t + 1.0f;
                 }
             }
+            sum += (float)acc * (1.0f / 67108864.0f);
+        } else if (wave == 1) {
+            for (int o = 0; o < 16; o++) acc += (ph[o] += in[o]) < 0x80000000u ? 1 : -1;
+            sum = (float)acc * 0.73f;
+        } else if (wave == 2) {
+            for (int o = 0; o < 16; o++) acc += (int32_t)((((ph[o] += in[o]) >> 16) ^ fold) & 0xFFFFu) - 32768;
+            sum = (float)acc * (1.0f / 32768.0f);
+        } else {
+            for (int o = 0; o < 16; o++) ph[o] += in[o];
+            for (int v = 0; v < 4; v++)
+                for (int o = 0; o < 4; o++)
+                    acc += (int32_t)((((phase[v][o] ^ phase[v][(o + 1) & 3]) >> 16) & 0xFFFFu)) - 32768;
+            sum = (float)acc * (1.0f / 32768.0f);
+        }
         gain += (target - gain) * 0.004f;            /* declicked, about 6 ms */
         out[i] = dv_softclip(dv_svf2_lp(&tone, sum * 0.125f) * 1.6f * gain);
     }
