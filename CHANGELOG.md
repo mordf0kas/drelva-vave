@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Ecossistema, the second OS (`python tools/build-fw.py --eco` -> `platform/build/ecossistema.fwsc`,
+  identity FM-1_771; emulator `tools/build-emu.sh --eco`; install `tools\install-fw.ps1 -Eco`). Six
+  species in a food chain, one per track and USB channel: Plankton (FM blips, fed by light), Coral
+  (plucked strings), Jelly (soft FM bells), Eel (a gliding saw through a resonant low-pass), Shark (two
+  dark detuned saws) and Whale (a slow vowel pad). Each creature has a genome (scale degree, octave, how
+  often and where in the bar it sings, timbre), sings on its own grid, ages, starves or is eaten; the
+  well fed have young that mutate. Pages: WORLD (SUN, MUTATE, SCALE, SEED, the same on every species),
+  LIFE (BIRTH, LIFE, HUNGER, MAX), VOICE (TONE, DECAY, OCTAVE, SING) and MIX; the master, System, presets
+  and the clock are Drelva Vave's. Keys move the root; SEQ brings newcomers. The picture is the whole
+  sea, this track's species in lime. Presets and settings live in their own storage objects. Machine
+  ids 40-45. `tools/eco_test.mjs` runs it for minutes at the knob corners: no NaN, no empty sea, stems
+  within +-1; species come and go (with the defaults Plankton is absent 3 % of the time, Shark 41 %).
+  In fm1-emu at maximum population: CPU 26-31 %, no late blocks; image 112 KB.
+
 - Clock and transport are taken from one input at a time (USB, TRS or Bluetooth): the first that
   sends clock owns it until it has been quiet for 0.5 s. Two masters at once (the OXI on TRS and
   Bluetooth together, or a DAW's sync on USB) used to interleave their ticks.
