@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Install a firmware package on the FM-1 over USB-MIDI with Melodee's installer (platform/tools/fm1_install.py).
+#   tools\install-fw.ps1 -Info                  what the connected FM-1 runs (reads only)
+#   tools\install-fw.ps1                        installs platform\build\drelva-vave.fwsc
+#   tools\install-fw.ps1 -Package FM-1.fwsc     back to the official V15 (M-VAVE's file, unmodified)
+# Needs the vave-venv with mido and python-rtmidi. Close Ableton and anything else using MIDI first.
+param([switch]$Info, [string]$Package)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$py = Join-Path $env:LOCALAPPDATA "drelva-cc\vave-venv\Scripts\python.exe"
+$tool = Join-Path $root "platform\tools\fm1_install.py"
+if (-not (Test-Path $py)) { throw "no Python at $py" }
+if ($Info) { & $py $tool --info; exit $LASTEXITCODE }
+if (-not $Package) { $Package = Join-Path $root "platform\build\drelva-vave.fwsc" }
+if (-not (Test-Path $Package)) { throw "no package at $Package" }
+# Drelva keeps nothing in Melodee's resource region, so that step is skipped
+& $py $tool $Package --no-resources
+exit $LASTEXITCODE

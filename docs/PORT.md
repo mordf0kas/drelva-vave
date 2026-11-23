@@ -65,8 +65,10 @@ isr_alnk0 872 B. Changes to Melodee's tools, all inside `DRELVA` branches or key
 symbols: `build.py` (drelva.c + the core as IR via llvm-link, single core, package name),
 `audio_ram.py` (dv_machine_t audio callbacks are roots), `stack_budget.py` (no engine_t, no
 CPU1 root). The plain fork build stays byte-identical to upstream.
-Package identity is still Melodee's (FM-1_900): never hand it to Melodee's installer, and
-give Drelva its own identity before any flash.
+The package identity is FM-1_770 (build.py). The update loader inside it is still Melodee's and
+answers `ota-FM-1_900`, so Melodee's installer can finish an interrupted write. Install steps,
+and which of them have been tried: `docs/INSTALL.md`. From V16, go to V15 with M-VAVE's updater
+first (TransitFM1's notes: custom installers refuse V16).
 
 ## First emulator run (2026-11-23)
 `tools/emu-fw.sh` runs `drelva-vave.fwsc` in fm1-emu 0.5.1 (Windows): it boots, the screen draws

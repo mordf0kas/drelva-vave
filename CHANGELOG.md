@@ -12,7 +12,11 @@
 - The FX lines (196 KB) moved to the resource arena, Melodee's engine memory, unused by Drelva after
   boot; the pool holds 81 KB. In fm1-emu with MOD, CORPUS and GLUE on: CPU 47 %, no late blocks.
 - The device image has its own package identity, FM-1_770, so no installer takes it for a Melodee
-  build.
+  build. Its update loader is still Melodee's (`ota-FM-1_900`), so an interrupted write can be
+  finished. `docs/INSTALL.md` and `tools/install-fw.ps1` install it (V16 to V15 with M-VAVE's
+  updater first) and say which steps have been tried. In fm1-emu, SAVE while playing works on both
+  flash parts with no late blocks.
+- Presets saved before new master pages existed load those pages at their defaults.
 
 - New machine, Prisma: a macro oscillator with eight models of our own (VA, Fold, FM, Vowel,
   Partial, String, Modal, Dust), each played with HARM, TIMBRE and MORPH, through a low-pass gate

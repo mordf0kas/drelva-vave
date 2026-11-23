@@ -173,6 +173,7 @@ static int preset_unpack(const uint8_t *p, unsigned size)
                 int v = get16(p, at + 2u * i);
                 m->values[i] = (int16_t)(v < m->params[i].min ? m->params[i].min : v > m->params[i].max ? m->params[i].max : v);
             }
+            for (unsigned i = count; i < m->nparams; i++) m->values[i] = m->params[i].def;   /* added since */
             m->update();
         }
         tracks[t].page = 0;
