@@ -203,7 +203,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["8 machines", "Elastico, Mini Atlantis, Perc Box, Phrase Box, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
+        ["9 machines", "Elastico, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, a one-knob filter and a drive on the stereo mix."],
         ["Presets", "8 slots. A preset holds everything: which machine is on each track, every parameter, the mix, "
@@ -213,7 +213,7 @@ def build():
     ], [28, 142]))
     add(Spacer(1, 4))
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, "
-          "6 Perc Box. Mini Atlantis and Stab Box are not on a track at first; load them where you want them "
+          "6 Perc Box. Mini Atlantis, Mini Axiom and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
@@ -346,7 +346,7 @@ def build():
              "For a figure that never repeats with the bar, set LAST to 5 or 7.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-6"] + ["b0"] * 9 + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-7"] + ["b0"] * 9 + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -414,6 +414,24 @@ def build():
                  ["PUNCH", "CLICK attack", "SNAP depth of the pitch drop", "SEED which generated groove", "-"]],
                 ["<b>Picture:</b> the groove, 16 bars grouped by beat; a dot under each kick. White: playing now.",
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one. The keys do nothing here."]))
+
+    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b1", "b1", "e5:-6", "b0", "b0", "b0", "b0", "b0", "r3.3"],
+                "The Axiom plugin's voice made small: two wavetable oscillators reading twelve of Axiom's tables "
+                "at the same position, a wave folder, a resonant low-pass with its own envelope and a modal "
+                "resonator (the first three modes of a struck bar, tuned to the note). It plays its own "
+                "generative line, and EVOLVE lets that line change a step now and then, so it keeps moving on "
+                "its own. Not on a track at switch-on; load it with LOAD.",
+                [["TABLE", "WAVE A", "WAVE B", "A/B mix of the two", "POS position in the tables"],
+                 ["TONE", "FOLD wave folder", "CUTOFF", "RESO", "ENV filter envelope amount"],
+                 ["NOTES", "SEED which line", "HITS notes in 16 steps", "LENGTH steps before the line repeats, 3 to 16",
+                  "SCALE Minor, Phrygian, Dorian, Penta, 5th"],
+                 ["MOVE", "MOVE how far POS sweeps", "RATE one sweep every 1 to 16 bars", "EVOLVE how often the line changes",
+                  "RANGE 1 to 3 octaves"],
+                 ["VOICE", "DECAY", "ATTACK", "GLIDE", "RESON how much of the resonator"]],
+                ["<b>Tables:</b> Bell, Choir, Comb, Drift, Dub, Glass, Metal, PD Res, Prime, PWM, Sweep, Vowel. "
+                 "A LENGTH other than 16 drifts against the bar.",
+                 "<b>Picture:</b> the wave as it sounds now (it moves with MOVE) and the line, one bar per step, "
+                 "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root."]))
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b1", "b1", "e5:-2", "b0", "b0", "b0", "r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "

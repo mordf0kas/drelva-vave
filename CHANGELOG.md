@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New machine, Mini Axiom: the Axiom voice made small. Two wavetable oscillators on twelve of
+  Axiom's tables (8 frames, 4 band limits, 96 KB, made by `tools/gen_wavetables.py`), POS swept by
+  MOVE, a wave folder, a resonant low-pass and a modal resonator, playing its own generative line
+  (SEED, HITS, LENGTH, SCALE) that EVOLVE keeps changing. Loadable on any track. In fm1-emu, on
+  track 4: CPU 37 %, no late blocks; image 189 KB.
+- Stab Box's picture no longer counts down inside the drawing (bands drew it several times a frame).
 - `tools/emu-fw.sh` runs the device image in fm1-emu: it boots, draws, plays; SYSTEM reads CPU 39 %.
 - SYSTEM shows the device's audio load (AUDIO: CPU % and late blocks; NOT MEASURED in the emulator).
 - Device glue: the house palette for the boot and UBOOT screens; settings are written only when

@@ -27,7 +27,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   chose a Drelva-only interface. Not yet wired to the core. Firmware builds on Windows with
   `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
 - Default tracks: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, 6 Perc Box;
-  Mini Atlantis and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11).
+  Mini Atlantis, Mini Axiom and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
+  Mini Axiom added 2026-11-23, id 9). Diogo wants no more kick or sub machines (2026-11-23).
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed
   (see each `dv_machine_t`); never renumber or reuse.
 - Diogo's taste (2026-11-11): hypnotic techno. He rejected Mini Atlantis (its SH-101 voice)
@@ -45,7 +46,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   budget: `docs/PORT.md`. Diogo's unit runs stock V16 (SK16). Presets go through `dv_store_read/write`, which the platform provides
   (emulator: browser storage; device: flash, not written yet).
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
-- Tests: `node tools/preset_test.mjs` (round trip), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
+- Pictures (`visual`) only read state: the device draws them once per band.
+- Tests: `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
 
 ## Owed at the end (asked by Diogo, 2026-11-10)
 - The PDF manual exists (docs/); complete its "On the device" parts after the first hardware test.

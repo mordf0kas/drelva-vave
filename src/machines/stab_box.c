@@ -52,7 +52,8 @@ static const int8_t LAYOUT[3][4] = {{CHORD, RHYTHM, PROG, ROOT}, {CUTOFF, ENV, D
 static const char *const PAGES[3] = {"CHORD", "FILTER", "VOICE"};
 
 static int16_t values[NPARAM];
-static volatile uint8_t bar, stab_now, flash;
+static volatile uint8_t bar, stab_now;
+static volatile uint16_t flash;                 /* samples the picture stays lit after a stab */
 static volatile int8_t transpose;
 static struct { float cutoff_units, env_units, res, amp_decay, filt_decay, detune_units; } k;
 static struct {
@@ -98,7 +99,7 @@ static void render(float *out, unsigned n)
     if (stab_now) {
         stab_now = 0;
         v.env = v.fenv = 1.0f;
-        flash = 8;
+        flash = 5000;
     }
     for (int o = 0; o < 4; o++) {
         float units = root + (float)CHORDS[values[CHORD]][o] * 128.0f + (float)(o - 1) * k.detune_units;
@@ -117,6 +118,7 @@ static void render(float *out, unsigned n)
         float x = dv_svf2_lp(&v.filter, sum * 0.25f) * v.env;
         out[i] = dv_softclip(x * 1.5f);
     }
+    flash = (uint16_t)(flash > n ? flash - n : 0u);
 }
 
 /* the chord as four bars by interval, the bar of the progression, the rhythm as 16 steps */
@@ -124,7 +126,6 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)w;
     uint16_t lit = flash ? DV_C_TEXT : DV_C_LIME;
-    if (flash) flash--;
     for (int o = 0; o < 4; o++) {
         int bh = 10 + CHORDS[values[CHORD]][o] * (h - 12) / 19;
         dv_rrect(fb, x + o * 14, y + h - bh, 10, bh, 3, o == 0 ? lit : DV_C_DEEP);
