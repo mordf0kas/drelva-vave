@@ -177,7 +177,7 @@ def relocate(ir, roots):
 # Drelva Vave: the machines' audio callbacks are reached through dv_machine_t (src/dv.h). Their
 # positions in that struct, counted from 0; a changed struct must be classified here again.
 DV_MACHINE_FIELDS = ('name', 'short_name', 'id', 'nparams', 'npages', 'params', 'page_names', 'layout',
-                     'values', 'init', 'update', 'reset', 'step', 'render', 'action', 'key', 'visual')
+                     'values', 'init', 'update', 'reset', 'step', 'render', 'action', 'key', 'visual', 'leds')
 DV_AUDIO_FIELDS = {'reset', 'step', 'render'}
 DV_STRUCT = re.compile(r'^@\w+ = (?:internal )?(?:unnamed_addr )?constant %struct\.dv_machine_t \{(.*)\}, align', re.M)
 
