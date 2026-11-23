@@ -33,8 +33,8 @@
 /* every machine a track can load, in the order MACHINE shows them */
 /* The OSes in one image: the platform picks one at power-on (dv_set_os) before dv_init. Each has its
  * machines, its switch-on tracks and mix, and (on the device) its own presets. */
-static const dv_machine_t *const MACHINES_BRK[] = {   /* Breaks: the break, and the machines that sit over it */
-    &DV_BLEEPS, &DV_BREAKS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_AXIOM, &DV_PRISMA, &DV_REESE, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
+static const dv_machine_t *const MACHINES_BRK[] = {   /* Breaks: its own machines only (Diogo: none shared) */
+    &DV_ATMOS, &DV_BREAKS, &DV_FX, &DV_HOOVER, &DV_KEYS, &DV_REESE};
 static const dv_machine_t *const MACHINES_DV[] = {
     &DV_BLEEPS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
 #ifndef DV_DEFAULT_OS
@@ -179,11 +179,11 @@ void dv_init(void)
     bpm = os ? 86 : 134;                        /* Breaks: half-time; the break plays at x2 (172) */
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
         {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
-        {&DV_BREAKS, &DV_REESE, &DV_MINI_AXIOM, &DV_FABRICA, &DV_BLEEPS, &DV_ELASTICO, &DV_MASTER, &DV_SYSTEM}};
+        {&DV_BREAKS, &DV_REESE, &DV_ATMOS, &DV_HOOVER, &DV_KEYS, &DV_FX, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send */
     static const int16_t mixes[2][DV_TRACKS + 2u][NMIX] = {
         {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
-        {{85, 0, 10}, {75, 0, 0}, {45, 20, 45}, {48, 15, 15}, {40, 35, 20}, {45, 25, 20}, {100, 0, 0}, {100, 0, 0}}};
+        {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[NMIX] = mixes[os ? 1 : 0];
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */

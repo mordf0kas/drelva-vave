@@ -48,7 +48,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
 - Pictures (`visual`) only read state: the device draws them once per band.
 - OSes in one image, chosen at power-on by a boot menu (platform `drelva_choose_os`, core `dv_set_os`):
-  0 Drelva Vave, 1 Breaks (86 BPM; Breaks machine id 13 + Stab Box, Textura, Fabrica, Bleeps, Prisma).
+  0 Drelva Vave, 1 Breaks (86 BPM; its own machines only, Diogo: none shared between OSes: Breaks 13,
+  Reese 14, Atmos 15, Hoover 16, Keys 17, FX 18). Diogo wants Breaks dark, not light.
   Ecossistema (ids 40-45) was removed (Diogo disliked it); never reuse those ids. Each OS has its own
   storage objects (`drelva_obj`). `tools/build-emu.sh --breaks` starts the emulator in Breaks.
   The tools take another wasm with `DV_WASM=build/emu-breaks/drelva-vave.wasm`.

@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Drelva Audio */
+/* Keys: a dark electric piano for the downtempo side. Four FM voices (a body, and a tine that rings
+ * briefly at a high ratio: TINE) play a minor seventh or ninth chord (CHORD), comping on the off-beats
+ * from SEED (HITS in two bars); TREMOLO sways the level. The chord follows a slow minor progression.
+ * SEQ rolls new comping; the keys move the root. Voices rise from where they are: no clicks. */
+#include "../dv.h"
+#include "../dv_dsp.h"
+#include "../dv_gfx.h"
+
+#define NSTEP 32
+enum { TONE, TINE, DECAY, TREMOLO, CHORD, SEED, HITS, OCTAVE, LEVEL, NPARAM };
+static const char *const CHORDS[4] = {"MIN 7", "MIN 9", "MIN 11", "SUS 4"};
+static const dv_param_t PARAMS[NPARAM] = {
+    {"TONE", 0, 100, 40, 0},   {"TINE", 0, 100, 45, 0},  {"DECAY", 0, 100, 60, 0}, {"TREMOLO", 0, 100, 30, 0},
+    {"CHORD", 0, 3, 1, CHORDS}, {"SEED", 0, 127, 2, 0},  {"HITS", 1, 8, 5, 0},     {"OCTAVE", -1, 1, 0, 0},
+    {"LEVEL", 0, 100, 65, 0},
+};
+static const int8_t LAYOUT[3][4] = {{TONE, TINE, DECAY, TREMOLO}, {CHORD, SEED, HITS, OCTAVE}, {LEVEL, -1, -1, -1}};
+static const char *const PAGES[3] = {"PIANO", "COMP", "LEVEL"};
+static const int8_t SHAPES[4][4] = {{0, 3, 7, 10}, {3, 7, 10, 14}, {3, 7, 10, 17}, {0, 5, 7, 10}};
+static const int8_t PROGRESSION[4] = {0, -4, -2, -7};
+
+static int16_t values[NPARAM];
+static uint8_t comp[NSTEP];
+static volatile uint8_t at, regen = 1, chord_at, lit;
+static volatile int8_t root = 4;
+static uint16_t steps;
+static struct { float index, tine, decay, trem, level; } k;
+static struct { float car[4], mod[4], tine_ph[4], hz[4], env, peak, att, tine_env, trem; } v;
+
+static void generate(void)
+{
+    dv_rng_t r = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
+    for (int i = 0; i < NSTEP; i++) comp[i] = 0;
+    for (int i = 0; i < values[HITS]; i++) {
+        uint32_t x = dv_rng_u32(&r);
+        comp[(x % (NSTEP / 2u)) * 2u + ((x >> 8) & 1u)] = 1;      /* often off the beat */
+    }
+}
+static void update(void)
+{
+    k.index = 0.1f + (float)values[TONE] * 0.012f;
+    k.tine = (float)values[TINE] * 0.008f;
+    k.decay = dv_decay_ms(300.0f * dv_exp2((float)values[DECAY] * 0.04f));
+    k.trem = (float)values[TREMOLO] * 0.004f;
+    float l = (float)values[LEVEL] * 0.01f;
+    k.level = l * l;
+}
+static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); generate(); }
+static void reset(void) { at = 0; steps = 0; }
+static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
+static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+
+static void step(unsigned s16, float step_len)
+{
+    (void)s16; (void)step_len;
+    if (regen) { regen = 0; generate(); }
+    if (lit) lit--;
+    if (steps % 64u == 0u && steps) chord_at = (uint8_t)((chord_at + 1u) & 3u);
+    steps++;
+    if (comp[at]) {
+        for (int i = 0; i < 4; i++)
+            v.hz[i] = 220.0f * dv_exp2((float)(root - 9 + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i]
+                                               + 12 * values[OCTAVE]) * (1.0f / 12.0f));
+        v.peak = 0.6f; v.att = 88.0f; v.tine_env = 1.0f; lit = 3;
+    }
+    at = (uint8_t)((at + 1u) % NSTEP);
+}
+
+static void render(float *out, unsigned n)
+{
+    float inv = 1.0f / (float)DV_FS;
+    v.trem += 5.0f * (float)n * inv; if (v.trem >= 1.0f) v.trem -= 1.0f;
+    float trem = 1.0f - k.trem * (0.5f + 0.5f * dv_sin(v.trem));
+    for (unsigned i = 0; i < n; i++) {
+        if (v.att > 0.0f) { v.env += (v.peak - v.env) / v.att; v.att -= 1.0f; } else v.env *= k.decay;
+        v.tine_env *= 0.9992f;
+        float sum = 0.0f;
+        for (int o = 0; o < 4; o++) {
+            float inc = v.hz[o] * inv;
+            v.mod[o] += inc; if (v.mod[o] >= 1.0f) v.mod[o] -= 1.0f;
+            v.car[o] += inc; if (v.car[o] >= 1.0f) v.car[o] -= 1.0f;
+            v.tine_ph[o] += inc * 14.0f; if (v.tine_ph[o] >= 1.0f) v.tine_ph[o] -= 1.0f;
+            sum += dv_sin(v.car[o] + dv_sin(v.mod[o]) * k.index * v.env)
+                 + dv_sin(v.tine_ph[o]) * k.tine * v.tine_env * 0.3f;
+        }
+        out[i] = dv_softclip(sum * 0.25f * v.env * trem * k.level * 4.5f);
+    }
+}
+
+static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
+{
+    (void)s16;
+    int cell = w / NSTEP;
+    for (int i = 0; i < NSTEP; i++)
+        dv_rrect(fb, x + i * cell, y + h / 2 - 6, cell - 2, 12, 2,
+                 comp[i] ? (lit && (i + 1) % NSTEP == at ? DV_C_TEXT : DV_C_LIME) : DV_C_BASE);
+    for (int i = 0; i < 4; i++) dv_fill(fb, x + chord_at * w / 4, y + 4 + i * 4, w / 4 - 4, 2, DV_C_DEEP);
+}
+
+const dv_machine_t DV_KEYS = {
+    "KEYS", "KEYS", 17, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
+    action, key, visual,
+};

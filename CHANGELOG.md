@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Breaks OS has only its own machines (Diogo: none shared between OSes): Breaks, Reese and four new
+  ones. Atmos (id 15): a dark pad, four detuned saws on a minor progression, noise AIR, a low filter
+  swinging slowly, long swells. Hoover (id 16): the rave stab, four detuned pulse-like saws swooping
+  down onto sparse half-time notes, filtered and driven. Keys (id 17): a dark FM electric piano
+  comping minor 7/9/11 chords off the beat, with tremolo. FX (id 18): a noise riser over the last bars
+  of each phrase that drops on the one, a dark wind, laser zaps. Tracks: Breaks, Reese, Atmos, Hoover,
+  Keys, FX.
+
 - Breaks darker (deeper kick, fatter snare low in its band, duller hats, more CRUNCH by default) and
   a new machine, Reese (id 14): three detuned saws turning over, a resonant low-pass breathing with a
   slow LFO and each note, DRIVE, on its own half-time line of long sliding notes.
