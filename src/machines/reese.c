@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
-/* Reese: the drum and bass bass. Two saws a few cents apart (DETUNE) beat slowly against each other
- * so the tone turns over and over; a sine on the root holds it in tune; DRIVE roughens them before the
- * filter, so it stays dark. A 24 dB low-pass (CUTOFF, RESO) wobbles with a synced LFO (MOVE, RATE: 1/8
+/* Reese: the drum and bass bass. Two oscillators a few cents apart (DETUNE) beat slowly against each other
+ * so the tone turns over and over. They are square waves (odd harmonics only) on a low root whose
+ * fundamental is filtered out, so the bass is heard by its third and fifth, as in dark drum and bass wubs;
+ * DRIVE roughens them before the filter, so it stays dark. A 24 dB low-pass (CUTOFF, RESO) wobbles with a synced LFO (MOVE, RATE: 1/8
  * to 4 bars, a wub on the beat by default) and opens with each note (ENV). It plays its own half-time
  * line, mostly the root, long notes that slide into each other (NOTES in two bars, SLIDE how often they
  * glide); notes hold at SUSTAIN until the next one and fade when the transport stops. SEQ rolls a new
@@ -17,8 +18,8 @@ enum { DETUNE, CUTOFF, RESO, DRIVE, ENV, MOVE, RATE, DECAY /* SUSTAIN */, SEED, 
 static const char *const SCALES[3] = {"MINOR", "PHRYG", "ROOT+5"};
 static const char *const RATES[6] = {"1/8", "1/4", "1/2", "1 BAR", "2 BAR", "4 BAR"};
 static const dv_param_t PARAMS[NPARAM] = {
-    {"DETUNE", 0, 100, 40, 0}, {"CUTOFF", 0, 100, 45, 0}, {"RESO", 0, 100, 25, 0}, {"DRIVE", 0, 100, 40, 0},
-    {"ENV", 0, 100, 45, 0},    {"MOVE", 0, 100, 65, 0},   {"RATE", 0, 5, 1, RATES}, {"SUSTAIN", 0, 100, 75, 0},
+    {"DETUNE", 0, 100, 40, 0}, {"CUTOFF", 0, 100, 32, 0}, {"RESO", 0, 100, 25, 0}, {"DRIVE", 0, 100, 40, 0},
+    {"ENV", 0, 100, 45, 0},    {"MOVE", 0, 100, 65, 0},   {"RATE", 0, 5, 1, RATES}, {"SUSTAIN", 0, 100, 90, 0},
     {"SEED", 0, 127, 9, 0},    {"NOTES", 1, 8, 3, 0},     {"SLIDE", 0, 100, 40, 0}, {"SCALE", 0, 2, 1, SCALES},
     {"OCTAVE", -1, 1, 0, 0},   {"LEVEL", 0, 100, 80, 0},
 };
@@ -33,8 +34,9 @@ static volatile uint8_t at, regen = 1;
 static volatile int8_t root;
 static struct { float detune, cutoff_oct, res, drive, env_amt, move, sustain, level; } k;
 static struct {
-    float ph[3], hz, target, glide, amp, peak, att, fenv, lfo, lfo_inc;
+    float ph[3], hp, hz, target, glide, amp, peak, att, fenv, lfo, lfo_inc;
     dv_svf2_t filter, filter2;
+    dv_svf_t hp2;
 } v;
 
 static void generate(void)
@@ -81,7 +83,7 @@ static void step(unsigned s16, float step_len)
     int8_t n = line_note[at];
     if (n != -128) {
         int semis = n + root + 12 * values[OCTAVE];
-        v.target = 82.41f * dv_exp2((float)semis * (1.0f / 12.0f));       /* E2: heard on any speaker */
+        v.target = 41.2f * dv_exp2((float)semis * (1.0f / 12.0f));        /* E1: heard by its 3rd, 5th, 7th */
         v.glide = line_slide[at] ? 0.0004f : 0.02f;
         if (!line_slide[at]) { v.peak = 0.8f; v.att = 132.0f; v.fenv = 1.0f; }
     }
@@ -95,25 +97,32 @@ static void render(float *out, unsigned n)
     if (v.lfo >= 1.0f) v.lfo -= 1.0f;
     float oct = k.cutoff_oct + k.move * dv_sin(v.lfo) + k.env_amt * v.fenv;
     dv_svf2_set(&v.filter, 50.0f * dv_exp2(dv_clampf(oct, 0.0f, 7.0f)), k.res);
-    v.filter2.f = v.filter.f; v.filter2.q = 1.2f;                    /* the second pole pair, no resonance */
+    v.filter2.f = v.filter.f; v.filter2.q = 1.2f;
+    dv_svf_set(&v.hp2, 90.0f, 1.4f);                    /* the second pole pair, no resonance */
     v.fenv *= 0.985f;
     /* after the rise the note settles to SUSTAIN and holds; stopped, it fades in about 80 ms */
     float hold = dv_is_playing() ? v.peak * k.sustain : 0.0f, settle = dv_is_playing() ? 0.9998f : 0.9994f;
-    float wub = 1.0f - k.move * 0.12f * (0.5f - 0.5f * dv_sin(v.lfo));      /* the level dips with the filter */
+    float wub = 1.0f - k.move * 0.2f * (0.5f - 0.5f * dv_sin(v.lfo));      /* the level dips with the filter */
     for (unsigned i = 0; i < n; i++) {
         if (v.att > 0.0f) { v.amp += (v.peak - v.amp) / v.att; v.att -= 1.0f; } else v.amp = hold + (v.amp - hold) * settle;
         if (v.hz <= 0.0f) v.hz = v.target;
         v.hz += (v.target - v.hz) * v.glide;
+        /* two square waves (a saw less the same saw half a turn on: odd harmonics only, as the dark
+           wubs Diogo plays have), a few cents apart */
         float sum = 0.0f;
         for (int o = 0; o < 2; o++) {
             float inc = v.hz * (1.0f + (o ? k.detune : -k.detune)) * inv;
             v.ph[o] += inc; if (v.ph[o] >= 1.0f) v.ph[o] -= 1.0f;
-            sum += dv_saw_blep(v.ph[o], inc);
+            float half = v.ph[o] + 0.5f; if (half >= 1.0f) half -= 1.0f;
+            sum += dv_saw_blep(v.ph[o], inc) - dv_saw_blep(half, inc);
         }
-        v.ph[2] += v.hz * inv; if (v.ph[2] >= 1.0f) v.ph[2] -= 1.0f;
-        float x = dv_softclip(sum * 0.4f * k.drive) + dv_sin(v.ph[2]) * 0.1f;
-        x = dv_svf2_lp(&v.filter2, dv_svf2_lp(&v.filter, x));
-        out[i] = dv_softclip(x * v.amp * wub * k.level * 2.0f);
+        float x = dv_svf2_lp(&v.filter2, dv_svf2_lp(&v.filter, dv_softclip(sum * 0.35f * k.drive)));
+        /* the fundamental out, under ~90 Hz, 18 dB an octave: that is the kick's place */
+        float lowpart = dv_svf_lp(&v.hp2, x);
+        x = x - lowpart - v.hp2.q * v.hp2.band;
+        v.hp += 0.012f * (x - v.hp);
+        x -= v.hp;
+        out[i] = dv_softclip(x * v.amp * wub * k.level * 4.5f);
     }
 }
 
