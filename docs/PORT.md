@@ -47,7 +47,7 @@ JieLi's Windows toolchain 2.5.3: it imports `base/tools/build.py` unchanged and 
 tools (clang, pi32v2 ld, llvm-objcopy, llvm-objdump) to the Windows binaries. The toolchain was
 extracted from `2.5.3.exe` with innoextract into `%LOCALAPPDATA%\drelva-cc\jieli` (the installer
 refuses to run without JieLi's CodeBlocks); `clang.exe` matches FM1 Open's SHA-256 pin. The three
-AC79 SDK files are a sparse clone in `%LOCALAPPDATA%\drelva-ccw-AC79_AIoT_SDK`.
+AC79 SDK files are a sparse clone in `%LOCALAPPDATA%\drelva-cc\fw-AC79_AIoT_SDK`.
 
 First build of unmodified Melodee v1.6.1: app 559 060 B, `.data+.bss` 97 192 of 98 304 B,
 pool 133 028 of 357 888 B (about 220 KB free: enough for the FX lines and a screen band even
