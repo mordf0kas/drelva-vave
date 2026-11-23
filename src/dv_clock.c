@@ -69,7 +69,7 @@ static void ext_add_tick(uint32_t at)
         float fn = (float)n, den = fn * sxx - sx * sx;
         float measured = den > 0.0f ? (fn * sxy - sx * sy) / den : ext_period;
         if (measured > 1.0f) {
-            ext_period = ext_locked ? ext_period + (measured - ext_period) * 0.3f : measured;
+            ext_period = ext_locked ? ext_period + (measured - ext_period) * 0.15f : measured;
             ext_locked = 1;
         }
         float mx = sx / fn, my = sy / fn;
@@ -138,7 +138,7 @@ int dv_clock_begin(int bpm)
         }
         if (playing && ext_locked) {
             /* samples until we play the step the master is playing now (negative: played already) */
-            float ago = dv_clampf(ext_phase_ago, -step_len * 0.5f, step_len * 0.5f);
+            float ago = dv_clampf(ext_phase_ago, -step_len, step_len);   /* (a slow Bluetooth link: up to a step) */
             float error = to_next_step + ago + (float)(ext_steps - int_steps) * step_len
                         + (float)dv_setting(DV_SET_CLOCK_OFFSET) * ((float)DV_FS / 1000.0f);
             to_next_step -= error * 0.15f;

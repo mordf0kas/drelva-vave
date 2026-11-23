@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Clock follower: the phase correction accepts a master boundary up to a whole step old (it was half),
+  which a slow Bluetooth link (a packet every 90 ms) needs: steps wandered +-5 ms there, now under
+  0.1 ms. The tempo estimate is smoothed more (Diogo saw it move 133.9-134.1). `tools/clock_test.mjs`
+  also measures recovery from a 3 ms slip (a late audio block): 1.4 s.
+
 - SYSTEM shows what the clock follower sees: the input (USB, TRS, BT), the tempo to a tenth and how
   unevenly the ticks arrive (`BT 134.0 +-3MS`), and AUDIO adds the worst block of the last two
   seconds (`CPU 45/80%`), to find on the device why the sync wanders.

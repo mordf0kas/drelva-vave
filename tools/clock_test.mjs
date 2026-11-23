@@ -14,7 +14,7 @@ const bpm = Number(process.argv[2] || 134), seconds = Number(process.argv[3] || 
 const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const FS = 44100, BLOCK = 64;
 
-async function run(mode, param, stamped, drop = 0) {
+async function run(mode, param, stamped, drop = 0, slip = 0) {
   const stub = new Proxy({}, { get: () => () => 0 });
   const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
   const ex = instance.exports;
@@ -31,7 +31,8 @@ async function run(mode, param, stamped, drop = 0) {
     if (mode === "even") at = t + rand() * param * FS / 1000;
     if (mode === "ble") { const iv = param * FS / 1000; at = Math.ceil((t + 1) / iv) * iv; }   // in order, per event
     if (k > 30 && rand() < drop) continue;          // a lost tick
-    ticks.push([t, at]);
+    const shift = slip && t > 10 * FS ? slip * FS / 1000 : 0;   // from 10 s our audio is `slip` ms behind the master
+    ticks.push([t + shift, at + shift]);
   }
   ticks.sort((a, b) => a[1] - b[1]);
   const steps = [];
@@ -48,21 +49,26 @@ async function run(mode, param, stamped, drop = 0) {
     const s = ex.web_last_step();
     if (s !== last) { steps.push(s); last = s; }
   }
-  // offset of each step from the master's nearest 1/16, after 6 s to settle
-  const step = tick * 6, off = [];
-  for (const s of steps) if (s > 6 * FS) { const k = Math.round((s - t0) / step); off.push((s - (t0 + k * step)) * 1000 / FS); }
+  // offset of each step from the master's nearest 1/16 (its grid moved by the slip from 10 s), after 6 s
+  const step = tick * 6, off = [], when = [];
+  for (const s of steps) if (s > 6 * FS) {
+    const g = t0 + (slip && s > 10 * FS ? slip * FS / 1000 : 0), k = Math.round((s - g) / step);
+    off.push((s - (g + k * step)) * 1000 / FS); when.push(s);
+  }
   const mean = off.reduce((a, b) => a + b, 0) / off.length;
   const wander = Math.max(...off.map((o) => Math.abs(o - mean)));
   const sd = Math.sqrt(off.reduce((a, b) => a + (b - mean) ** 2, 0) / off.length);
-  return { mean, wander, sd, n: off.length };
+  let back = 0;                                     // after the slip: until steps are within 0.5 ms of the end
+  if (slip) { const fin = off[off.length - 1]; off.forEach((o, i) => { if (when[i] > 10 * FS && Math.abs(o - fin) > 0.5) back = (when[i] - 10 * FS) / FS; }); }
+  return { mean, wander, sd, n: off.length, back };
 }
 
 const cases = [["even", 0, 0], ["even", 10, 0], ["even", 20, 0], ["ble", 15, 0], ["ble", 30, 0], ["ble", 45, 0],
-               ["ble", 15, 1], ["ble", 30, 1], ["ble", 45, 1], ["ble", 90, 1]];
+               ["ble", 15, 1], ["ble", 30, 1], ["ble", 45, 1], ["ble", 90, 1], ["even", 1, 0, 0, 3]];
 console.log(`${bpm} BPM, ${seconds} s`);
-for (const [m, p, st, drop] of cases) {
-  const r = await run(m, p, st, drop || 0);
+for (const [m, p, st, drop, slip] of cases) {
+  const r = await run(m, p, st, drop || 0, slip || 0);
   const name = (m === "even" ? `even, up to ${p} ms late` : `BLE every ${p} ms${st ? ", timestamped" : ""}`) +
-               (drop ? `, ${drop * 100}% lost` : "");
-  console.log(`${name.padEnd(30)} late ${r.mean.toFixed(1).padStart(6)} ms  wander ±${r.wander.toFixed(1).padStart(5)} ms  sd ${r.sd.toFixed(2)} ms  (${r.n} steps)`);
+               (drop ? `, ${drop * 100}% lost` : "") + (slip ? `, a ${slip} ms slip at 10 s` : "");
+  console.log(`${name.padEnd(30)} late ${r.mean.toFixed(1).padStart(6)} ms  wander ±${r.wander.toFixed(1).padStart(5)} ms  sd ${r.sd.toFixed(2)} ms  (${r.n} steps)${slip ? `  back in ${r.back.toFixed(2)} s` : ""}`);
 }
