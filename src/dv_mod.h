@@ -15,6 +15,8 @@ int16_t *dv_fx_mod_values(void);
 void dv_fx_mod_target_max(unsigned lfo, int max);
 void dv_fx_mod_target_label(unsigned lfo, const char *label);
 
+int dv_mod_target_name(int n, char *out);      /* TARGET n as the list shows it; 0: OFF */
+int dv_fx_lfo_of_page(unsigned page);          /* the LFO a Master page holds, or -1 */
 float dv_mod_lfo(unsigned i);                  /* -1..1, for the picture */
 const dv_machine_t *dv_track_machine(unsigned track);   /* dv_core.c */
 

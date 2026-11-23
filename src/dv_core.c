@@ -27,6 +27,7 @@
 #include "dv_dsp.h"
 #include "dv_gfx.h"
 #include "dv_clock.h"
+#include "dv_mod.h"
 
 #define MASTER DV_TRACKS           /* the master section is selected like a seventh track */
 #define SYSTEM (DV_TRACKS + 1u)     /* and the settings like an eighth */
@@ -229,7 +230,8 @@ static unsigned machine_number(const dv_machine_t *m)
 /* the MACHINE menu (REC): the cursor moves only through the machines no other track holds (and EMPTY),
  * and the choice loads on REC or SEQ, so it never takes a machine away from another track. */
 static int load_cursor = -1;                     /* machine number in the open list (0: EMPTY); -1: closed */
-static uint8_t menu_open;                        /* the REC menu: waits for REC or SEQ, never loads by itself */
+static uint8_t menu_open;
+static float target_list_left;                   /* seconds the LFO TARGET list stays up after a turn */                        /* the REC menu: waits for REC or SEQ, never loads by itself */
 static uint8_t load_track;
 static float load_rest;
 static int machine_free(unsigned number, const track_t *t)
@@ -369,6 +371,7 @@ void dv_encoder(unsigned id, int delta)
         int16_t *value = 0;
         const dv_param_t *d = knob_param(t, id - DV_ENC_KNOB1, &value);
         if (!d) return;
+        if (selected == MASTER && id == DV_ENC_KNOB4 && dv_fx_lfo_of_page(t->page) >= 0) target_list_left = 1.5f;
         int turn = delta * (delta > 2 || delta < -2 ? 3 : 1);   /* fast turns go further */
         int next = clampi(*value + turn, d->min, d->max);
         if (next != *value) {
@@ -504,6 +507,7 @@ void dv_ui_tick(void)
     ui_time += ui_dt;
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
     if (load_cursor >= 0 && !menu_open && (load_rest += ui_dt) > 0.7f) load_list_apply();
+    if (target_list_left > 0.0f) target_list_left -= ui_dt;
 
     if (selected < DV_TRACKS) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 38.0f, 0.045f);
 
@@ -685,8 +689,28 @@ static void draw_menu(uint16_t *fb)
     }
 }
 
+/* the LFO TARGET list, while TARGET turns: the targets around the chosen one, the chosen one framed */
+static void draw_target_list(uint16_t *fb)
+{
+    char name[20], title[16] = "LFO 1 TARGET";
+    int lfo = dv_fx_lfo_of_page(tracks[MASTER].page), cur = 0;
+    int16_t *value = 0;
+    if (lfo < 0 || !knob_param(&tracks[MASTER], 3u, &value)) return;
+    cur = *value;
+    title[4] = (char)('1' + lfo);
+    dv_rframe(fb, 24, 24, 192, 146, 8, DV_C_LIME, DV_C_BASE);
+    dv_text(fb, DV_FONT_SMALL, 120, 30, 1, title, DV_C_LIME);
+    for (int d = -3; d <= 3; d++) {
+        int y = 48 + (d + 3) * 17;
+        if (!dv_mod_target_name(cur + d, name) || cur + d < 0) continue;
+        if (!d) dv_rrect(fb, 32, y, 176, 15, 4, DV_C_LIME);
+        dv_text(fb, DV_FONT_SMALL, 40, y, 0, name, !d ? DV_C_BASE : d == -1 || d == 1 ? DV_C_TEXT : DV_C_DIM);
+    }
+}
+
 void dv_draw(uint16_t *fb)
 {
     draw_main(fb);
     if (menu_open) draw_menu(fb);
+    else if (target_list_left > 0.0f && selected == MASTER && !preset_open) draw_target_list(fb);
 }

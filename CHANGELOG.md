@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- LFO TARGET as a list (Diogo asked): turning TARGET shows the targets around the chosen one for 1.5 s.
+  The targets skip the hidden step parameters (STEP, GEN), so the list holds only real knobs; saved
+  TARGET numbers from before may now point at another knob.
 - Step editor on the keys for Sismo Box (KICK / RUMBLE / CLEAR on the black keys; the kick pattern is
   editable now, four on the floor by default), Stab Box (white keys switch stabs, first black CLEARs)
   and Bleeps (white keys pick the stage on any page, black keys set its gate and accent). All light

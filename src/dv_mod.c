@@ -44,14 +44,21 @@ void dv_mod_forget(void)
 
 float dv_mod_lfo(unsigned i) { return i < NLFO ? lfo[i].out : 0.0f; }
 
-/* TARGET n (1..): the n-th parameter counting through tracks 1 to 6 */
+/* a parameter an LFO may take: not the steps the keys edit, nor what they were written from */
+static int targetable(const dv_machine_t *m, int p)
+{
+    const char *n = m->params[p].name;
+    return !((n[0] == 'S' && n[1] == 'T' && n[2] == 'E' && n[3] == 'P' && !n[4]) || (n[0] == 'G' && n[1] == 'E' && n[2] == 'N' && !n[3]));
+}
+
+/* TARGET n (1..): the n-th targetable parameter counting through tracks 1 to 6 */
 static int resolve(int n, const dv_machine_t **m, int *param, unsigned *track)
 {
     for (unsigned t = 0; t < DV_TRACKS && n > 0; t++) {
         const dv_machine_t *mm = dv_track_machine(t);
         if (!mm) continue;
-        if (n <= mm->nparams) { *m = mm; *param = n - 1; *track = t; return 1; }
-        n -= mm->nparams;
+        for (int p = 0; p < mm->nparams; p++)
+            if (targetable(mm, p) && --n == 0) { *m = mm; *param = p; *track = t; return 1; }
     }
     return 0;
 }
@@ -59,8 +66,26 @@ static int resolve(int n, const dv_machine_t **m, int *param, unsigned *track)
 static int targets(void)
 {
     int n = 0;
-    for (unsigned t = 0; t < DV_TRACKS; t++) { const dv_machine_t *m = dv_track_machine(t); if (m) n += m->nparams; }
+    for (unsigned t = 0; t < DV_TRACKS; t++) {
+        const dv_machine_t *m = dv_track_machine(t);
+        for (int p = 0; m && p < m->nparams; p++) n += targetable(m, p);
+    }
     return n;
+}
+
+/* TARGET n's name as the list shows it ("T2 CUTOFF"; 0: "OFF"); 0 when there is no such target */
+int dv_mod_target_name(int n, char *out)
+{
+    const dv_machine_t *m = 0;
+    int param = 0;
+    unsigned track = 0;
+    if (n == 0) { out[0] = 'O'; out[1] = 'F'; out[2] = 'F'; out[3] = 0; return 1; }
+    if (!resolve(n, &m, &param, &track)) return 0;
+    const char *name = m->params[param].name;
+    *out++ = 'T'; *out++ = (char)('1' + track); *out++ = ' ';
+    for (int c = 0; name[c] && c < 11; c++) *out++ = name[c];
+    *out = 0;
+    return 1;
 }
 
 static void release(lfo_t *l)
@@ -127,15 +152,7 @@ void dv_mod_tick(void)
         int param = 0;
         unsigned track = 0;
         int on = p[3] > 0 && p[3] <= n && p[2] > 0 && resolve(p[3], &m, &param, &track);
-        if (p[3] > 0 && resolve(p[3], &m, &param, &track)) {
-            char *s = label[i];
-            const char *name = m->params[param].name;
-            *s++ = 'T'; *s++ = (char)('1' + track); *s++ = ' ';
-            for (int c = 0; name[c] && c < 11; c++) *s++ = name[c];
-            *s = 0;
-        } else {
-            label[i][0] = 'O'; label[i][1] = 'F'; label[i][2] = 'F'; label[i][3] = 0;
-        }
+        if (!(p[3] > 0 && resolve(p[3], &m, &param, &track) && dv_mod_target_name(p[3], label[i]))) dv_mod_target_name(0, label[i]);
         dv_fx_mod_target_label(i, label[i]);
         if (!on) { release(l); continue; }
         if (l->m != m || l->param != param) {        /* a new target: give the old one back, take the new */

@@ -54,6 +54,8 @@ static const char *const PAGES[NPAGE] = {"DELAY", "REVERB", "MOD", "CORPUS", "OU
 static int16_t values[NPARAM];
 
 int16_t *dv_fx_mod_values(void) { return &values[LFO1]; }
+int dv_fx_lfo_of_page(unsigned page) { return page >= PAGE_LFO1 && page < PAGE_LFO1 + 4u ? (int)(page - PAGE_LFO1) : -1; }
+
 void dv_fx_mod_target_max(unsigned lfo, int max)
 {
     PARAMS[LFO1 + lfo * 4u + 3u].max = (int16_t)(max > TARGETS_MAX ? TARGETS_MAX : max);
