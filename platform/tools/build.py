@@ -65,6 +65,8 @@ DRELVA = os.environ.get("DRELVA_APP") == "1"
 DRELVA_CORE = sorted(p for p in [*(SRC.parent / "src").glob("*.c"), *(SRC.parent / "src" / "machines").glob("*.c")])
 
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY[Z] (0.10: FM-1_9010, 0.11.1: FM-1_90111)
+if DRELVA:
+    PRODUCT = "FM-1_770"            # Drelva Vave: its own identity, so no installer mistakes it for a Melodee build
 VERSION = None                      # MELODEE_VERSION for release builds (default: firmware/src/melodee.c)
 
 

@@ -62,7 +62,7 @@ static void draw(void)
 }
 
 /* the device takes this from its SRAM pool; here a static block stands in */
-static float fx_mem[118928u / sizeof(float)];
+static float fx_mem[200848u / sizeof(float)];
 
 EXPORT(web_boot) void web_boot(uint32_t master)
 {

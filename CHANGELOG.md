@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Master effects: three new pages. MOD (chorus, flanger or phaser: TYPE, RATE, DEPTH, MIX), CORPUS
+  (a resonator with the four modes of a struck bar, tuned to NOTE: DECAY, BRIGHT, MIX) and GLUE
+  (Axiom's chaos compressor on the whole mix: AMOUNT, RELEASE, CHAOS, MIX; on its page the picture
+  adds a gain-reduction bar). The delay reaches 3/8 and 1/2. Order: delay and reverb, MOD, CORPUS,
+  GLUE, filter, drive. With the three MIX knobs at 0 the mix is the same, to the bit, as before
+  (`tools/fx_test.mjs` renders every effect and checks for NaN, overload and silence). Presets saved
+  before load with the new pages at their defaults.
+- The FX lines (196 KB) moved to the resource arena, Melodee's engine memory, unused by Drelva after
+  boot; the pool holds 81 KB. In fm1-emu with MOD, CORPUS and GLUE on: CPU 47 %, no late blocks.
+- The device image has its own package identity, FM-1_770, so no installer takes it for a Melodee
+  build.
+
 - New machine, Prisma: a macro oscillator with eight models of our own (VA, Fold, FM, Vowel,
   Partial, String, Modal, Dust), each played with HARM, TIMBRE and MORPH, through a low-pass gate
   (DECAY, COLOR), on a generative line with MOVE and TMOD on TIMBRE. Its picture is a live trace of

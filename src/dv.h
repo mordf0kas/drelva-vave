@@ -83,7 +83,7 @@ void dv_set_load(int cpu_percent, unsigned late);   /* the platform's audio load
 /* for the machines and the master section */
 int dv_is_playing(void);
 int dv_clock_is_external(void);
-int dv_machine_page(const dv_machine_t *m); /* the page shown of the track holding m; -1 if not on a track */
+int dv_machine_page(const dv_machine_t *m); /* the page shown of the track (or the master) holding m; -1 if none */
 float dv_step_phase(void);                 /* 0..1 through the current 1/16; 0 when stopped */
 float dv_ui_dt(void);                      /* seconds the last dv_ui_tick() covered (at most 0.05) */
 float dv_ui_time(void);                    /* seconds of UI time, for slow motion in pictures */

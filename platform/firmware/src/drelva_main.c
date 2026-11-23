@@ -11,8 +11,15 @@ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 extern uint32_t _ustack_top[];
 
 /* ---- memory the core gets from the platform (in the SRAM pool, zeroed at boot) ---- */
-#define DRELVA_FX_BYTES 118928u          /* dv_fx_mem_size(); dv_fx_attach is skipped if it ever grows */
-static float drelva_fx_mem[DRELVA_FX_BYTES / sizeof(float)] __attribute__((section(".pool"), aligned(4)));
+/* The master effects' lines (dv_fx_mem_size(), about 196 KB) live in the resource arena at the top of
+   the pool (app.ld), Melodee's engine working memory. Drelva has no other use for it once the boot
+   images are unpacked (fm1_cstart borrows it for the decoder's tables, before fm1_main). */
+static void drelva_fx_memory(void)
+{
+    uintptr_t at = ((uintptr_t)_resource_start + 3u) & ~(uintptr_t)3u;
+    if ((uintptr_t)_resource_end > at && (uintptr_t)_resource_end - at >= dv_fx_mem_size())
+        dv_fx_attach((void *)at);                /* else the master passes the dry mix */
+}
 #define BAND_ROWS 40u
 static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));
 
@@ -180,8 +187,7 @@ static void fm1_main(void)
 #endif
     fm1_input_init();
     fm1_adc_init();
-    if (dv_fx_mem_size() <= sizeof drelva_fx_mem)
-        dv_fx_attach(drelva_fx_mem);              /* else the master passes the dry mix */
+    drelva_fx_memory();
     dv_init();                                   /* reads presets and settings through dv_store_read */
     audio_init();
     usb_start();

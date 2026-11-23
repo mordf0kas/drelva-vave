@@ -21,6 +21,18 @@ static inline float dv_exp2(float x)
     return p * s.v;
 }
 
+/* log2(x) for x > 0; absolute error below 1e-4; anything under 2^-40 reads as -40 */
+static inline float dv_log2(float x)
+{
+    if (!(x > 9.094947e-13f)) return -40.0f;
+    union { float v; uint32_t u; } s;
+    s.v = x;
+    float e = (float)(int)((s.u >> 23) & 255u) - 127.0f;
+    s.u = (s.u & 0x007FFFFFu) | 0x3F800000u;
+    float m = s.v;
+    return e - 1.7417939f + (2.8212026f + (-1.4699568f + (0.44717955f - 0.056570851f * m) * m) * m) * m;
+}
+
 /* per-sample multiplier of an exponential decay with time constant ms */
 static inline float dv_decay_ms(float ms) { return dv_exp2(-1.442695f * 1000.0f / (ms * (float)DV_FS)); }
 

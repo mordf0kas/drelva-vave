@@ -41,8 +41,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   clock offset and brightness act in the emulator.
 - Manual: `python tools/make_manual.py` (drelva-cc venv) after `tools/build-emu.sh`; rebuild it
   whenever a control, page or parameter changes. English, like all product text.
-- `src/dv_fx.c` is the master section; its delay + reverb lines (`dv_fx_mem_size()`, ~116 KB)
-  are handed over by the platform with `dv_fx_attach()` (device: `.pool`). Port plan and RAM
+- `src/dv_fx.c` is the master section (DELAY, REVERB, MOD, CORPUS, OUTPUT, GLUE; new params only at the end); its lines (`dv_fx_mem_size()`, ~196 KB)
+  are handed over by the platform with `dv_fx_attach()` (device: the resource arena). Test: `node tools/fx_test.mjs OUT.wav`. Port plan and RAM
   budget: `docs/PORT.md`. Diogo's unit runs stock V16 (SK16). Presets go through `dv_store_read/write`, which the platform provides
   (emulator: browser storage; device: flash, not written yet).
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.

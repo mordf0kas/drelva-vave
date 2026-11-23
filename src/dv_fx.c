@@ -1,32 +1,47 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
 /* The master section: a tempo-synced dub delay and a small reverb fed by the track sends,
- * then a one-knob filter and a drive on the whole mix. PUMP ducks every track except the one
- * holding Sismo Box on each beat, the sidechain of a techno mix. It shows up as a seventh "machine"
- * (ARP button) so its pages and knobs work like any track's. Only the stereo mix passes
- * through here; the per-track outputs stay dry.
+ * then on the whole mix a modulation effect (chorus, flanger or phaser), CORPUS (a tuned
+ * resonator that makes the mix ring like a struck bar), GLUE (a bus compressor whose release
+ * can wander, after Axiom's chaos compressor), a one-knob filter and a drive. PUMP ducks every
+ * track except the one holding Sismo Box on each beat, the sidechain of a techno mix. It shows
+ * up as a seventh "machine" (ARP button) so its pages and knobs work like any track's. Only the
+ * stereo mix passes through here; the per-track outputs stay dry.
  *
- * Memory: the delay line is 64 KB (16-bit), the reverb about 48 KB (float). */
+ * MOD, CORPUS and GLUE are skipped while their MIX is 0, so a mix without them is the same, to
+ * the bit, as before they existed.
+ *
+ * Memory: the delay line is 128 KB (16-bit), the reverb about 52 KB, the modulation line 16 KB
+ * (float). */
 #include "dv.h"
 #include "dv_dsp.h"
 #include "dv_gfx.h"
 
-enum { D_TIME, D_FEEDBACK, D_TONE, D_RETURN, R_SIZE, R_DAMP, R_RETURN, O_FILTER, O_DRIVE, O_PUMP, NPARAM };
-static const char *const TIMES[4] = {"1/16", "1/8", "3/16", "1/4"};
+/* new parameters go at the end: presets store the values in this order */
+enum { D_TIME, D_FEEDBACK, D_TONE, D_RETURN, R_SIZE, R_DAMP, R_RETURN, O_FILTER, O_DRIVE, O_PUMP,
+       M_TYPE, M_RATE, M_DEPTH, M_MIX, C_NOTE, C_DECAY, C_BRIGHT, C_MIX, G_AMOUNT, G_RELEASE, G_CHAOS, G_MIX,
+       NPARAM };
+static const char *const TIMES[6] = {"1/16", "1/8", "3/16", "1/4", "3/8", "1/2"};
+static const char *const MOD_TYPES[3] = {"CHORUS", "FLANGER", "PHASER"};
+static const char *const NOTES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const dv_param_t PARAMS[NPARAM] = {
-    {"TIME", 0, 3, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
+    {"TIME", 0, 5, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
     {"SIZE", 0, 100, 68, 0},   {"DAMP", 0, 100, 50, 0},   {"RETURN", 0, 100, 60, 0},
     {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 12, 0}, {"PUMP", 0, 100, 35, 0},
+    {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"MIX", 0, 100, 0, 0},
+    {"NOTE", 0, 11, 9, NOTES},  {"DECAY", 0, 100, 55, 0}, {"BRIGHT", 0, 100, 40, 0}, {"MIX", 0, 100, 0, 0},
+    {"AMOUNT", 0, 100, 40, 0},  {"RELEASE", 0, 100, 35, 0}, {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},
 };
-static const int8_t LAYOUT[3][4] = {
-    {D_TIME, D_FEEDBACK, D_TONE, D_RETURN}, {R_SIZE, R_DAMP, R_RETURN, -1}, {O_FILTER, O_DRIVE, O_PUMP, -1}};
-static const char *const PAGES[3] = {"DELAY", "REVERB", "OUTPUT"};
+static const int8_t LAYOUT[6][4] = {
+    {D_TIME, D_FEEDBACK, D_TONE, D_RETURN}, {R_SIZE, R_DAMP, R_RETURN, -1}, {M_TYPE, M_RATE, M_DEPTH, M_MIX},
+    {C_NOTE, C_DECAY, C_BRIGHT, C_MIX},     {O_FILTER, O_DRIVE, O_PUMP, -1}, {G_AMOUNT, G_RELEASE, G_CHAOS, G_MIX}};
+static const char *const PAGES[6] = {"DELAY", "REVERB", "MOD", "CORPUS", "OUTPUT", "GLUE"};
 static int16_t values[NPARAM];
 
-/* The delay and reverb lines (about 116 KB) do not fit in the device's static RAM, so the
-   platform hands over one block with dv_fx_attach() before audio starts. Until then the
+/* The delay, reverb and modulation lines (about 196 KB) do not fit in the device's static RAM,
+   so the platform hands over one block with dv_fx_attach() before audio starts. Until then the
    master section passes the dry mix through. */
-#define DELAY_LEN 32768u
+#define DELAY_LEN 65536u
 static int16_t *delay_line;
 static uint32_t delay_pos;
 static float delay_lp, delay_hp;
@@ -40,8 +55,28 @@ static float (*comb_buf)[NCOMB][COMB_MAX], (*ap_buf)[2][AP_MAX];
 static float comb_lp[2][NCOMB];
 static uint16_t comb_at[2][NCOMB], ap_at[2][2];
 
+/* MOD: chorus and flanger read a swept tap of this line; the phaser is four all-passes */
+#define MOD_LEN 2048u
+static float (*mod_line)[MOD_LEN];
+static uint32_t mod_pos;
+static float mod_phase, mod_fb[2], ap_x[2][4], ap_y[2][4];
+
+/* CORPUS: four modes per side at the ratios of a struck bar */
+#define NMODE 4
+static const float MODE_RATIO[NMODE] = {1.0f, 2.756f, 5.404f, 8.933f};
+static dv_svf_t modes[2][NMODE];
+static float mode_in[NMODE], mode_out[NMODE];
+
+/* GLUE */
+static float glue_env, glue_chaos = 0.5f, glue_release;
+static unsigned glue_tick;
+static float glue_gr_db;                       /* for the picture */
+
 static dv_svf_t out_filter[2];
-static struct { float fb, tone, d_return, room, damp, r_return, drive, makeup, f_hz; int f_mode; } k;
+static struct {
+    float fb, tone, d_return, room, damp, r_return, drive, makeup, f_hz; int f_mode;
+    float m_rate, m_depth, m_mix, c_mix, g_amount, g_chaos, g_mix, g_release_ms, g_attack, g_thr, g_slope, g_makeup;
+} k;
 
 static void update(void)
 {
@@ -57,6 +92,39 @@ static void update(void)
     k.f_mode = f < -2 ? -1 : f > 2 ? 1 : 0;
     /* left of centre: low-pass closing from 16 kHz to 150 Hz; right: high-pass opening 30 Hz to 3 kHz */
     k.f_hz = f < 0 ? 16000.0f * dv_exp2((float)f * 0.0674f) : 30.0f * dv_exp2((float)f * 0.0664f);
+
+    /* MOD: 0.03 Hz to about 6 Hz */
+    k.m_rate = 0.03f * dv_exp2((float)values[M_RATE] * 0.076f) / (float)DV_FS;
+    k.m_depth = (float)values[M_DEPTH] * 0.01f;
+    k.m_mix = (float)values[M_MIX] * 0.01f;
+
+    /* CORPUS: the note in the octave from C3; DECAY from a knock (40 ms) to a long ring;
+       BRIGHT lifts the upper modes; each higher mode dies a little sooner */
+    float base = 130.81f * dv_exp2((float)values[C_NOTE] * (1.0f / 12.0f));
+    float damping = 0.06f * dv_exp2((float)values[C_DECAY] * -0.055f);
+    float bright = 0.15f + (float)values[C_BRIGHT] * 0.0075f, weight = 1.0f, sum = 0.0f;
+    for (unsigned i = 0; i < NMODE; i++) {
+        float hz = base * MODE_RATIO[i], q = damping * (1.0f + 0.6f * (float)i);
+        if (hz > (float)DV_FS * 0.11f) weight = 0.0f;           /* keep the resonator stable */
+        dv_svf_set(&modes[0][i], hz, q);
+        dv_svf_set(&modes[1][i], hz * 1.004f, q);               /* a little apart: width */
+        mode_in[i] = dv_exp2(0.75f * dv_log2(q));             /* the band-pass peaks at 1 / q: a long ring still speaks */
+        mode_out[i] = weight;
+        sum += weight;
+        weight *= bright;
+    }
+    for (unsigned i = 0; i < NMODE; i++) mode_out[i] /= sum;
+    k.c_mix = (float)values[C_MIX] * 0.01f;
+
+    /* GLUE: one amount sets threshold, ratio and make-up together (Axiom's chaos compressor) */
+    k.g_amount = (float)values[G_AMOUNT] * 0.01f;
+    k.g_release_ms = 30.0f * dv_exp2((float)values[G_RELEASE] * 0.037f);   /* 30 ms to about 400 ms */
+    k.g_chaos = (float)values[G_CHAOS] * 0.01f;
+    k.g_mix = (float)values[G_MIX] * 0.01f;
+    k.g_attack = dv_decay_ms(3.0f);
+    k.g_thr = -30.0f * k.g_amount;
+    k.g_slope = 1.0f - 1.0f / (1.0f + 7.0f * k.g_amount);
+    k.g_makeup = -k.g_thr * k.g_slope * 0.6f;              /* more make-up than Axiom: this is the whole mix */
 }
 
 static void init(void)
@@ -67,7 +135,8 @@ static void init(void)
 
 unsigned dv_fx_mem_size(void)
 {
-    return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float);
+    return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float)
+         + 2u * MOD_LEN * sizeof(float);
 }
 
 void dv_fx_attach(void *mem)
@@ -78,6 +147,8 @@ void dv_fx_attach(void *mem)
     m += 2u * NCOMB * COMB_MAX * sizeof(float);
     ap_buf = (float (*)[2][AP_MAX])m;
     m += 2u * 2u * AP_MAX * sizeof(float);
+    mod_line = (float (*)[MOD_LEN])m;
+    m += 2u * MOD_LEN * sizeof(float);
     delay_line = (int16_t *)m;
 }
 
@@ -104,9 +175,91 @@ static float reverb_channel(unsigned c, float in)
     return out;
 }
 
+/* a tap `delay` samples back on one side of the modulation line, linearly interpolated */
+static float mod_tap(unsigned c, float delay)
+{
+    float at = (float)(mod_pos + MOD_LEN) - delay;
+    uint32_t i = (uint32_t)at;
+    float frac = at - (float)i;
+    float a = mod_line[c][i & (MOD_LEN - 1u)], b = mod_line[c][(i + 1u) & (MOD_LEN - 1u)];
+    return a + (b - a) * frac;
+}
+
+/* MOD on one sample of both sides; the right side's sweep runs a quarter turn later */
+static void modulate(float *l, float *r)
+{
+    float in[2] = {*l, *r}, wet[2];
+    int type = values[M_TYPE];
+    for (unsigned c = 0; c < 2; c++) {
+        float sweep = 0.5f + 0.5f * dv_sin(mod_phase + 0.25f * (float)c);     /* 0..1 */
+        if (type == 2) {
+            /* four first-order all-passes swept from 300 Hz up to about 3.4 kHz, with feedback */
+            float hz = 300.0f * dv_exp2(k.m_depth * 3.5f * sweep);
+            float w = 3.1415927f * hz / (float)DV_FS, a = (1.0f - w) / (1.0f + w);
+            float x = in[c] + mod_fb[c] * 0.5f;
+            for (unsigned s = 0; s < 4; s++) {
+                float y = a * (x - ap_y[c][s]) + ap_x[c][s];
+                ap_x[c][s] = x;
+                ap_y[c][s] = y;
+                x = y;
+            }
+            mod_fb[c] = dv_softclip(x);
+            wet[c] = x;
+            mod_line[c][mod_pos & (MOD_LEN - 1u)] = in[c];
+        } else {
+            /* chorus: 8 to 22 ms; flanger: 0.3 to 4.7 ms fed back on itself */
+            float centre = type == 0 ? 0.015f : 0.0025f, swing = type == 0 ? 0.007f : 0.0022f;
+            float delay = ((centre + swing * k.m_depth * (2.0f * sweep - 1.0f)) * (float)DV_FS);
+            wet[c] = mod_tap(c, delay < 2.0f ? 2.0f : delay);
+            float feed = type == 1 ? wet[c] * 0.7f : 0.0f;
+            mod_line[c][mod_pos & (MOD_LEN - 1u)] = dv_softclip(in[c] + feed);
+        }
+    }
+    mod_pos++;
+    mod_phase += k.m_rate;
+    if (mod_phase >= 1.0f) mod_phase -= 1.0f;
+    float m = k.m_mix;
+    *l = in[0] * (1.0f - 0.35f * m) + wet[0] * 0.5f * m;
+    *r = in[1] * (1.0f - 0.35f * m) + wet[1] * 0.5f * m;
+}
+
+static float corpus_channel(unsigned c, float x)
+{
+    float out = 0.0f;
+    for (unsigned i = 0; i < NMODE; i++) {
+        dv_svf_lp(&modes[c][i], x * mode_in[i]);
+        out += modes[c][i].band * mode_out[i];
+    }
+    return out;
+}
+
+/* GLUE's gain for this sample from the stereo-linked detector */
+static float glue_gain(float l, float r)
+{
+    if (glue_tick-- == 0u) {
+        glue_tick = 31u;
+        glue_chaos = 3.95f * glue_chaos * (1.0f - glue_chaos);           /* logistic map, chaotic */
+        if (glue_chaos < 0.001f || glue_chaos > 0.999f) glue_chaos = 0.37f;
+        float ms = k.g_release_ms * (1.0f + k.g_chaos * 1.5f * (glue_chaos - 0.5f));
+        glue_release = dv_decay_ms(ms);
+    }
+    float det = 0.5f * (l < 0.0f ? -l : l) + 0.5f * (r < 0.0f ? -r : r);
+    float coef = det > glue_env ? k.g_attack : glue_release;
+    glue_env = det + coef * (glue_env - det);
+
+    float over = 6.0206f * dv_log2(glue_env) - k.g_thr, gr;           /* dB above the threshold */
+    const float knee = 6.0f;
+    if (2.0f * over < -knee) gr = 0.0f;
+    else if (2.0f * over > knee) gr = k.g_slope * over;
+    else gr = k.g_slope * (over + 0.5f * knee) * (over + 0.5f * knee) / (2.0f * knee);
+    glue_gr_db = gr;
+    float g = dv_exp2((k.g_makeup - gr) * (1.0f / 6.0206f));
+    return 1.0f + k.g_mix * (g - 1.0f);
+}
+
 void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, float *right, float step_len)
 {
-    static const uint8_t steps[4] = {1, 2, 3, 4};
+    static const uint8_t steps[6] = {1, 2, 3, 4, 6, 8};
     uint32_t delay = (uint32_t)(step_len * (float)steps[values[D_TIME]]);
     if (delay > DELAY_LEN - 64u) delay = DELAY_LEN - 64u;
     if (delay < 32u) delay = 32u;
@@ -116,6 +269,8 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
         out_filter[1].f = out_filter[0].f;
         out_filter[1].q = out_filter[0].q;
     }
+    int mod_on = values[M_MIX] > 0, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
+    if (!glue_on) glue_gr_db = 0.0f;
     for (unsigned i = 0; i < DV_BLOCK; i++) {
         /* delay: the repeats lose highs (TONE) and a little low end each time round */
         float echo = (float)delay_line[(delay_pos - delay) & (DELAY_LEN - 1u)] * (1.0f / 16384.0f);
@@ -129,6 +284,19 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
         float l = left[i] + echo * k.d_return + reverb_channel(0, wet_in) * k.r_return;
         float r = right[i] + echo * k.d_return + reverb_channel(1, wet_in) * k.r_return;
 
+        if (mod_on) modulate(&l, &r);
+        if (corpus_on) {
+            float m = k.c_mix;
+            float cl = corpus_channel(0, l), cr = corpus_channel(1, r);
+            l = l * (1.0f - 0.5f * m) + cl * 2.4f * m;
+            r = r * (1.0f - 0.5f * m) + cr * 2.4f * m;
+        }
+        if (glue_on) {
+            float g = glue_gain(l, r);
+            l *= g;
+            r *= g;
+        }
+
         if (k.f_mode) {
             float ll = dv_svf_lp(&out_filter[0], l), rl = dv_svf_lp(&out_filter[1], r);
             l = k.f_mode < 0 ? ll : l - ll - out_filter[0].q * out_filter[0].band;
@@ -139,12 +307,22 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, float *left, f
     }
 }
 
-/* the mixer at a glance: six track meters and the stereo output */
+/* the mixer at a glance: six track meters and the stereo output; on GLUE a ninth bar hangs from
+   the top, the gain reduction (12 dB full height) */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    for (unsigned t = 0; t < DV_TRACKS + 2u; t++) {
-        int bx = x + (int)t * (w / 8) + (t >= DV_TRACKS ? 6 : 0), bw = w / 8 - 8;
+    int glue_page = dv_machine_page(&DV_MASTER) == 5;
+    unsigned bars = DV_TRACKS + 2u + (glue_page ? 1u : 0u);
+    int slot = w / (int)bars;
+    for (unsigned t = 0; t < bars; t++) {
+        int bx = x + (int)t * slot + (t >= DV_TRACKS ? 6 : 0), bw = slot - 8;
+        if (t == DV_TRACKS + 2u) {
+            int gh = (int)(dv_clampf(glue_gr_db * (1.0f / 12.0f), 0.0f, 1.0f) * (float)(h - 4));
+            dv_rrect(fb, bx, y, bw, h, 3, DV_C_BASE);
+            if (gh > 2) dv_rrect(fb, bx, y, bw, gh, 3, DV_C_TEXT);
+            continue;
+        }
         float level = t < DV_TRACKS ? dv_meter(t) : dv_meter_out(t - DV_TRACKS);
         int bh = (int)(dv_clampf(level * 1.2f, 0.0f, 1.0f) * (float)(h - 4));
         dv_rrect(fb, bx, y, bw, h, 3, DV_C_BASE);
@@ -153,5 +331,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_MASTER = {
-    "MASTER", "MASTER", 100, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual,
+    "MASTER", "MASTER", 100, NPARAM, 6, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual,
 };

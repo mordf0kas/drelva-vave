@@ -73,7 +73,7 @@ int dv_is_playing(void) { return playing; }
 int dv_clock_is_external(void) { return ext_locked; }
 int dv_machine_page(const dv_machine_t *m)
 {
-    for (unsigned t = 0; t < DV_TRACKS; t++)
+    for (unsigned t = 0; t <= DV_TRACKS; t++)       /* the master too */
         if (tracks[t].machine == m) return tracks[t].page;
     return -1;
 }
@@ -168,7 +168,7 @@ static int preset_unpack(const uint8_t *p, unsigned size)
             tracks[t].mix[i] = (int16_t)(v < 0 ? 0 : v > 100 ? 100 : v);
         }
         if (at + 2u * count > size) return 0;
-        if (m && count == m->nparams) {
+        if (m && count <= m->nparams && (count == m->nparams || m == &DV_MASTER)) {   /* the master grows at the end */
             for (unsigned i = 0; i < count; i++) {
                 int v = get16(p, at + 2u * i);
                 m->values[i] = (int16_t)(v < m->params[i].min ? m->params[i].min : v > m->params[i].max ? m->params[i].max : v);

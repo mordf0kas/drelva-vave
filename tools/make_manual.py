@@ -205,7 +205,8 @@ def build():
         ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
         ["10 machines", "Elastico, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
                        "be loaded on any track; each exists once."],
-        ["Master", "Tempo-synced delay, reverb, a one-knob filter and a drive on the stereo mix."],
+        ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
+                   "a one-knob filter and a drive on the stereo mix."],
         ["Presets", "8 slots. A preset holds everything: which machine is on each track, every parameter, the mix, "
                     "the master and the tempo."],
         ["Clock", "Its own tempo (60 to 200 BPM), or it follows incoming MIDI clock."],
@@ -485,21 +486,30 @@ def build():
 
     # ---- 7
     add(Paragraph("7. Master", S["h1"]))
-    add(Table([[[p("Press <b>ARP</b>. The Master works like a track: three pages, four knobs. Only the stereo mix "
+    add(Table([[[p("Press <b>ARP</b>. The Master works like a track: six pages, four knobs. Only the stereo mix "
                    "goes through it; the separate track outputs stay dry."),
                  table([
                      ["Page", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"],
-                     ["DELAY", "TIME 1/16, 1/8, 3/16, 1/4, locked to the tempo", "FEEDBK repeats",
+                     ["DELAY", "TIME 1/16, 1/8, 3/16, 1/4, 3/8, 1/2, locked to the tempo", "FEEDBK repeats",
                       "TONE how dark the repeats get", "RETURN delay level"],
                      ["REVERB", "SIZE", "DAMP", "RETURN reverb level", "-"],
+                     ["MOD", "TYPE Chorus, Flanger, Phaser", "RATE of the sweep", "DEPTH", "MIX 0 is off"],
+                     ["CORPUS", "NOTE the resonator's pitch, C to B", "DECAY from a knock to a long ring",
+                      "BRIGHT how much the upper modes sing", "MIX 0 is off"],
                      ["OUTPUT", "FILTER left of centre closes a low-pass; right opens a high-pass; centre is off",
                       "DRIVE", "PUMP how far each beat ducks every track except the one holding Sismo Box", "-"],
+                     ["GLUE", "AMOUNT threshold, ratio and make-up together", "RELEASE", "CHAOS lets the release wander",
+                      "MIX 0 is off"],
                  ], [18, 27, 24, 27, 24]),
                  Spacer(1, 4),
                  p("What reaches the delay and the reverb is set per track, on its MIX page. With all sends at 0 "
                    "the effects are silent whatever RETURN says. PUMP is the sidechain of a techno mix; it acts on "
                    "the stereo mix only, so the separate track outputs are not ducked. The picture shows the six track meters and, on "
-                   "the right, the left and right output.")],
+                   "the right, the left and right output; on GLUE a last bar hangs from the top: the gain the compressor takes off. "
+                   "The order is delay and reverb, MOD, CORPUS, GLUE, FILTER, DRIVE. CORPUS rings like a struck bar: four "
+                   "modes tuned to NOTE, so the mix picks up a pitch; set NOTE to the key of the song. GLUE is Axiom's "
+                   "chaos compressor on the whole mix: with CHAOS up its release moves on its own, so the pumping breathes "
+                   "instead of repeating.")],
                 picture("master", *PLAY, "b10", "r3.3")]], colWidths=[122 * mm, 48 * mm],
               style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (0, 0), 8)])))
