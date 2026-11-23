@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Textura rebuilt (Diogo: "uma valente merda"): noise through four resonators tuned to a chord on the
+  root (CHORD, TONE breathy to singing, OCTAVE, DRIFT: each voice swells and fades on its own), still
+  pumped by the beat; AIR and CRACKLE on MOTION. The keys move the root, SEQ rolls a new drift. Same
+  id; its old presets load with the new defaults.
 - Master MOD runs only while a track sends to it (and ~90 ms after): with no sends it costs nothing.
   fm1-emu, Drelva OS: ISR time 37.5 % -> 34.6 %. Diogo saw 74 % average on the device.
 - Master MOD (chorus, flanger, phaser) is now a send/return (Diogo: keep the beat out of the chorus).

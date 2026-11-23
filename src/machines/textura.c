@@ -1,118 +1,133 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
-/* Textura: the air around the groove. A band of filtered noise whose colour drifts slowly,
- * a low hum under it and a little crackle on top, all of it breathing with the kick: PUMP
- * pushes the texture down on every beat and RELEASE lets it rise back. It sounds while the
- * transport runs (and while a key is held). A new machine. */
+/* Textura: the haze around the groove, in key. Noise is played through four resonators tuned to a
+ * chord (CHORD) on the root (the keys move it; A by default), so the air itself sings the harmony,
+ * as in dub techno: TONE goes from a breath of coloured noise to singing, almost pure tones; OCTAVE
+ * sets the register. Each of the four voices swells and fades on its own, slowly (DRIFT: how far,
+ * changing every bar or so), so the chord keeps turning without a note ever starting. The whole
+ * haze breathes with the kick: PUMP pushes it down on every beat and RELEASE lets it rise back. AIR
+ * adds hiss above it and CRACKLE dust. SEQ rolls a new drift. It sounds while the transport runs,
+ * fading in and out: nothing starts with a jump. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
 
-enum { COLOR, WIDTH, DRIFT, RATE, PUMP, RELEASE, CRACKLE, HUM, NPARAM };
+#define NVOICE 4
+enum { CHORD, TONE, OCTAVE, DRIFT, PUMP, RELEASE, AIR, CRACKLE, NPARAM };
+static const char *const CHORDS[5] = {"MINOR", "MIN 7", "MIN 9", "SUS", "FIFTHS"};
 static const dv_param_t PARAMS[NPARAM] = {
-    {"COLOR", 0, 100, 68, 0}, {"WIDTH", 0, 100, 45, 0},   {"DRIFT", 0, 100, 40, 0},   {"RATE", 0, 100, 30, 0},
-    {"PUMP", 0, 100, 78, 0},  {"RELEASE", 0, 100, 45, 0}, {"CRACKLE", 0, 100, 18, 0}, {"HUM", 0, 100, 15, 0},
+    {"CHORD", 0, 4, 1, CHORDS}, {"TONE", 0, 100, 60, 0}, {"OCTAVE", 0, 3, 1, 0},      {"DRIFT", 0, 100, 55, 0},
+    {"PUMP", 0, 100, 70, 0},    {"RELEASE", 0, 100, 45, 0}, {"AIR", 0, 100, 20, 0}, {"CRACKLE", 0, 100, 15, 0},
 };
-static const int8_t LAYOUT[2][4] = {{COLOR, WIDTH, DRIFT, RATE}, {PUMP, RELEASE, CRACKLE, HUM}};
+static const int8_t LAYOUT[2][4] = {{CHORD, TONE, OCTAVE, DRIFT}, {PUMP, RELEASE, AIR, CRACKLE}};
 static const char *const PAGES[2] = {"TEXTURE", "MOTION"};
+/* the chord's four voices, in semitones over the root */
+static const int8_t SHAPES[5][NVOICE] = {{0, 7, 12, 15}, {0, 7, 10, 15}, {0, 7, 14, 15}, {0, 7, 12, 17}, {0, 7, 12, 19}};
 
 static int16_t values[NPARAM];
-static volatile uint8_t key_held;
-static struct { float centre_oct, damping, drift_oct, drift_inc, pump, release, crackle, hum; } k;
+static volatile int8_t root = 9;                 /* A */
+static volatile uint8_t reroll;
+static struct { float damping, gain, register_hz, drift, pump, release, air, crackle; } k;
 static struct {
-    float gain, duck, drift_phase, drift_from, drift_to, hum_a, hum_b, click;
-    dv_svf_t band, ring;
+    dv_svf_t res[NVOICE], ring, hiss;
+    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, phase_inc, gain, duck, pink;
     dv_rng_t noise;
 } v;
-static volatile float shown_hz = 1000.0f, shown_duck;
+static volatile float shown_amp[NVOICE], shown_duck;
 
 static void update(void)
 {
-    k.centre_oct = (float)values[COLOR] * 0.065f;                 /* 100 Hz .. 9 kHz */
-    k.damping = 1.3f - (float)values[WIDTH] * 0.0115f;            /* wide and soft .. narrow and whistling */
-    k.drift_oct = (float)values[DRIFT] * 0.02f;                   /* up to +-2 octaves */
-    k.drift_inc = 0.02f * dv_exp2((float)values[RATE] * 0.0664f) / (float)DV_FS;   /* 0.02 .. 2 Hz */
+    float t = (float)values[TONE] * 0.01f;
+    k.damping = 0.30f * dv_exp2(-6.0f * t);                         /* 0.30 breathy .. 0.005 singing */
+    k.gain = 6.0f * dv_exp2(3.0f * t) * k.damping;                  /* narrow bands ring louder: even them out */
+    k.register_hz = 110.0f * (float)(1 << values[OCTAVE]);            /* A2 .. A5, always in key */
+    k.drift = (float)values[DRIFT] * 0.01f;
     k.pump = (float)values[PUMP] * 0.01f;
     k.release = dv_settle_ms(80.0f + (float)values[RELEASE] * 5.0f);
+    k.air = (float)values[AIR] * 0.004f;
     k.crackle = (float)values[CRACKLE] * (float)values[CRACKLE] * 0.004f / (float)DV_FS;   /* up to 40 per second */
-    k.hum = (float)values[HUM] * 0.006f;
 }
 
 static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     v.noise.s = 0x3C6EF372u;
+    for (int i = 0; i < NVOICE; i++) v.amp[i] = v.from[i] = v.to[i] = 0.7f;
+    dv_svf_set(&v.hiss, 6000.0f, 0.7f);
+    dv_svf_set(&v.ring, 3200.0f, 0.12f);
     update();
 }
 
-static void key(int note) { key_held = note >= 0; }
+static void action(void) { reroll = 1; }
+static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
 
 static void step(unsigned s16, float step_len)
 {
-    (void)step_len;
-    if ((s16 & 3u) == 0u) v.duck = 1.0f;       /* every beat pushes the texture down */
+    if ((s16 & 3u) == 0u) v.duck = 1.0f;          /* every beat pushes the haze down */
+    v.phase_inc = 1.0f / (24.0f * step_len);      /* a new drift every bar and a half */
 }
 
 static void render(float *out, unsigned n)
 {
-    float target = dv_is_playing() || key_held ? 1.0f : 0.0f;
-    /* the colour wanders between random points, eased */
-    v.drift_phase += k.drift_inc * (float)n;
-    if (v.drift_phase >= 1.0f) {
-        v.drift_phase -= 1.0f;
-        v.drift_from = v.drift_to;
-        v.drift_to = dv_rng_bipolar(&v.noise);
+    float target = dv_is_playing() ? 1.0f : 0.0f, inv = 1.0f / (float)DV_FS;
+    /* each voice eases from where it is to a new level, all at once, every bar and a half */
+    v.phase += v.phase_inc * (float)n;
+    if (v.phase >= 1.0f || reroll) {
+        v.phase = reroll ? 0.0f : v.phase - 1.0f;
+        reroll = 0;
+        for (int i = 0; i < NVOICE; i++) {
+            v.from[i] = v.amp[i];
+            float r = 0.5f + 0.5f * dv_rng_bipolar(&v.noise);
+            v.to[i] = 1.0f - k.drift * r;                     /* DRIFT 0: all steady */
+        }
     }
-    float ease = v.drift_phase * v.drift_phase * (3.0f - 2.0f * v.drift_phase);
-    float drift = v.drift_from + (v.drift_to - v.drift_from) * ease;
-    float hz = dv_clampf(100.0f * dv_exp2(k.centre_oct + drift * k.drift_oct), 60.0f, 5200.0f);
-    dv_svf_set(&v.band, hz, k.damping);
-    dv_svf_set(&v.ring, dv_clampf(hz * 2.7f, 800.0f, 5200.0f), 0.12f);
-    shown_hz = hz;
+    float ease = v.phase * v.phase * (3.0f - 2.0f * v.phase);
+    for (int i = 0; i < NVOICE; i++) {
+        v.amp[i] = v.from[i] + (v.to[i] - v.from[i]) * ease;
+        float hz = k.register_hz * dv_exp2((float)(root - 9 + SHAPES[values[CHORD]][i]) * (1.0f / 12.0f));
+        if (hz > 5000.0f) hz = 5000.0f;
+        dv_svf_set(&v.res[i], hz, k.damping);
+        shown_amp[i] = v.amp[i];
+    }
+    (void)inv;
     for (unsigned i = 0; i < n; i++) {
-        float noise = dv_rng_bipolar(&v.noise);
-        dv_svf_lp(&v.band, noise);
-        float air = v.band.band * (0.35f + 0.5f * k.damping);     /* narrow bands ring louder: even them out */
-
-        /* crackle: rare impulses of random size ringing in a bright resonator */
+        float white = dv_rng_bipolar(&v.noise);
+        v.pink += (white - v.pink) * 0.25f;                     /* a softer noise into the resonators */
+        float haze = 0.0f;
+        for (int o = 0; o < NVOICE; o++) {
+            dv_svf_lp(&v.res[o], v.pink);
+            haze += v.res[o].band * v.amp[o];
+        }
+        haze *= k.gain;
+        float lowpart = dv_svf_lp(&v.hiss, white);
+        float hiss = (white - lowpart - v.hiss.q * v.hiss.band) * k.air;
         float impulse = 0.0f;
         if ((float)(dv_rng_u32(&v.noise) >> 8) * (1.0f / 16777216.0f) < k.crackle) impulse = dv_rng_bipolar(&v.noise) * 2.0f;
         dv_svf_lp(&v.ring, impulse);
-        float click = v.ring.band * 0.7f;
-
-        v.hum_a += 98.0f / (float)DV_FS;                          /* G2 and a slightly flat fifth above */
-        v.hum_b += 146.4f / (float)DV_FS;
-        if (v.hum_a >= 1.0f) v.hum_a -= 1.0f;
-        if (v.hum_b >= 1.0f) v.hum_b -= 1.0f;
-        float hum = (dv_sin(v.hum_a) + 0.5f * dv_sin(v.hum_b)) * k.hum;
-
         v.duck *= k.release;
-        v.gain += (target - v.gain) * 0.0008f;                    /* fades in and out in about 30 ms */
-        out[i] = dv_softclip((air + click + hum) * (1.0f - v.duck * k.pump) * v.gain);
+        v.gain += (target - v.gain) * 0.0002f;                  /* fades in and out over about 120 ms */
+        out[i] = dv_softclip((haze * (1.0f - v.duck * k.pump) + hiss + v.ring.band * 0.5f) * v.gain);
     }
     shown_duck = v.duck * k.pump;
 }
 
-/* the band on a 60 Hz .. 6 kHz axis: where it sits, how wide it is, how far it is pushed down */
+/* the four voices of the chord, low to high: a column each, as tall as it is loud, narrower as TONE
+   sings; all of them pushed down with the pump */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    float hz = shown_hz, oct = 0.0f;
-    while (hz > 120.0f) { hz *= 0.5f; oct += 1.0f; }
-    oct += hz / 60.0f - 1.0f;                                      /* octaves above 60 Hz, roughly */
-    float centre = oct / 6.6f * 34.0f, spread = 2.0f + (1.3f - k.damping) * -7.0f + 9.0f;
-    float open = 1.0f - shown_duck;
-    for (int i = 0; i < 34; i++) {
-        float d = ((float)i - centre) / spread;
-        float shape = 1.0f / (1.0f + d * d * d * d);
-        float shimmer = 1.0f + 0.08f * shape * dv_sin(dv_ui_time() * (0.31f + 0.017f * (float)i) + (float)i * 0.37f);
-        int bh = 3 + (int)(shape * open * shimmer * (float)(h - 6));
+    float open = 1.0f - shown_duck, sing = (float)values[TONE] * 0.01f;
+    int col = w / NVOICE, bw = (int)((float)(col - 8) * (1.0f - 0.6f * sing)) + 6;
+    for (int i = 0; i < NVOICE; i++) {
+        float shimmer = 1.0f + 0.06f * dv_sin(dv_ui_time() * (0.23f + 0.05f * (float)i) + (float)i * 0.4f);
+        int bh = 4 + (int)(shown_amp[i] * open * shimmer * (float)(h - 8));
         if (bh > h) bh = h;
-        dv_rrect(fb, x + i * 6, y + h - bh, 4, bh, 2, shape > 0.6f ? DV_C_LIME : shape > 0.15f ? DV_C_DEEP : DV_C_LINE);
+        int cx = x + i * col + (col - bw) / 2;
+        dv_rrect(fb, cx, y + h - bh, bw, bh, 4, dv_mix565(DV_C_DEEP, DV_C_LIME, shown_amp[i] * open));
+        dv_fill(fb, cx, y + h - bh, bw, 2, DV_C_TEXT);
     }
-    (void)w;
 }
 
 const dv_machine_t DV_TEXTURA = {
-    "TEXTURA", "TEXTUR", 7, NPARAM, 2, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, 0, key, visual, 0,
+    "TEXTURA", "TEXTUR", 7, NPARAM, 2, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, action, key, visual, 0,
 };

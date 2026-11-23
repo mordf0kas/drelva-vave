@@ -529,14 +529,15 @@ def build():
                  "<b>Picture:</b> one ring per voice with its four oscillators going round. <b>Keys:</b> set the pitch."]))
 
     add(machine("Textura", "textura", PLAY + ["b4", "r3.3"],
-                "The air around the groove: a band of noise whose colour drifts, a low hum and some crackle, all "
-                "pushed down on every beat and rising back, so it breathes with the kick.",
-                [["TEXTURE", "COLOR where the band sits, low to high", "WIDTH wide and soft to narrow and whistling",
-                  "DRIFT how far the colour wanders", "RATE how fast"],
+                "The haze around the groove, in key: noise played through four resonators tuned to a chord, so "
+                "the air sings the harmony, as in dub techno. Each voice swells and fades slowly on its own, and the "
+                "whole haze is pushed down on every beat and rises back, so it breathes with the kick.",
+                [["TEXTURE", "CHORD Minor, Min 7, Min 9, Sus, Fifths", "TONE breathy noise to singing tones",
+                  "OCTAVE the register, A2 to A5", "DRIFT how far the voices swell and fade"],
                  ["MOTION", "PUMP how far each beat pushes it down", "RELEASE how slowly it comes back",
-                  "CRACKLE", "HUM"]],
-                ["It sounds while the transport runs, and while a key is held. <b>Picture:</b> the band, low to "
-                 "high, sinking on each beat."]))
+                  "AIR hiss on top", "CRACKLE dust"]],
+                ["The keys move the root (A by default). SEQ rolls a new drift. It sounds while the transport runs. "
+                 "<b>Picture:</b> the four voices of the chord, as tall as they are loud, sinking on each beat."]))
     add(PageBreak())
 
     # ---- 7
