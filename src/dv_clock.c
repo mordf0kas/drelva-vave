@@ -153,17 +153,27 @@ int dv_clock_begin(int bpm)
     return flags;
 }
 
+/* Audio the platform could not render in time (an overrun that swallowed a whole half buffer): the
+ * codec played on, so our time moves on by as much and the steps that fell inside it are owed. Without
+ * this the samples we count fall behind the master's and the grid drifts each time the CPU peaks. */
+void dv_clock_skip(uint32_t samples)
+{
+    now += samples;
+    if (playing) to_next_step -= (float)samples;
+}
+
 unsigned dv_clock_chunk(unsigned left, int *step)
 {
     unsigned n = left;
     *step = 0;
     if (playing) {
-        if (to_next_step < 1.0f) {
+        while (to_next_step < 1.0f && *step < 16) {   /* several only after dv_clock_skip */
             last_step_at = block_start + block_pos;
             int_steps++;
-            *step = 1;
-            to_next_step += step_len_now;
+            (*step)++;
+            to_next_step += step_len_now > 1.0f ? step_len_now : 1.0f;
         }
+        if (to_next_step < 1.0f) to_next_step = 1.0f;
         if ((float)n > to_next_step) n = (unsigned)to_next_step;
         if (n == 0) n = 1;
         to_next_step -= (float)n;

@@ -91,9 +91,10 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     /* every other 2 s: where the time goes, the six tracks and the master (FX), in percent */
     if (dv_part_load(0) >= 0 && ((int)(dv_ui_time() * 0.5f) & 1)) {
         p = load;
-        for (unsigned i = 0; i <= DV_TRACKS; i++) {
-            p = put(p, i < DV_TRACKS ? "" : "FX"); p = put_number(p, (unsigned)dv_part_load(i));
-            if (i < DV_TRACKS) p = put(p, " ");
+        for (unsigned i = 0; i <= DV_LIVE; i++) {      /* tracks 1 to 4, then FX */
+            unsigned part = i < DV_LIVE ? i : DV_TRACKS;
+            p = put(p, i < DV_LIVE ? "" : "FX"); p = put_number(p, (unsigned)dv_part_load(part));
+            if (i < DV_LIVE) p = put(p, " ");
         }
     }
     *p = 0;

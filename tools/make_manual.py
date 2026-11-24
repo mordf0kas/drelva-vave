@@ -138,7 +138,7 @@ class Panel(Flowable):
         box(300, 44, 236, 236, 20, colors.HexColor("#1b1f25"), INK)
         text(418, 150, "SCREEN", 7, "Michroma", colors.white)
         text(418, 172, "240 x 240", 5.5, "Helvetica", colors.HexColor("#aab3bf"))
-        knobs = [(105, 100, "MASTER", "volume"), (215, 100, "SELECT", "track / preset slot"),
+        knobs = [(105, 100, "MASTER", "volume"), (215, 100, "SELECT", "page / preset slot"),
                  (105, 205, "PRESETS", "track level"), (215, 205, "ALGORITHM", "tempo")]
         knobs += [(610 + i * 104, 100, f"KNOB {i + 1}", f"parameter {i + 1}") for i in range(4)]
         for x, y, name, does in knobs:
@@ -147,8 +147,8 @@ class Panel(Flowable):
             c.circle(x * k, self.height - y * k, 22 * k, stroke=1, fill=1)
             text(x, y - 32, name, 5, "Helvetica", DIM)
             text(x, y + 40, does, 5.8, "Helvetica-Bold", LIME)
-        buttons = [(72, 268, 82, 38, "OCT-", "page back"), (170, 268, 82, 38, "OCT+", "page on")]
-        for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], [f"track {n}" for n in range(1, 7)])):
+        buttons = [(72, 268, 82, 38, "OCT-", "track back"), (170, 268, 82, 38, "OCT+", "track on")]
+        for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO"], [f"track {n}" for n in range(1, 5)])):
             buttons.append((582 + i * 63, 174, 54, 48, name, does))
         for i, (name, does) in enumerate(zip(["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"],
                                              ["mute (hold)", "presets", "master", "action", "start/stop", "machine"])):
@@ -204,12 +204,12 @@ def build():
 
     # ---- 1
     add(Paragraph("1. What it is", S["h1"]))
-    add(p("Drelva Vave turns the FM-1 into a six-track techno instrument. Each track holds one <b>machine</b>: a "
+    add(p("Drelva Vave turns the FM-1 into a four-track techno instrument. Each track holds one <b>machine</b>: a "
           "sound engine with its own sequencer or pattern, playing by itself in time with the clock. You shape it "
           "with the four knobs under the screen, one page of four parameters at a time."))
     add(table([
         ["Part", "What it does"],
-        ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
+        ["4 tracks", "One machine each. Four, so the clock never drifts and the sound never stutters, whatever you turn. Every track has its own level, mute, and sends to the delay and the reverb."],
         ["12 machines", "Bleeps, Elastico, Fabrica, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
@@ -220,13 +220,13 @@ def build():
         ["USB audio", DEVICE + "Each track on its own channel, dry, plus the stereo mix with the effects."],
     ], [28, 142]))
     add(Spacer(1, 4))
-    add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, "
-          "6 Perc Box. Bleeps, Fabrica, Mini Atlantis, Mini Axiom, Prisma and Stab Box are not on a track at first; load them where you want them "
+    add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine. Bleeps, Fabrica, "
+          "Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
           "<b>BREAKS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts after "
           "3 s; the choice is kept, and each OS has its own presets, settings and machines. BREAKS starts at 86 "
-          "BPM with its own six machines: 1 Breaks, 2 Reese, 3 Atmos, 4 Hoover, 5 Keys, 6 FX (section 7). "
+          "BPM with its own six machines: 1 Breaks, 2 Reese, 3 Atmos, 4 Hoover; Keys and FX load from REC (section 7). "
           "None of them is shared with DRELVA VAVE."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
@@ -242,10 +242,10 @@ def build():
     add(table([
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
-        ["FX SCL ENV LFO EDIT GLO", "Select track 1 to 6. With HOME held: mute or unmute that track.", "-"],
+        ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter; EDIT and GLO do nothing.)", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
-        ["SELECT", "Step through tracks 1 to 6, Master, System.", "Pick the slot, 1 to 8"],
-        ["OCT- / OCT+", "Previous / next page of what is selected.", "OCT- closes; OCT+ loads the slot"],
+        ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
+        ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
         ["KNOB 1 to 4", "The four parameters shown on the page. Turn fast to move in bigger steps.", "the same"],
         ["ALGORITHM", "Tempo, 60 to 200 BPM. Does nothing while an outside clock is followed.", "the same"],
         ["PRESETS", "Level of the selected track.", "the same"],
@@ -266,7 +266,7 @@ def build():
                      "means it is following an outside clock and the number is the measured tempo. After a preset is "
                      "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY."],
         ["Four bars", "The beat. The lit bar is the current quarter of the bar."],
-        ["1 to 6", "The tracks. Filled: selected. The small bar is its level meter. <b>M</b>: muted. All six outlined "
+        ["1 to 4", "The tracks. Filled: selected. The small bar is its level meter. <b>M</b>: muted. All four outlined "
                    "in green: Master or System is selected."],
         ["Picture", "The machine's own display: its pattern and where it is playing."],
         ["Page line", "Page name, one mark per page (the lit one is where you are), and the track's level."],
@@ -279,15 +279,16 @@ def build():
     add(table([
         ["To", "Do this"],
         ["Start", "Press PLAY. All machines start together on step 1."],
-        ["Work on a track", "Press its button (FX = 1 ... GLO = 6) or turn SELECT."],
-        ["Change the sound", "Turn KNOB 1 to 4. OCT+ and OCT- move through the machine's pages."],
+        ["Work on a track", "Press its button (FX = 1 ... LFO = 4), or OCT- / OCT+ for the one before or after."],
+        ["Change the sound", "Turn KNOB 1 to 4. SELECT moves through the machine's pages."],
         ["Mute", "Hold HOME and press the track's button. Again to unmute."],
         ["Set a level", "Turn PRESETS for the selected track, or use LEVEL on its MIX page."],
         ["Change tempo", "Turn ALGORITHM."],
         ["Get a new pattern", "Press SEQ on Elastico, Mini Atlantis or Sismo Box. On Phrase Box and Stab Box, SEQ fires a hit."],
         ["Change key", "Select a melodic track and press a key. The first C (eighth key from the left) is the "
                        "pattern as written; other keys move it up or down by semitones. (On the two "
-                       "STAGE pages of Elastico and Mini Atlantis the white keys pick a stage instead.)"],
+                       "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
+                       "Stab Box and Bleeps the keys edit the steps.)"],
     ], [38, 132]))
     add(Spacer(1, 4))
     add(note("Each machine keeps what it is doing when you look at another track. Knobs only ever act on what the "
@@ -295,7 +296,7 @@ def build():
 
     # ---- 5
     add(Paragraph("5. The MIX page and loading machines", S["h1"]))
-    add(Table([[[p("After a track's own pages come <b>FILTER</b> and <b>MIX</b>, the same on all six. FILTER: "
+    add(Table([[[p("After a track's own pages come <b>FILTER</b> and <b>MIX</b>, the same on all four. FILTER: "
                    "TYPE (Off, Low, High, Band, Notch), CUTOFF (20 Hz to 20 kHz), RESO. It filters the machine before "
                    "its level, so the USB track output is filtered too; Off costs nothing. MIX:"),
                  table([
@@ -315,7 +316,7 @@ def build():
                    "<b>change places</b>: the other track gets the machine you had. Nothing is lost, and every "
                    "machine keeps its settings while it is not on a track."),
                  p("Order on the dial: NONE, ELAST, ATLANT, PERC, PHRASE, SISMO, STAB, SWARM, TEXTUR.")],
-                picture("mix", *PLAY, "b4", "b1", "b1", "r2")]], colWidths=[122 * mm, 48 * mm],
+                picture("mix", *PLAY, "b4", "e0:20", "r2")]], colWidths=[122 * mm, 48 * mm],
               style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (0, 0), 8)])))
     add(PageBreak())
@@ -324,7 +325,7 @@ def build():
     add(Paragraph("6. The machines", S["h1"]))
     add(p("In alphabetical order. Each table lists the pages in the order OCT+ reaches them; MIX always comes after."))
 
-    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b1", "b1", "e5:-6"] + ["b0"] * 5 + ["r3.3"],
+    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b13", "e0:-8", "b13"] + ["r3.3"],
                 "Techno bleeps, from the Drelvarom program. A pure sine that drops onto each note from up to two "
                 "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
                 "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
@@ -347,8 +348,7 @@ def build():
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
                 "so the pitch leaves the note smoothly instead of jumping, and the level fades in over SOFT: "
-                "that is why it does not click. It is played by an eight-stage sequencer in the manner of the "
-                "ML-185.",
+                "that is why it does not click. It is played by two notes on sixteen steps, edited on the keys.",
                 [["ELASTIC", "STRETCH how far the pitch swings, in semitones; negative swings down first",
                   "SPEED how fast the spring swings", "DAMP how soon it comes to rest", "FLEX how much the swing "
                   "also opens the tone"],
@@ -356,35 +356,26 @@ def build():
                  ["SHAPE", "SOFT attack, from sharp to 60 ms", "DECAY", "RESO", "GLIDE between notes"],
                  ["MOVE", "DRIFT slow change of FM amount and filter", "RATE of the drift: 4, 8, 16 or 32 bars",
                   "TUNE semitones", "-"],
-                 ["STAGE", "STAGE which stage you are editing, 1 to 8", "PITCH semitones, -12 to +24",
-                  "PULSES how long the stage lasts, 1 to 8", "GATE Rest, Single, Multi, Hold"],
-                 ["STAGE 2", "STAGE", "SLIDE the note glides in without a new attack", "ACCENT a harder pluck",
-                  "SKIP the stage is passed over"],
-                 ["SEQ", "LAST how many stages play, 1 to 8", "MODE Fwd, Rev, Pend, Random, Drunk",
-                  "DIV a pulse is 1/16, 1/8 or 1/4", "GATE note length, % of a pulse"],
-                 ["GEN", "SCALE Parker, minor, Phrygian, pentatonic, octaves", "OCTS 1 or 2",
-                  "SLIDE % chance per stage", "ACCENT% chance per stage"]],
-                ["<b>Gate modes.</b> REST: silent for all its pulses. SINGLE: one note on the first pulse. MULTI: "
-                 "a note on every pulse. HOLD: one note held through all the pulses.",
-                 "<b>MODE.</b> FWD 1 to LAST. REV backwards. PEND there and back. RANDOM any stage. DRUNK mostly "
-                 "forward, sometimes staying or stepping back.",
-                 "<b>Keys.</b> On the STAGE pages the first eight white keys pick the stage to edit. On every "
-                 "other page the keys transpose. <b>SEQ</b> rolls a whole new pattern using the GEN page; it "
-                 "replaces all eight stages, which you can then edit. Presets keep the stages. The PARKER scale "
-                 "is mostly the root, with the odd octave, fifth, flat seventh and flat third: a figure rather "
-                 "than a tune."]))
-    add(note("<b>Reading the picture.</b> Eight columns, one per stage. Left of each: the pitch slider (a white "
-             "cap is an accent). Right: eight lamps, the first pulse at the bottom; lit lamps are the stage's "
-             "pulses, bright where a note starts, joined for HOLD, hollow for REST. A line under a stage is a "
-             "SLIDE. Greyed stages are skipped or beyond LAST. The frame marks the stage being edited; the "
-             "white lamp is the pulse playing now, and the cap of the playing stage rides the spring.", PAPER_LIME))
+                 ["NOTES", "INTERVAL of NOTE 2 above NOTE 1, -12 to +24 semitones", "LENGTH steps that play, 1 to 16",
+                  "DIV a step is 1/16, 1/8 or 1/4", "GATE note length, % of a step"]],
+                ["<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the sixteen "
+                 "steps; the first three black keys choose what a white key switches: NOTE 1 (the root), NOTE 2 "
+                 "(the root plus INTERVAL) or ACCENT (a harder pluck of the spring); the fourth CLEARs that layer. "
+                 "A step plays one note: switching NOTE 2 on a NOTE 1 step changes it. The keys light the chosen "
+                 "layer's steps, the step playing blinks through. TUNE moves both notes.",
+                 "<b>SEQ</b> rolls a new figure: five to seven hits, mostly the root, the second note once or "
+                 "twice, an accent on the downbeat. Edit it afterwards; presets keep the steps."]))
+    add(note("<b>Reading the picture.</b> Sixteen columns, one per step: the lower lamp is NOTE 1, the upper "
+             "NOTE 2. White: an accent, or the step playing (marked underneath too); its lamp rides the spring. "
+             "Greyed: past LENGTH. Dots under every fourth step mark the beats.", PAPER_LIME))
     add(Spacer(1, 4))
     add(note("<b>Starting points.</b> Rubber: STRETCH 9, SPEED 45, DAMP 40. Slow wobble under the beat: SPEED 15, "
              "DAMP 20. A tight zip: STRETCH 18, SPEED 80, DAMP 75. Falling instead of rising: negative STRETCH. "
-             "For a figure that never repeats with the bar, set LAST to 5 or 7.", PAPER_LIME))
+             "For a figure that slides against the bar, set LENGTH to 7 or 13. INTERVAL 12 is the octave jump; "
+             "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b1", "b1", "e5:-5"] + ["b0"] * 7 + ["r3.3"],
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r3.3"],
                 "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
                 "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
                 "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
@@ -402,7 +393,7 @@ def build():
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b1", "b1", "e5:-4"] + ["b0"] * 9 + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -435,7 +426,7 @@ def build():
              "white lamp is the pulse playing now.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Perc Box", "perc", PLAY + ["b7", "r3.3"],
+    add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["r3.3"],
                 "Hat, clap and a metallic FM perc in one track. Each has its own Euclidean pattern: HITS are spread "
                 "as evenly as 16 steps allow, and ROTATE turns the pattern round the bar.",
                 [["HAT", "HITS 0 to 16", "ROTATE 0 to 15", "DECAY", "OPEN how long the off-beat hats ring"],
@@ -449,7 +440,7 @@ def build():
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 
-    add(machine("Phrase Box", "phrase", PLAY + ["b6", "r6.3"],
+    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["r6.3"],
                 "Counts phrases and plays a transition at every phrase line: a build before it, a hit on it, a fall "
                 "after it. Leave it running and the track marks its own sections.",
                 [["PHRASE", "PHRASE length in steps: 16, 32, 64, 128, 256", "FX which transition", "LEAD how many "
@@ -473,7 +464,7 @@ def build():
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
                  "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
-    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b1", "b1", "e5:-3", "b0", "b0", "b0", "b0", "b0", "r3.3"],
+    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["r3.3"],
                 "The Axiom plugin's voice made small: two wavetable oscillators reading twelve of Axiom's tables "
                 "at the same position, a wave folder, a resonant low-pass with its own envelope and a modal "
                 "resonator (the first three modes of a struck bar, tuned to the note). It plays its own "
@@ -491,7 +482,7 @@ def build():
                  "<b>Picture:</b> the wave as it sounds now (it moves with MOVE) and the line, one bar per step, "
                  "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root."]))
 
-    add(machine("Prisma", "prisma", PLAY + ["b4", "b1", "b1", "e5:-2", "b0", "b0", "b0", "b0", "r3.3"],
+    add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
                 "line, like Mini Axiom. Not on a track at switch-on; load it with REC (the MACHINE menu).",
@@ -509,7 +500,7 @@ def build():
                  "<b>Picture:</b> a trace of the sound as it is and the line. <b>SEQ:</b> a new seed. "
                  "<b>Keys:</b> move the root."]))
 
-    add(machine("Stab Box", "stab", PLAY + ["b4", "b1", "b1", "e5:-1", "b0", "b0", "b0", "r3.3"],
+    add(machine("Stab Box", "stab", PLAY + ["b4", "b13", "e0:-1", "b13"] + ["r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
                 "Not on a track at switch-on; load it with REC (the MACHINE menu). It wants the delay: turn up DELAY on its MIX page.",
                 [["CHORD", "CHORD Min, Min7, Min9, Dub, Sus4, 5th, Min11", "RHYTHM Off, Dub, Push, 3/16, One, Man "
@@ -588,14 +579,14 @@ def build():
                  ["RIFF", "SEED (SEQ: the next)", "HITS in two bars", "DECAY", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
                 ["<b>Keys:</b> move the root."]))
-    add(machine("Keys", "brk_keys", PLAY + ["b6", "r3.3"],
+    add(machine("Keys", "brk_keys", PLAY + ["b4", "b13", "e0:2", "b13"] + ["r3.3"],
                 "A dark FM electric piano: four voices with a tine that rings briefly, minor chords comping off the "
                 "beat on a slow minor progression, swaying with a tremolo.",
                 [["PIANO", "TONE", "TINE", "DECAY", "TREMOLO"],
                  ["COMP", "CHORD Min 7, Min 9, Min 11, Sus 4", "SEED (SEQ: the next)", "HITS in two bars", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
                 ["<b>Keys:</b> move the root."]))
-    add(machine("FX", "brk_fx", PLAY + ["b7", "r6.3"],
+    add(machine("FX", "brk_fx", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
                 "The sound design between the breaks: a noise riser over the last bars of every phrase that drops "
                 "away on the one, a dark wind under it, and laser zaps on random off-beats.",
                 [["FX", "RISE bars of riser", "PHRASE 4, 8 or 16 bars", "WIND", "ZAPS how often"],
@@ -619,13 +610,13 @@ def build():
                      ["GLUE", "AMOUNT threshold, ratio and make-up together", "RELEASE", "CHAOS lets the release wander",
                       "MIX 0 is off"],
                      ["LFO 1 to 4", "SHAPE Sine, Tri, Saw, Square, S&H, Drunk", "RATE 1/16 to 32 bars, locked to the tempo",
-                      "DEPTH", "TARGET a knob of tracks 1 to 6 (T2 CUTOFF), or OFF; turning it lists them"],
+                      "DEPTH", "TARGET a knob of tracks 1 to 4 (T2 CUTOFF), or OFF; turning it lists them"],
                      ["EVOLVE", "EVOLVE the chance, each bar, that an LFO changes on its own", "SEED", "-", "-"],
                  ], [18, 27, 24, 27, 24]),
                  Spacer(1, 4),
                  p("What reaches the delay, the reverb and MOD is set per track, on its MIX page. With all sends at 0 "
                    "the effects are silent whatever RETURN says. PUMP is the sidechain of a techno mix; it acts on "
-                   "the stereo mix only, so the separate track outputs are not ducked. The picture shows the six track meters and, on "
+                   "the stereo mix only, so the separate track outputs are not ducked. The picture shows the four track meters and, on "
                    "the right, the left and right output; on GLUE a last bar hangs from the top: the gain the compressor takes off. "
                    "The order is delay and reverb, MOD, CORPUS, GLUE, FILTER, DRIVE. CORPUS rings like a struck bar: four "
                    "modes tuned to NOTE, so the mix picks up a pitch; set NOTE to the key of the song. GLUE is Axiom's "
@@ -661,11 +652,11 @@ def build():
 
     # ---- 9
     add(Paragraph("10. System settings", S["h1"]))
-    add(p("Press <b>ARP twice</b> (once for Master, again for System), or turn SELECT all the way right. These "
+    add(p("Press <b>ARP twice</b> (once for Master, again for System), or press OCT+ past track 4. These "
           "settings belong to the instrument, not to a preset. They are written to memory when you leave System."))
     add(Table([[captioned(picture("system1", "b10", "b10", "r0.5", size=52 * mm), "CLOCK"),
-                captioned(picture("system2", "b10", "b10", "b1", "r0.5", size=52 * mm), "LINK"),
-                captioned(picture("system3", "b10", "b10", "b1", "b1", "r0.5", size=52 * mm), "PANEL")]],
+                captioned(picture("system2", "b10", "b10", "e0:1", "r0.5", size=52 * mm), "LINK"),
+                captioned(picture("system3", "b10", "b10", "e0:2", "r0.5", size=52 * mm), "PANEL")]],
               colWidths=[56 * mm] * 3))
     add(Spacer(1, 6))
     add(table([
@@ -730,11 +721,11 @@ def build():
         ["USB OUT", "Inputs", "Carries"],
         ["STEREO", "2", "The stereo mix with the Master effects, as the headphone output plays it."],
         ["TRACKS", "4", "Tracks 1 to 4, mono, after the track's level and mute, without delay, reverb, filter or "
-                        "drive. Tracks 5 and 6 are only in the headphone output."],
+                        "drive."],
     ], [22, 18, 130]))
     add(Spacer(1, 4))
     add(p("The channels follow the tracks, not the machines: if you load another machine on track 3, channel 3 "
-          "carries it. All six tracks as separate inputs need a new USB layout; that is planned, not done."))
+          "carries it. The four tracks as separate inputs use the four-stem USB mode."))
     add(p("On Windows a device with more than two channels usually needs an ASIO layer for Ableton Live to see "
           "them all (ASIO4ALL or FlexASIO). How many channels Windows accepts from the FM-1 without a driver is "
           "not known yet."))
@@ -744,12 +735,12 @@ def build():
     add(table([
         ["Printed on the FM-1", "Drelva Vave", "Printed on the FM-1", "Drelva Vave"],
         ["PLAY", "Start / stop", "KNOB 1 to 4", "Page parameters"],
-        ["FX", "Track 1", "SELECT", "Track / preset slot"],
+        ["FX", "Track 1", "SELECT", "Page / preset slot"],
         ["SCL", "Track 2", "ALGORITHM", "Tempo"],
         ["ENV", "Track 3", "PRESETS", "Track level"],
         ["LFO", "Track 4", "MASTER", "Volume"],
-        ["EDIT", "Track 5", "OCT-", "Page back / close presets"],
-        ["GLO", "Track 6", "OCT+", "Page on / load preset"],
+        ["EDIT", "-", "OCT-", "Track back / close presets"],
+        ["GLO", "-", "OCT+", "Track on / load preset"],
         ["HOME + track", "Mute", "SAVE", "Presets / store"],
         ["ARP", "Master, then System", "SEQ", "New pattern / hit"],
         ["REC", "Machine menu", "Keys", "Transpose / gate"],

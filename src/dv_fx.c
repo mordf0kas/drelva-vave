@@ -367,10 +367,11 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
         return;
     }
     int glue_page = page == 5;
-    unsigned bars = DV_TRACKS + 2u + (glue_page ? 1u : 0u);
+    unsigned bars = DV_LIVE + 2u + (glue_page ? 1u : 0u);   /* tracks 1-4, L R, gain reduction */
     int slot = w / (int)bars;
-    for (unsigned t = 0; t < bars; t++) {
-        int bx = x + (int)t * slot + (t >= DV_TRACKS ? 6 : 0), bw = slot - 8;
+    for (unsigned b = 0; b < bars; b++) {
+        unsigned t = b < DV_LIVE ? b : b - DV_LIVE + DV_TRACKS;   /* a track, or DV_TRACKS + channel */
+        int bx = x + (int)b * slot + (b >= DV_LIVE ? 6 : 0), bw = slot - 8;
         if (t == DV_TRACKS + 2u) {
             int gh = (int)(dv_clampf(glue_gr_db * (1.0f / 12.0f), 0.0f, 1.0f) * (float)(h - 4));
             dv_rrect(fb, bx, y, bw, h, 3, DV_C_BASE);

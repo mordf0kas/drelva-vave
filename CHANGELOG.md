@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- MIDI clock drift on the device (Diogo, 2026-11-24: drift with outside machines, worst while turning
+  knobs or switching tracks on). Two causes, both fixed. (1) The platform stamped each clock tick from
+  the moment the core read it, so the time spent rendering the first block of a half (more with more
+  tracks, more while a knob turned) leaked into every stamp; ticks are now placed against the
+  estimated edge of the half buffer, plus 64 samples for the second block, and a tick that came after
+  the block's start waits for the next block. (2) An overrun long enough to swallow a whole half buffer
+  (the DMA flag merges two halves) made the core's sample count fall behind the master; the ISR now
+  counts the lost halves from the timer and passes them to `dv_clock_skip`, which moves the time and
+  the step grid on (owed steps fire at once). `tools/clock_test.mjs` gained overrun cases: with 1-5 %
+  of halves lost the steps stay within about ±4 ms of the master (±57 ms before).
+- Four tracks play, not six (Diogo: four, but flawless). `DV_LIVE` = 4: tracks 5 and 6 stay empty (kept
+  in the data so presets and USB keep their shape; a six-track preset drops them), their machines
+  are free to load on 1-4. Switch-on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine; Breaks: 1
+  Breaks, 2 Reese, 3 Atmos, 4 Hoover. The track strip, SYSTEM's load line and the master's meters
+  show four. fm1-emu, Drelva OS: ISR time 34.6 % -> 29.6 %, LATE 0.
+- Navigation (Diogo asked): SELECT turns the pages; OCT- / OCT+ step through the tracks (1 to 4, then
+  MASTER and SYSTEM). In the MACHINE and PRESETS menus SELECT, OCT- and OCT+ keep their jobs.
+- Elastico: a simpler sequencer (Diogo: "uma, duas notas"). Two notes on sixteen steps instead of the
+  eight ML-185 stages: each step is off, NOTE 1 or NOTE 2 (INTERVAL above, default the octave), with or
+  without ACCENT. The keys are the step editor on every page, as on Perc Box (white: steps; black:
+  NOTE 1, NOTE 2, ACCENT, CLEAR), lit with the playing step blinking. New NOTES page: INTERVAL, LENGTH
+  (1-16), DIV, GATE. SEQ rolls a two-note figure. The voice is unchanged. Elastico's parameters
+  changed, so its part of older presets loads with the new defaults.
 - Device audio load, from Diogo's SYSTEM photo (tracks 11 20 5 9 5 2 FX13, peak 98 %, LATE 2987, tracks
   2-6 muted, Mini Axiom on 2): a muted track that has faded out is no longer rendered (its sequencer
   still steps), and every track's gain ramps over the block (no click on mute or level). Mini Axiom

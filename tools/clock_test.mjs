@@ -4,6 +4,7 @@
 //   even      every tick late by a random 0..J ms (a USB or TRS clock with jitter)
 //   ble       ticks gathered into Bluetooth connection events every I ms, all arriving together;
 //             with timestamps (the platform passes each tick's own send time) and without
+//   overruns  the device lost a half buffer now and then (dv_clock_skip); the grid must not drift
 //   usage: node tools/clock_test.mjs [bpm] [seconds]
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,7 +15,7 @@ const bpm = Number(process.argv[2] || 134), seconds = Number(process.argv[3] || 
 const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const FS = 44100, BLOCK = 64;
 
-async function run(mode, param, stamped, drop = 0, slip = 0) {
+async function run(mode, param, stamped, drop = 0, slip = 0, lose = 0) {
   const stub = new Proxy({}, { get: () => () => 0 });
   const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
   const ex = instance.exports;
@@ -44,6 +45,11 @@ async function run(mode, param, stamped, drop = 0, slip = 0) {
       if (!started) { ex.web_midi_late(0xFA, ago); started = true; }
       ex.web_midi_late(0xF8, ago);
     }
+    if (lose && sample > 2 * FS && rand() < lose) {   // an overrun on the device: a half buffer (128) never rendered
+      ex.web_clock_skip(128);
+      sample += 128;
+      continue;
+    }
     ex.web_render_block();
     sample += BLOCK;
     const s = ex.web_last_step();
@@ -64,11 +70,13 @@ async function run(mode, param, stamped, drop = 0, slip = 0) {
 }
 
 const cases = [["even", 0, 0], ["even", 10, 0], ["even", 20, 0], ["ble", 15, 0], ["ble", 30, 0], ["ble", 45, 0],
-               ["ble", 15, 1], ["ble", 30, 1], ["ble", 45, 1], ["ble", 90, 1], ["even", 1, 0, 0, 3]];
+               ["ble", 15, 1], ["ble", 30, 1], ["ble", 45, 1], ["ble", 90, 1], ["even", 1, 0, 0, 3],
+               ["even", 1, 1, 0, 0, 0.01], ["even", 1, 1, 0, 0, 0.05], ["ble", 30, 1, 0, 0, 0.05]];
 console.log(`${bpm} BPM, ${seconds} s`);
-for (const [m, p, st, drop, slip] of cases) {
-  const r = await run(m, p, st, drop || 0, slip || 0);
+for (const [m, p, st, drop, slip, lose] of cases) {
+  const r = await run(m, p, st, drop || 0, slip || 0, lose || 0);
   const name = (m === "even" ? `even, up to ${p} ms late` : `BLE every ${p} ms${st ? ", timestamped" : ""}`) +
-               (drop ? `, ${drop * 100}% lost` : "") + (slip ? `, a ${slip} ms slip at 10 s` : "");
+               (drop ? `, ${drop * 100}% lost` : "") + (slip ? `, a ${slip} ms slip at 10 s` : "") +
+               (lose ? `, ${lose * 100}% halves lost` : "");
   console.log(`${name.padEnd(30)} late ${r.mean.toFixed(1).padStart(6)} ms  wander ±${r.wander.toFixed(1).padStart(5)} ms  sd ${r.sd.toFixed(2)} ms  (${r.n} steps)${slip ? `  back in ${r.back.toFixed(2)} s` : ""}`);
 }

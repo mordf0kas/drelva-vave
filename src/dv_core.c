@@ -4,12 +4,13 @@
  *
  * Panel:
  *   PLAY            start / stop (the patterns restart)
- *   FX SCL ENV LFO EDIT GLO   tracks 1..6; with HOME held: mute
+ *   FX SCL ENV LFO  tracks 1..4 (four tracks play: DV_LIVE); with HOME held: mute
  *   ARP             the master section (delay, reverb, output); again: SYSTEM (clock, links, panel)
- *   SELECT          track (or the preset slot while PRESETS is open)
- *   OCT- / OCT+     page; after a track's own pages come FILTER (TYPE off, low-pass, high-pass,
- *                   band-pass, notch; CUTOFF; RESO) and MIX: level and the three sends,
- *                   DELAY, REVERB and MOD (the master's chorus / flanger / phaser as a return)
+ *   SELECT          page (or the preset slot while PRESETS is open); after a track's own pages come
+ *                   FILTER (TYPE off, low-pass, high-pass, band-pass, notch; CUTOFF; RESO) and MIX:
+ *                   level and the three sends, DELAY, REVERB and MOD (the master's chorus /
+ *                   flanger / phaser as a return)
+ *   OCT- / OCT+     previous / next track: 1..4, then MASTER and SYSTEM
  *   KNOB 1..4       the four parameters of the page
  *   ALGORITHM       tempo
  *   PRESETS         level of the track
@@ -171,6 +172,7 @@ static int preset_unpack(const uint8_t *p, unsigned size)
         tracks[t].page = 0;
         at += 2u * count;
     }
+    for (unsigned t = DV_LIVE; t < DV_TRACKS; t++) tracks[t].machine = 0;   /* six-track presets: 5 and 6 drop */
     return 1;
 }
 
@@ -201,7 +203,7 @@ void dv_init(void)
     DV_MASTER.init();
     DV_SYSTEM.init();
     for (unsigned t = 0; t <= SYSTEM; t++) {
-        tracks[t].machine = layout[t];
+        tracks[t].machine = t >= DV_LIVE && t < DV_TRACKS ? 0 : layout[t];   /* 5 and 6 never play */
         tracks[t].page = 0;
         tracks[t].mute = 0;
         for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = i < 3u ? mix[t][i] : MIX_PARAMS[i].def;
@@ -246,7 +248,7 @@ static float load_rest;
 static int machine_free(unsigned number, const track_t *t)
 {
     if (!number) return 1;
-    for (unsigned k = 0; k < DV_TRACKS; k++)
+    for (unsigned k = 0; k < DV_LIVE; k++)
         if (&tracks[k] != t && tracks[k].machine == MACHINES[number - 1]) return 0;
     return 1;
 }
@@ -275,7 +277,7 @@ static void select(unsigned which)
 {
     load_list_apply();
     if (selected == SYSTEM && which != SYSTEM) dv_system_save();
-    if (which < DV_TRACKS) last_track = (uint8_t)which;
+    if (which < DV_LIVE) last_track = (uint8_t)which;
     selected = (uint8_t)which;
 }
 /* the parameter under a knob: its definition and where its value lives; 0 if the knob is free */
@@ -341,16 +343,17 @@ void dv_buttons(uint32_t held)
         if (pressed & (1u << DV_BTN_OCT_DN)) preset_open = 0;
         return;
     }
-    for (unsigned k = 0; k < DV_TRACKS; k++) {
+    for (unsigned k = 0; k < DV_LIVE; k++) {
         if (!(pressed & (1u << (DV_BTN_FX + k)))) continue;
         if (held & (1u << DV_BTN_HOME)) tracks[k].mute = !tracks[k].mute;
         else select(k);
     }
     if (pressed & (1u << DV_BTN_ARP)) select(selected < MASTER ? MASTER : selected == MASTER ? SYSTEM : last_track);
     track_t *t = &tracks[selected];
-    if (pressed & ((1u << DV_BTN_OCT_DN) | (1u << DV_BTN_OCT_UP))) load_list_apply();
-    if ((pressed & (1u << DV_BTN_OCT_DN)) && t->page > 0) t->page--;
-    if ((pressed & (1u << DV_BTN_OCT_UP)) && t->page + 1u < page_count(t)) t->page++;
+    /* OCT- / OCT+ walk the tracks (Diogo: SELECT for the pages, the OCT keys for the tracks) */
+    if ((pressed & (1u << DV_BTN_OCT_DN)) && selected > 0) select(selected == MASTER ? DV_LIVE - 1u : selected - 1u);
+    if ((pressed & (1u << DV_BTN_OCT_UP)) && selected < SYSTEM) select(selected + 1u >= DV_LIVE && selected < MASTER ? MASTER : selected + 1u);
+    t = &tracks[selected];
     if ((pressed & (1u << DV_BTN_SEQ)) && t->machine && t->machine->action) t->machine->action();
 }
 
@@ -376,7 +379,10 @@ void dv_encoder(unsigned id, int delta)
     }
     if (id == DV_ENC_SELECT) {
         if (preset_open) preset_slot = (uint8_t)clampi((int)preset_slot + (delta > 0 ? 1 : -1), 0, (int)DV_PRESETS - 1);
-        else select((unsigned)clampi((int)selected + (delta > 0 ? 1 : -1), 0, (int)SYSTEM));
+        else {                                   /* the page: one detent, one page */
+            load_list_apply();
+            t->page = (uint8_t)clampi((int)t->page + (delta > 0 ? 1 : -1), 0, (int)page_count(t) - 1);
+        }
     } else if (id == DV_ENC_ALGORITHM) {
         if (!dv_clock_is_external()) bpm = (int16_t)clampi(bpm + delta, 60, 200);
     } else if (id == DV_ENC_PRESETS) {
@@ -432,7 +438,7 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     while (done < DV_BLOCK) {
         int step;
         unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
-        if (step) advance_step();
+        while (step-- > 0) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
             /* a muted track that has faded out is not rendered: its sequencer still runs (step), so
                it comes back in time; mute costs nothing */
@@ -568,7 +574,7 @@ void dv_ui_tick(void)
     if (load_cursor >= 0 && !menu_open && (load_rest += ui_dt) > 0.7f) load_list_apply();
     if (target_list_left > 0.0f) target_list_left -= ui_dt;
 
-    if (selected < DV_TRACKS) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 38.0f, 0.045f);
+    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 57.0f, 0.045f);
 
     uint8_t beat = playing ? (uint8_t)(step16 >> 2) : 0xFFu;
     if (beat != anim_last_beat && beat < 4u) anim_lamp[beat] = 1.0f;
@@ -658,21 +664,21 @@ static void draw_main(uint16_t *fb)
 
     /* track strip: number, and a meter along the bottom; the master shows as all six framed */
     /* the lime pill slides to the selected track; what it covers is drawn dark on lime */
-    for (unsigned k = 0; k < DV_TRACKS; k++) {
-        int x = 8 + (int)k * 38;
-        dv_rframe(fb, x, 36, 34, 26, 6, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, tracks[k].machine ? DV_C_PANEL : DV_C_BASE);
+    for (unsigned k = 0; k < DV_LIVE; k++) {
+        int x = 8 + (int)k * 57;
+        dv_rframe(fb, x, 36, 53, 26, 6, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, tracks[k].machine ? DV_C_PANEL : DV_C_BASE);
     }
     int pill = (int)(anim_pill_x + 0.5f);
-    if (selected < DV_TRACKS) dv_rrect(fb, pill, 36, 34, 26, 6, DV_C_LIME);
-    for (unsigned k = 0; k < DV_TRACKS; k++) {
-        int x = 8 + (int)k * 38, d = x - pill, sel = selected < DV_TRACKS && d > -18 && d < 18;
+    if (selected < DV_LIVE) dv_rrect(fb, pill, 36, 53, 26, 6, DV_C_LIME);
+    for (unsigned k = 0; k < DV_LIVE; k++) {
+        int x = 8 + (int)k * 57, d = x - pill, sel = selected < DV_LIVE && d > -28 && d < 28;
         uint16_t ink = sel ? DV_C_BASE : tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT;
         buf[0] = (char)('1' + k); buf[1] = 0;
-        dv_text(fb, DV_FONT_SMALL, x + 17, 40, 1, tracks[k].mute ? "M" : buf, ink);
-        int level = (int)(anim_meter[k] * 22.0f), peak = (int)(anim_peak[k] * 22.0f);
-        dv_rrect(fb, x + 6, 55, 22, 3, 1, sel ? DV_C_DEEP : DV_C_LINE);
-        if (level > 1) dv_rrect(fb, x + 6, 55, level, 3, 1, sel ? DV_C_BASE : DV_C_LIME);
-        if (peak > 2) dv_fill(fb, x + 5 + peak, 54, 1, 5, sel ? DV_C_BASE : DV_C_TEXT);
+        dv_text(fb, DV_FONT_SMALL, x + 26, 40, 1, tracks[k].mute ? "M" : buf, ink);
+        int level = (int)(anim_meter[k] * 37.0f), peak = (int)(anim_peak[k] * 37.0f);
+        dv_rrect(fb, x + 8, 55, 37, 3, 1, sel ? DV_C_DEEP : DV_C_LINE);
+        if (level > 1) dv_rrect(fb, x + 8, 55, level, 3, 1, sel ? DV_C_BASE : DV_C_LIME);
+        if (peak > 2) dv_fill(fb, x + 7 + peak, 54, 1, 5, sel ? DV_C_BASE : DV_C_TEXT);
     }
 
     /* the machine's picture */
@@ -740,7 +746,7 @@ static void draw_menu(uint16_t *fb)
         dv_text(fb, DV_FONT_SMALL, 40, y, 0, n ? MACHINES[n - 1]->name : "EMPTY",
                 mine ? DV_C_BASE : free ? DV_C_TEXT : DV_C_FAINT);
         if (!free)
-            for (unsigned k = 0; k < DV_TRACKS; k++)
+            for (unsigned k = 0; k < DV_LIVE; k++)
                 if (tracks[k].machine == MACHINES[n - 1]) {
                     buf[0] = 'T'; buf[1] = (char)('1' + k); buf[2] = 0;
                     dv_text(fb, DV_FONT_SMALL, 200, y, 2, buf, DV_C_FAINT);

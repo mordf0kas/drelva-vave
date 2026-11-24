@@ -26,8 +26,9 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   recovery). Its UI and engines are not used; Diogo found Melodee's navigation confusing and
   chose a Drelva-only interface. Not yet wired to the core. Firmware builds on Windows with
   `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
-- Default tracks: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine, 5 Phrase Box, 6 Perc Box;
-  Bleeps, Fabrica, Mini Atlantis, Mini Axiom, Prisma and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
+- Four tracks play (`DV_LIVE` = 4, Diogo 2026-11-24: four that never drift or stutter over six); slots 5
+  and 6 stay in the data, always empty. Default tracks: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine;
+  Bleeps, Fabrica, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
   Mini Axiom id 9, Prisma id 10 Bleeps id 11 and Fabrica id 12 added 2026-11-23; Diogo disliked Ecossistema). Diogo wants no more kick or sub machines (2026-11-23).
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed
   (see each `dv_machine_t`); never renumber or reuse.
@@ -35,8 +36,11 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   and Mini Parkoid as it was (too clicky); he likes Parkoid's sounds and wants them elastic.
   Elastico is the answer: the spring starts at rest and is pushed, the attack is soft, the
   oscillators are never restarted. Keep new voices free of jumps at note onsets.
-- Elastico's sequencer follows the ML-185 (he asked): per-stage editing; the stages are
-  parameters (the layout rows of the STAGE pages are rewritten in update()).
+- Elastico's sequencer: two notes on sixteen steps, edited on the keys like Perc Box (Diogo 2026-11-24
+  found the ML-185 stages too much: "uma, duas notas").
+- Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
+- Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked
+  into the stamps and drifted with the CPU) and passes lost halves to `dv_clock_skip`.
 - `src/dv_system.c`: settings read by the platform through `dv_setting()`; only clock source,
   clock offset and brightness act in the emulator.
 - Manual: `python tools/make_manual.py` (drelva-cc venv) after `tools/build-emu.sh`; rebuild it

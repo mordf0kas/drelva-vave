@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "../src/dv.h"
+#include "../src/dv_clock.h"
 
 #define EXPORT(name) __attribute__((used, export_name(#name)))
 #define RING 4096u
@@ -87,6 +88,7 @@ EXPORT(web_midi_in) void web_midi_in(uint32_t st, uint32_t d1, uint32_t d2)
 }
 EXPORT(web_midi_late) void web_midi_late(uint32_t st, uint32_t samples_ago) { dv_midi_realtime_late((uint8_t)st, samples_ago); }
 EXPORT(web_os) void web_os(uint32_t which) { dv_set_os(which); }   /* before web_boot */
+EXPORT(web_clock_skip) void web_clock_skip(uint32_t lost) { dv_clock_skip(lost); samples += lost; }   /* tools/clock_test.mjs: an overrun */
 EXPORT(web_last_step) uint32_t web_last_step(void) { return dv_last_step_sample(); }
 EXPORT(web_render_block) void web_render_block(void)  /* one core block, no ring (tools/clock_test.mjs) */
 {
