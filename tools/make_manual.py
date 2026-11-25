@@ -230,8 +230,8 @@ def build():
           "None of them is shared with DRELVA VAVE."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the bleeps on G, the haze and the swarm on G minor), the kick is the loudest thing, "
-          "the Master ducks the other tracks on every beat, and Phrase Box marks every 8 bars with a different "
-          "transition."))
+          "and the Master ducks the other tracks on every beat. Load Phrase Box on a track to mark "
+          "every 8 bars with a transition and drop FX shots in between."))
 
     # ---- 2
     add(Paragraph("2. The panel", S["h1"]))
@@ -284,7 +284,7 @@ def build():
         ["Mute", "Hold HOME and press the track's button. Again to unmute."],
         ["Set a level", "Turn PRESETS for the selected track, or use LEVEL on its MIX page."],
         ["Change tempo", "Turn ALGORITHM."],
-        ["Get a new pattern", "Press SEQ on Elastico, Mini Atlantis or Sismo Box. On Phrase Box and Stab Box, SEQ fires a hit."],
+        ["Get a new pattern", "Press SEQ on Elastico, Mini Atlantis or Sismo Box. On Stab Box, SEQ fires a hit; on Phrase Box, a random FX shot (its keys play each shot)."],
         ["Change key", "Select a melodic track and press a key. The first C (eighth key from the left) is the "
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
@@ -441,17 +441,28 @@ def build():
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 
-    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["r6.3"],
-                "Counts phrases and plays a transition at every phrase line: a build before it, a hit on it, a fall "
-                "after it. Leave it running and the track marks its own sections.",
+    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["k4", "r6.3"],
+                "An FX box. It counts phrases and plays a transition at every phrase line (a build before it, a hit "
+                "on it, a fall after it), and between the lines it drops sci-fi shots on the off-beats: metal, "
+                "laser, alien, data, sonar. Every shot is also a pad on the keys. Everything pitched sits on G; "
+                "send it to the DELAY and the REVERB for space.",
                 [["PHRASE", "PHRASE length in steps: 16, 32, 64, 128, 256", "FX which transition", "LEAD how many "
                   "steps the build and the fall take: 4 to 64", "RNDLEN with VARY: also vary the lead"],
-                 ["RISE", "RESO of the sweep", "TONE noise to saws", "PITCH semitones", "TAIL of the hit"],
-                 ["HIT", "CRASH noise in the hit", "DRIVE", "-", "-"]],
+                 ["RISE", "RESO of the sweep", "TONE noise to saws", "PITCH semitones, the shots too",
+                  "TAIL of the hit and the metal"],
+                 ["HIT", "CRASH noise in the hit", "DRIVE", "CRUSH fewer bits and a lower rate, on everything", "-"],
+                 ["SHOTS", "DENSITY the chance of a shot in a bar (0: none)", "EVERY 1, 2 or 4 bars",
+                  "COLOR low-pass on the shots", "SHOTS their level"]],
                 ["<b>FX:</b> HIT, RISE, R+HIT, ROLL (snare roll), DOWN (downlifter), SWELL (reverse cymbal), SIREN, "
-                 "KICKS (kick roll), ZAP, SUB (sub drop), ALL, or VARY, which picks a new combination every phrase.",
-                 "<b>Picture:</b> the next transition by name, the step count, and the phrase as a bar with a mark "
-                 "where the build starts. <b>SEQ:</b> a hit now."]))
+                 "KICKS (kick roll), ZAP, SUB (sub drop), JET (a flanged whoosh into a metal hit), METAL (a riser "
+                 "into a metal hit), ALL, or VARY, which picks a new combination every phrase.",
+                 "<b>Keys:</b> eight pads, then the same an octave up: HIT, ZAP, METAL (a struck plate), LASER (a "
+                 "chirp with dub repeats), ALIEN (ring modulation that talks), DATA (crushed bleeps), JET (a "
+                 "two-beat whoosh), SONAR (a ping with repeats). The playing pad lights. DENSITY draws its shots from "
+                 "Metal, Laser, Alien, Data, Sonar and Zap, never over a build or on the line. <b>SEQ:</b> a random "
+                 "shot now.",
+                 "<b>Picture:</b> the next transition by name, the last shot (lit while it sounds), the step count, "
+                 "and the phrase as a bar with a mark where the build starts."]))
 
     add(machine("Sismo Box", "sismo", PLAY + ["b2", "r3.3"],
                 "Kick and rumble, after the Sismo plugin. A synthesized kick on every beat, and under it a low "

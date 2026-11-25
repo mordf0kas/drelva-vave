@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Phrase Box is an FX box now (Diogo: "mais bluezone, como gosto de fxs"). Between the phrase lines it
+  drops sci-fi shots on the off-beats (page SHOTS: DENSITY, EVERY 1/2/4 bars, COLOR, SHOTS level), never
+  over a build or on the line. Eight shots, each a pad on the keys (the next eight an octave up): Hit, Zap,
+  Metal (inharmonic FM and ring partials through a resonant band), Laser (a chirp with dotted-1/8 dub
+  repeats), Alien (ring modulation through a talking low-pass), Data (crushed bleeps on the 1/64s, G
+  minor pentatonic), Jet (noise into a comb that shrinks to G5), Sonar (a G5 ping with repeats); the
+  playing pad lights. New transitions JET and METAL, also in VARY. CRUSH (bits and rate) on the HIT
+  page. SEQ fires a random shot (it fired a hit). Every envelope rises in and no oscillator restarts:
+  0 clicks over the 16 pads. Old presets load Phrase Box with its new defaults (more parameters).
 - PRESETS: OCT+ on an empty slot loads the switch-on sound (top line SWITCH-ON) instead of doing
   nothing, so a saved preset 1 (which power-on loads) can be replaced by the new switch-on set.
   Test: `node tools/boot_preset_test.mjs` (bit-identical to a fresh power-on).

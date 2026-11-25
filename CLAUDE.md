@@ -40,6 +40,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   found the ML-185 stages too much: "uma, duas notas").
 - Everything at switch-on is in G (kick G1); check new defaults with a pitch-class render, not by reading code.
 - Swarm Engine (rebuilt 2026-11-25, Diogo: "sempre o mesmo som"): must keep moving, in beats; its PATHs stay diatonic over a root kick.
+- Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY.
 - Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
 - Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked
   into the stamps and drifted with the CPU) and passes lost halves to `dv_clock_skip`.
