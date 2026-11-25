@@ -33,7 +33,7 @@ static const char *const ON_OFF[2] = {"OFF", "ON"};
 static const dv_param_t PARAMS[NPARAM] = {
     {"STAGES", 1, 8, 7, 0},  {"SCALE", 0, 3, 0, SCALES}, {"OCTS", 1, 2, 2, 0},   {"SEED", 0, 127, 11, 0},
     {"P.ENV", 0, 24, 12, 0}, {"P.DEC", 0, 100, 25, 0},   {"DECAY", 0, 100, 30, 0}, {"TONE", 0, 100, 60, 0},
-    {"ECHO", 0, 100, 45, 0}, {"TIME", 0, 3, 2, TIMES},   {"FEEDBK", 0, 100, 55, 0}, {"ROOT", -12, 12, 0, 0},
+    {"ECHO", 0, 100, 45, 0}, {"TIME", 0, 3, 2, TIMES},   {"FEEDBK", 0, 100, 55, 0}, {"ROOT", -12, 12, 7, 0},
     {"STEP", 1, 8, 1, 0},
     EIGHT("PITCH", -12, 19, 0, 0),
     EIGHT("LENGTH", 1, 8, 1, 0),
@@ -62,17 +62,20 @@ static float shown[32];                         /* the last notes' levels, for t
 /* a new pattern from the seed in a dark scale: sparse, with some repeats and holds */
 static void generate(void)
 {
-    static const int8_t scales[4][7] = {
-        {0, 1, 3, 5, 7, 8, 10},     /* phrygian */
-        {0, 2, 3, 5, 7, 8, 10},     /* natural minor */
-        {0, 0, 7, 7, 12, -5, 0},    /* root and fifths */
-        {0, 0, 0, 12, 12, -12, 0},  /* root and octaves */
+    /* weighted: the root three times in eight, so a figure circles the key instead of settling on the
+       fifth (seed 11 sat on D under a G kick) */
+    static const int8_t scales[4][8] = {
+        {0, 0, 0, 1, 3, 7, 10, 12},     /* phrygian */
+        {0, 0, 0, 3, 5, 7, 10, 12},     /* natural minor */
+        {0, 0, 0, 7, 7, 12, -5, 12},    /* root and fifths */
+        {0, 0, 0, 12, 12, -12, 0, 24},  /* root and octaves */
     };
     dv_rng_t rng = {0x9E3779B9u ^ ((uint32_t)values[SEED] * 2654435761u)};
     int octs = values[SCALE] >= 2 ? 1 : values[OCTS];        /* the fifths and octaves already span two */
     for (int i = 0; i < NSTAGE; i++) {
         uint32_t r = dv_rng_u32(&rng);
-        int pitch = scales[values[SCALE]][r % 7u] + 12 * (int)((r >> 8) % (uint32_t)octs);
+        int pitch = scales[values[SCALE]][r % 8u];
+        if (pitch > 0 && pitch < 12) pitch += 12 * (int)((r >> 8) % (uint32_t)octs);   /* the root stays home */
         int g = (int)((r >> 16) % 100u), l = (int)((r >> 24) % 100u);
         values[S_PITCH + i] = (int16_t)(pitch > 19 ? pitch - 12 : pitch);
         values[S_GATE + i] = (int16_t)(g < 22 ? REST : g < 40 ? MULTI : g < 48 ? HOLD : SINGLE);

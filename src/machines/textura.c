@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
 /* Textura: the haze around the groove, in key. Noise is played through four resonators tuned to a
- * chord (CHORD) on the root (the keys move it; A by default), so the air itself sings the harmony,
+ * chord (CHORD) on the root (the keys move it; G by default), so the air itself sings the harmony,
  * as in dub techno: TONE goes from a breath of coloured noise to singing, almost pure tones; OCTAVE
  * sets the register. Each of the four voices swells and fades on its own, slowly (DRIFT: how far,
  * changing every bar or so), so the chord keeps turning without a note ever starting. The whole
@@ -16,7 +16,7 @@
 enum { CHORD, TONE, OCTAVE, DRIFT, PUMP, RELEASE, AIR, CRACKLE, NPARAM };
 static const char *const CHORDS[5] = {"MINOR", "MIN 7", "MIN 9", "SUS", "FIFTHS"};
 static const dv_param_t PARAMS[NPARAM] = {
-    {"CHORD", 0, 4, 1, CHORDS}, {"TONE", 0, 100, 60, 0}, {"OCTAVE", 0, 3, 1, 0},      {"DRIFT", 0, 100, 55, 0},
+    {"CHORD", 0, 4, 1, CHORDS}, {"TONE", 0, 100, 60, 0}, {"OCTAVE", 0, 3, 2, 0},      {"DRIFT", 0, 100, 55, 0},
     {"PUMP", 0, 100, 70, 0},    {"RELEASE", 0, 100, 45, 0}, {"AIR", 0, 100, 20, 0}, {"CRACKLE", 0, 100, 15, 0},
 };
 static const int8_t LAYOUT[2][4] = {{CHORD, TONE, OCTAVE, DRIFT}, {PUMP, RELEASE, AIR, CRACKLE}};
@@ -25,7 +25,7 @@ static const char *const PAGES[2] = {"TEXTURE", "MOTION"};
 static const int8_t SHAPES[5][NVOICE] = {{0, 7, 12, 15}, {0, 7, 10, 15}, {0, 7, 14, 15}, {0, 7, 12, 17}, {0, 7, 12, 19}};
 
 static int16_t values[NPARAM];
-static volatile int8_t root = 9;                 /* A */
+static volatile int8_t root = 7;                 /* G: in key with the kick and the swarm */
 static volatile uint8_t reroll;
 static struct { float damping, gain, register_hz, drift, pump, release, air, crackle; } k;
 static struct {

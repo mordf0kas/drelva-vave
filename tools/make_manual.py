@@ -220,7 +220,7 @@ def build():
         ["USB audio", DEVICE + "Each track on its own channel, dry, plus the stereo mix with the effects."],
     ], [28, 142]))
     add(Spacer(1, 4))
-    add(p("Tracks when you switch on: 1 Sismo Box, 2 Elastico, 3 Textura, 4 Swarm Engine. Bleeps, Fabrica, "
+    add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Fabrica, "
           "Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
@@ -229,7 +229,7 @@ def build():
           "BPM with its own six machines: 1 Breaks, 2 Reese, 3 Atmos, 4 Hoover; Keys and FX load from REC (section 7). "
           "None of them is shared with DRELVA VAVE."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
-          "at G1, the elastic line, the drone and the stabs on G), the kick is the loudest thing, "
+          "at G1, the bleeps on G, the haze and the swarm on G minor), the kick is the loudest thing, "
           "the Master ducks the other tracks on every beat, and Phrase Box marks every 8 bars with a different "
           "transition."))
 
@@ -325,12 +325,13 @@ def build():
     add(Paragraph("6. The machines", S["h1"]))
     add(p("In alphabetical order. Each table lists the pages in the order OCT+ reaches them; MIX always comes after."))
 
-    add(machine("Bleeps", "bleeps", PLAY + ["b4", "b13", "e0:-8", "b13"] + ["r3.3"],
+    add(machine("Bleeps", "bleeps", PLAY + ["b3", "r3.3"],
                 "Techno bleeps, from the Drelvarom program. A pure sine that drops onto each note from up to two "
                 "octaves above (P.ENV, over P.DEC), a soft low-pass (TONE) and a decay, into its own echo locked to "
                 "the tempo, with a dark feedback path. The sine is never restarted and each note rises over about "
                 "a millisecond from where the last one is, so notes that overlap do not click. Played by an "
-                "eight-stage sequencer in the manner of the ML-185. Not on a track at switch-on; load it with REC (the MACHINE menu).",
+                "eight-stage sequencer in the manner of the ML-185. On track 2 at switch-on, in G (ROOT 7); SEQ patterns "
+                "circle the root.",
                 [["SEQ", "STAGES how many play", "SCALE Phrygian, Minor, Fifths, Roots", "OCTS 1 or 2",
                   "SEED which pattern"],
                  ["VOICE", "P.ENV pitch drop, semitones", "P.DEC how fast it drops", "DECAY", "TONE"],
@@ -343,7 +344,7 @@ def build():
                  "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key."]))
 
-    add(machine("Elastico", "elastico", PLAY + ["b3", "r3.25"],
+    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
@@ -510,26 +511,38 @@ def build():
                 ["<b>Picture:</b> the chord as four bars, the four bars of the progression, and the rhythm.",
                  "<b>SEQ:</b> a stab now. <b>Keys:</b> the step editor, on every page: the sixteen white keys switch a stab on each step, the first black key CLEARs them; lit steps, the step playing blinks through. RHYTHM writes its figure again when turned. Presets keep the steps."]))
 
-    add(machine("Swarm Engine", "swarm", PLAY + ["b5", "r3.3"],
-                "A drone of 16 oscillators: four voices at an interval, each a centre oscillator and three detuned "
-                "ones.",
-                [["SWARM", "TUNE semitones", "SPREAD detune", "INTVL unison, octaves, fifths, fourths, cluster",
+    add(machine("Swarm Engine", "swarm", PLAY + ["b5", "r6.3"],
+                "A chord of 16 oscillators (four voices, each a centre oscillator and three detuned ones) that never "
+                "stands still. The voices breathe on their own cycles, 3, 5, 7 and 11 beats long, so the balance of "
+                "the chord keeps turning; the detune wanders every bar; the chord travels along a path and glides "
+                "there; a sixteen-step pulse opens the level and the filter. Everything is counted in beats, so it "
+                "moves in time with the track.",
+                [["SWARM", "TUNE semitones (G at switch-on)", "SPREAD detune", "CHORD Root, 5th, Min7, Sus, Min9, Cluster",
                   "WAVE saw, pulse, fold, XOR"],
-                 ["SHAPE", "FOLD (for WAVE fold)", "MODE Play, Keys, Sync", "TONE low-pass on the whole swarm",
-                  "MOVE slow sweep of TONE, one turn every four bars"]],
-                ["<b>MODE:</b> PLAY sounds while the transport runs. KEYS sounds only while a key is held. SYNC is "
-                 "PLAY with every oscillator restarted on each beat.",
-                 "<b>Picture:</b> one ring per voice with its four oscillators going round. <b>Keys:</b> set the pitch."]))
+                 ["MOVE", "DRIFT how much the voices breathe and wander, and the pulse bends", "CHANGE the chord moves "
+                  "every 1, 2, 4 or 8 bars, or OFF", "PATH Minor (i iv i v), Dorian (i ii i v), Pedal, Wide",
+                  "GLIDE how slowly the swarm moves to the next chord"],
+                 ["PULSE", "PULSE 0 a pure drone, 100 only the hits", "HITS in the bar, spread evenly",
+                  "DECAY of each hit", "SEED turns the pattern (SEQ: the next)"],
+                 ["TONE", "TONE low-pass", "RESO", "MOVE sweep of TONE over eight bars", "FOLD (for WAVE fold)"]],
+                ["<b>Keys:</b> the pulse's step editor, on every page: the sixteen white keys switch the steps, the "
+                 "first black key CLEARs them; lit steps, the step playing blinks through. HITS and SEED write the "
+                 "steps again only when turned. DRIFT bends the pattern a little each bar on an eight-bar cycle "
+                 "(never step 1). The paths keep a minor seventh on every root inside the key, so the swarm can "
+                 "travel over a kick on the root.",
+                 "<b>Picture:</b> one ring per voice with its four oscillators going round; a ring dims as its voice "
+                 "breathes out and swells with the pulse. Underneath, the steps: green set, dark green added by "
+                 "DRIFT this bar, grey dropped, white playing."]))
 
     add(machine("Textura", "textura", PLAY + ["b4", "r3.3"],
                 "The haze around the groove, in key: noise played through four resonators tuned to a chord, so "
                 "the air sings the harmony, as in dub techno. Each voice swells and fades slowly on its own, and the "
                 "whole haze is pushed down on every beat and rises back, so it breathes with the kick.",
                 [["TEXTURE", "CHORD Minor, Min 7, Min 9, Sus, Fifths", "TONE breathy noise to singing tones",
-                  "OCTAVE the register, A2 to A5", "DRIFT how far the voices swell and fade"],
+                  "OCTAVE the register, G2 to G5 (G4 at switch-on)", "DRIFT how far the voices swell and fade"],
                  ["MOTION", "PUMP how far each beat pushes it down", "RELEASE how slowly it comes back",
                   "AIR hiss on top", "CRACKLE dust"]],
-                ["The keys move the root (A by default). SEQ rolls a new drift. It sounds while the transport runs. "
+                ["The keys move the root (G by default). SEQ rolls a new drift. It sounds while the transport runs. "
                  "<b>Picture:</b> the four voices of the chord, as tall as they are loud, sinking on each beat."]))
     add(PageBreak())
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Switch-on tracks (Diogo asked): 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico is loadable.
+- Swarm Engine rebuilt (Diogo: "muito podre, sempre o mesmo som"; it was one fixed chord with one slow
+  sweep). Same id 5; its old presets load with the new defaults. Now the swarm moves, always counted
+  in beats: each voice breathes on its own cycle (3, 5, 7, 11 beats) and each oscillator's detune
+  wanders every bar (DRIFT); the chord walks a four-chord PATH every CHANGE bars and glides there
+  (GLIDE); a sixteen-step PULSE opens the level and the filter (HITS, DECAY, SEED), bent a little each
+  bar by DRIFT on an eight-bar cycle; TONE sweeps over eight bars (MOVE). CHORD Root, 5th, Min7, Sus,
+  Min9, Cluster. The paths keep a minor seventh on every root inside the key (Minor i iv i v, Dorian
+  i ii i v, Pedal, Wide). The keys are the pulse's step editor (white: steps, first black: CLEAR).
+  Pages SWARM, MOVE, PULSE, TONE. fm1-emu: 10 % of the audio time (was 8).
+- Tuning, measured on renders (pitch classes per stem): everything now in G. Bleeps was in C (ROOT 0)
+  and its seed 11 sat on D: ROOT 7 by default and the scales weighted three in eight to the root (89 %
+  G now). Textura's root was A: G now, and OCTAVE 2 by default (G4) so it sits above the swarm instead
+  of in its 150-400 Hz band. Swarm Engine's first paths walked to F minor (A flat on a G kick): fixed.
 - MIDI clock drift on the device (Diogo, 2026-11-24: drift with outside machines, worst while turning
   knobs or switching tracks on). Two causes, both fixed. (1) The platform stamped each clock tick from
   the moment the core read it, so the time spent rendering the first block of a half (more with more

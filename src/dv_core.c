@@ -191,11 +191,11 @@ void dv_init(void)
     dv_set_os(os);                              /* (MACHINES follow the OS chosen) */
     bpm = os ? 86 : 134;                        /* Breaks: half-time; the break plays at x2 (172) */
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
-        {&DV_SISMO_BOX, &DV_ELASTICO, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
+        {&DV_SISMO_BOX, &DV_BLEEPS, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
         {&DV_BREAKS, &DV_REESE, &DV_ATMOS, &DV_HOOVER, &DV_KEYS, &DV_FX, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send (the MOD send starts at 0)*/
     static const int16_t mixes[2][DV_TRACKS + 2u][3] = {
-        {{90, 0, 0}, {55, 28, 12}, {50, 0, 35}, {42, 0, 50}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
+        {{90, 0, 0}, {50, 0, 18}, {50, 0, 35}, {45, 8, 40}, {58, 10, 35}, {70, 6, 12}, {100, 0, 0}, {100, 0, 0}},
         {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[3] = mixes[os ? 1 : 0];
