@@ -166,4 +166,26 @@ for (const [s16, , key] of plan) {
   back.push(ex.web_led_keys() === 1 << key);
 }
 check(back.every(Boolean) && (ex.web_led_buttons() & (1 << BTN.EDIT)) !== 0, `preset: KEYS and the lane come back (${back.join(", ")})`);
+
+// a machine swapped away while it holds a note lets it go: hold a key, load another machine, let go, load
+// it back, stop; it must fall silent (and Bleeps back on its sequencer must still decay)
+const load = (turn) => { press(BTN.REC); ex.web_encoder(ENC_SELECT, turn); press(BTN.REC); };
+function swapWhileHeld(name, away, keys) {
+  if (!(ex.web_led_buttons() & (1 << BTN.PLAY))) press(BTN.PLAY);
+  if (!(ex.web_led_buttons() & (1 << BTN.EDIT))) press(BTN.EDIT);
+  render(0.3);
+  ex.web_keys(1 << KEY_G);
+  render(0.3);
+  load(away);                                                  // another machine, the key still down
+  ex.web_keys(0);
+  render(0.2);
+  load(-away);                                                 // back
+  if (!keys) press(BTN.EDIT);                                  // the sequencer
+  press(BTN.PLAY);                                             // stop
+  const tail = render(3).subarray(Math.round(2.5 * FS));
+  check(rms(tail) < 0.003, `${name}: swapped away with a key held, then stopped: silent (rms ${rms(tail).toFixed(4)})`);
+}
+swapWhileHeld("ELASTICO", 1, true);                            // Elastico, Fabrica, back
+load(-1);                                                      // Bleeps
+swapWhileHeld("BLEEPS", 1, false);                             // Bleeps, Elastico, back; then on its sequencer
 process.exit(failed ? 1 : 0);

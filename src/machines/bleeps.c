@@ -137,6 +137,7 @@ static void vary(void)
 
 static void init(void)
 {
+    held = 0;
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     generate();
     update();

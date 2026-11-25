@@ -172,6 +172,7 @@ static void reset(void)
 
 static void init(void)
 {
+    held = 0;
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     v.noise.s = 0x51ED270Bu;
     transpose = 0;

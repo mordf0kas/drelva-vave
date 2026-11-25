@@ -147,6 +147,7 @@ static void init(void)
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     for (int i = 0; i < NSTEP; i++) values[S_STEP + i] = FIRST_FIGURE[i];
     layer = 0;
+    held = 0;
     update();
     reset();
 }

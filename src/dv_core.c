@@ -85,6 +85,7 @@ typedef struct {
     uint8_t lane_gate[LANE];                     /* how many 1/16 each lasts */
     int8_t lane_note, skip;                      /* audio: the lane's note sounding; a step not to play this pass */
     uint8_t lane_left, live_held;                /* audio: 1/16s left of it; a key's note is down */
+    const dv_machine_t *played;                  /* audio: the machine given the last note (a swap lets it go) */
 } track_t;
 
 static track_t tracks[DV_TRACKS + 2u];
@@ -218,6 +219,7 @@ static void live_receive(void)
         track_t *t = &tracks[live_ev[r & 15u].track];
         if (t->machine && t->machine->play) {
             t->machine->play(live_ev[r & 15u].semi, live_ev[r & 15u].on);
+            if (live_ev[r & 15u].on) t->played = t->machine;
             t->live_held = live_ev[r & 15u].on;
             t->lane_left = 0;                    /* the lane's note is taken over (or let go) */
         }
@@ -234,6 +236,7 @@ static void lane_step(track_t *t)
     int n = t->lane[s];
     if (n == NO_NOTE || t->live_held) return;
     t->machine->play(n, 1);
+    t->played = t->machine;
     t->lane_note = (int8_t)n;
     t->lane_left = t->lane_gate[s] ? t->lane_gate[s] : 1u;
 }
@@ -621,6 +624,13 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
     unsigned done = 0;
     live_receive();
+    for (unsigned t = 0; t < DV_LIVE; t++)         /* a machine swapped away while it held a note lets it go */
+        if (tracks[t].played && tracks[t].played != tracks[t].machine) {
+            tracks[t].played->play(0, 0);
+            tracks[t].played = 0;
+            tracks[t].live_held = 0;
+            tracks[t].lane_left = 0;
+        }
     if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
         reset_machines();
