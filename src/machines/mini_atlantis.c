@@ -80,7 +80,6 @@ static volatile uint8_t stage_now, pulse_now, running;
 static volatile int8_t transpose;
 static uint8_t held;                /* KEYS: a key (or the lane) holds the note (audio) */
 static int8_t direction = 1;        /* pendulum */
-static uint8_t sixteenths;          /* for DIV */
 static dv_rng_t order_rng = {0x1F123BB5u};
 
 /* coefficients from the parameters */
@@ -166,7 +165,6 @@ static void update(void)
 static void reset(void)
 {
     running = 0;                    /* the next pulse lands on the first stage */
-    sixteenths = 0;
     direction = 1;
 }
 
@@ -241,11 +239,34 @@ static void step(unsigned s16, float step_len)
 {
     (void)s16;
     if (dv_keys_on(&DV_MINI_ATLANTIS)) return;      /* KEYS: the keys play it */
-    int div = 1 << values[DIV];
-    if (sixteenths++ % div) return;
+    uint32_t song = dv_song_step(), div = 1u << values[DIV];
+    if (song % div) return;
     float pulse_len = step_len * (float)div;
     int stage = stage_now, pulse = pulse_now + 1;
-    if (!running) {
+    if (values[MODE] <= PEND) {
+        /* FWD, REV, PEND: the stage from the song position (never counted here), so a new pattern, an
+           edit or KEYS keeps the bar: the playing order of one cycle, its pulses added up */
+        int8_t order[2 * NSTAGE];
+        int n = 0, last = values[LAST];
+        for (int i = 0; i < last; i++) {
+            int st = values[MODE] == REV ? last - 1 - i : i;
+            if (!values[S_SKIP + st]) order[n++] = (int8_t)st;
+        }
+        if (values[MODE] == PEND) {             /* there and back, each end once */
+            int m = n;
+            for (int i = n - 2; i >= 1; i--) order[m++] = order[i];
+            n = m;
+        }
+        uint32_t total = 0;
+        for (int i = 0; i < n; i++) total += (uint32_t)values[S_PULSES + order[i]];
+        if (!total) { running = 0; v.gate_left = 0.0f; return; }
+        uint32_t left = (song / div) % total;
+        int at = 0;
+        while (left >= (uint32_t)values[S_PULSES + order[at]]) left -= (uint32_t)values[S_PULSES + order[at++]];
+        running = 1;
+        stage = order[at];
+        pulse = (int)left;
+    } else if (!running) {
         running = 1;
         stage = first_stage();
         pulse = 0;

@@ -57,8 +57,9 @@ static void step(unsigned s16, float step_len)
     (void)s16; (void)step_len;
     if (regen) { regen = 0; generate(); }
     if (lit) lit--;
-    if (steps % 64u == 0u && steps) chord_at = (uint8_t)((chord_at + 1u) & 3u);
-    steps++;
+    steps = dv_song_step();                         /* from the song position (dv_song_step), never counted here: always on the bar */
+    chord_at = (uint8_t)((steps / 64u) & 3u);
+    at = (uint8_t)(steps % NSTEP);
     if (comp[at]) {
         for (int i = 0; i < 4; i++)
             v.hz[i] = 220.0f * dv_exp2((float)(root - 9 + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i]

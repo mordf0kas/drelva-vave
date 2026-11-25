@@ -207,12 +207,19 @@ static void step(unsigned s16, float step_len)
         return;
     }
 
-    int stage = stage_now, pulse = pulse_now + 1;
-    if (!running) { running = 1; stage = 0; pulse = 0; vary(); }
-    else if (stage >= values[STAGES] || pulse >= values[S_LEN + stage]) {
-        stage = stage + 1 >= values[STAGES] ? 0 : stage + 1;
-        pulse = 0;
-        if (stage == 0) vary();
+    /* the stage and its pulse from the song position (never counted here): the stages' pulses add up to
+       a cycle that starts at the song start, so a new pattern (SEQ) or an edit plays where it would have */
+    uint32_t total = 0, song = dv_song_step();
+    for (int i = 0; i < values[STAGES]; i++) total += (uint32_t)values[S_LEN + i];
+    if (!total) return;
+    uint32_t left = song % total;
+    int stage = 0;
+    while (left >= (uint32_t)values[S_LEN + stage]) left -= (uint32_t)values[S_LEN + stage++];
+    int pulse = (int)left;
+    if (!running || (stage == 0 && pulse == 0)) {   /* each cycle varies, numbered by the song */
+        running = 1;
+        v.passes = song / total;
+        vary();
     }
     stage_now = (uint8_t)stage;
     pulse_now = (uint8_t)pulse;

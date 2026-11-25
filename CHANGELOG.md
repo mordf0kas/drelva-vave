@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Tracks stay on the bar whatever is pressed, and when (Diogo: "drift every time I make a new sequence,
+  mute and unmute"). The clock was right; the tracks were not. Two causes, both measured with the new
+  `tools/phase_test.mjs` (two runs that differ only in when something is pressed must play at the same
+  times afterwards):
+  - A muted track was not rendered once faded out, so whatever a machine moves sample by sample froze
+    for the length of the mute: Sismo Box and Textura came back a beat (447 ms) off, Swarm Engine a
+    1/16 (116 ms). Muted tracks are now rendered like the others (the CPU budget already carries four).
+  - Every machine counted its own steps, so a new pattern (SEQ), KEYS or a load restarted its cycle
+    wherever it was pressed: Bleeps came back a 1/16 off (113 ms), Mini Atlantis 787 ms. There is now
+    one song position (`dv_song_step`, `dv_song_cycle`: 1/16s since the transport or the master's
+    Start) and every sequence, stage, half-time line and tempo-synced sweep is derived from it: Bleeps,
+    Elastico, Fabrica, Mini Atlantis (FWD, REV, PEND), Prisma, Stab Box, Swarm Engine, Textura, the
+    master LFOs and EVOLVE; in Breaks, Breaks, Reese, Hoover, Keys, Atmos and FX. Reese and Hoover's
+    half-time could even start on the off 1/16 after a restart. Atmos's SEQ now moves the chord on the
+    next bar. After: 0 ms on every track and machine of both OSes; the clock follower measures as before.
 - Clock measured on the device image: `tools/fw_clock_test.sh` runs the firmware in fm1-emu with MIDI
   Start and 40 s of clock at 134 BPM (ticks on the emulator's millisecond, one in 200 lost) and finds
   every kick in the recording (`tools/kick_grid.py`). Before the tick numbering: kicks up to 200 ms

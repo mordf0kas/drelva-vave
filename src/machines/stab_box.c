@@ -120,7 +120,7 @@ static uint32_t leds(void)
 static void step(unsigned s16, float step_len)
 {
     (void)step_len;
-    if ((s16 & 15u) == 0u) bar = (uint8_t)((bar + 1u) % NBAR);
+    bar = (uint8_t)((dv_song_step() / 16u) % NBAR);   /* from the song position (dv_song_step), never counted here: always on the bar */
     step_now = (uint8_t)(s16 & 15u);
     if (values[S_STEP + (s16 & 15u)] && !dv_keys_on(&DV_STAB_BOX)) stab_now = 1;   /* KEYS: the keys play it */
 }

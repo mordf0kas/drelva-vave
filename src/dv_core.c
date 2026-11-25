@@ -139,6 +139,8 @@ static uint8_t preset_data[DV_PRESET_BYTES];
 static struct { uint8_t track; int8_t semi; uint8_t on; } live_ev[16];
 static volatile uint8_t live_w, live_r;
 static volatile uint32_t steps_run;          /* 1/16s since power-on: a recorded note's length */
+static volatile uint32_t song_step;          /* dv_song_step(): the step playing, from the song start */
+static float idle_frac;                      /* stopped: where the walking position is in its 1/16 */
 static uint8_t rec;                          /* REC (SEQ in KEYS): the keys write the selected track's lane */
 static int8_t live_key = -1, rec_step = -1;  /* the key sounding (last pressed wins); the lane step it writes */
 static uint8_t live_track;
@@ -625,6 +627,7 @@ static void advance_step(void)
     step16 = (uint8_t)((step16 + 1u) & 15u);
     if ((step16 & 3u) == 0u) pump_env = 1.0f;
     steps_run++;
+    song_step++;
     for (unsigned t = 0; t < DV_TRACKS; t++)
         if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, dv_clock_step_len());
     for (unsigned t = 0; t < DV_LIVE; t++) lane_step(&tracks[t]);
@@ -638,6 +641,13 @@ void dv_set_ticker(uint32_t (*now)(void), uint32_t ticks_per_second)
 {
     ticker = now;
     block_ticks = (float)ticks_per_second * (float)DV_BLOCK / (float)DV_FS;
+}
+uint32_t dv_song_step(void) { return song_step; }
+float dv_song_cycle(unsigned steps)
+{
+    if (!steps) return 0.0f;
+    float f = playing ? dv_step_phase() : idle_frac;
+    return ((float)(song_step % steps) + f) / (float)steps;
 }
 int dv_part_load(unsigned part) { return ticker && part <= DV_TRACKS ? (int)(part_load[part] + 0.5f) : -1; }
 
@@ -655,19 +665,27 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         }
     if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
+        song_step = 0xFFFFFFFFu;                   /* the first step is 0 */
         reset_machines();
         for (unsigned t = 0; t < DV_LIVE; t++) lane_silence(&tracks[t]);
     }
-    if (!playing)
+    if (!playing) {
         for (unsigned t = 0; t < DV_LIVE; t++) lane_silence(&tracks[t]);
+        idle_frac += (float)DV_BLOCK / dv_clock_step_len();
+        while (idle_frac >= 1.0f) { idle_frac -= 1.0f; song_step++; }
+    } else {
+        idle_frac = 0.0f;
+    }
     while (done < DV_BLOCK) {
         int step;
         unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
         while (step-- > 0) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
-            /* a muted track that has faded out is not rendered: its sequencer still runs (step), so
-               it comes back in time; mute costs nothing */
-            if (tracks[t].machine && tracks[t].machine->render && !(tracks[t].mute && tracks[t].gain_now <= 0.0f)) {
+            /* a muted track is rendered all the same: whatever a machine moves sample by sample (an
+               envelope, a gate, a chop) carries on, so it comes back exactly where it would be. Skipping
+               it (as this did, to save time) froze that motion for as long as the mute lasted and the
+               track came back late by as much */
+            if (tracks[t].machine && tracks[t].machine->render) {
                 uint32_t t0 = ticker ? ticker() : 0u;
                 tracks[t].machine->render(stems[t] + done, n);
                 if (ticker) part_ticks[t] += ticker() - t0;

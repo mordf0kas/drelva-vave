@@ -161,15 +161,16 @@ static void step(unsigned s16, float step_len)
     if (regen) { regen = 0; generate(); }
     int x2 = values[SPEED] == 1;
     float slice_len = x2 ? step_len * 0.5f : step_len;
+    uint32_t sl = dv_song_step() * (x2 ? 2u : 1u);    /* the slice from the song position (dv_song_step), never counted here: always on the bar */
+    slice_at = (uint8_t)(sl % NSLICE);
+    bar = (uint8_t)(sl / 16u);
     play_slice(slice_at, slice_len);
     slice_at = (uint8_t)((slice_at + 1u) % NSLICE);
-    if (slice_at == 0u || slice_at == 16u) bar++;
     if (x2) {                                       /* the second slice of this 1/16, swung */
         v.pending = slice_len * (1.0f + k.swing);
         v.slice_len = slice_len;
         v.pending_slice = slice_at;
         slice_at = (uint8_t)((slice_at + 1u) % NSLICE);
-        if (slice_at == 0u || slice_at == 16u) bar++;
     }
 }
 

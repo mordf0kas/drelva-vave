@@ -78,8 +78,9 @@ static void step(unsigned s16, float step_len)
     if (regen) { regen = 0; generate(); }
     v.lfo_inc = 1.0f / (sixteenths[values[RATE]] * step_len);
     /* half-time: the 32 steps of the line take four bars */
-    static uint8_t half;
-    if ((half++ & 1u) == 0u) return;
+    uint32_t song = dv_song_step();                 /* half-time: a note on every other 1/16, from the song position (dv_song_step), never counted here: always on the bar */
+    if (song & 1u) return;
+    at = (uint8_t)((song / 2u) % NSTEP);
     int8_t n = line_note[at];
     if (n != -128) {
         int semis = n + root + 12 * values[OCTAVE];
@@ -93,8 +94,10 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS;
-    v.lfo += v.lfo_inc * (float)n;
-    if (v.lfo >= 1.0f) v.lfo -= 1.0f;
+    {
+        static const uint8_t sixteenths[6] = {2, 4, 8, 16, 32, 64};
+        v.lfo = dv_song_cycle(sixteenths[values[RATE]]);   /* the wub on the beat: from the song position */
+    }
     float oct = k.cutoff_oct + k.move * dv_sin(v.lfo) + k.env_amt * v.fenv;
     dv_svf2_set(&v.filter, 50.0f * dv_exp2(dv_clampf(oct, 0.0f, 7.0f)), k.res);
     v.filter2.f = v.filter.f; v.filter2.q = 1.2f;

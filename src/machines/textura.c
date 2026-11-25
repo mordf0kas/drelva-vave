@@ -31,7 +31,7 @@ static volatile uint8_t reroll;
 static struct { float damping, gain, register_hz, drift, pump, release, air, crackle; } k;
 static struct {
     dv_svf_t res[NVOICE], ring, hiss;
-    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, phase_inc, gain, duck, pink, shift;
+    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, start, phase_inc, gain, duck, pink, shift;
     dv_rng_t noise;
 } v;
 static volatile float shown_amp[NVOICE], shown_duck;
@@ -72,9 +72,11 @@ static void render(float *out, unsigned n)
 {
     float target = dv_is_playing() ? 1.0f : 0.0f, inv = 1.0f / (float)DV_FS;
     /* each voice eases from where it is to a new level, all at once, every bar and a half */
-    v.phase += v.phase_inc * (float)n;
-    if (v.phase >= 1.0f || reroll) {
-        v.phase = reroll ? 0.0f : v.phase - 1.0f;
+    /* the cycle from the song position (never off the bar); SEQ starts a new drift from here to the
+       end of this cycle */
+    float now = dv_song_cycle(24u);
+    if (now < v.phase || reroll) {
+        v.start = reroll ? now : 0.0f;
         reroll = 0;
         for (int i = 0; i < NVOICE; i++) {
             v.from[i] = v.amp[i];
@@ -82,7 +84,9 @@ static void render(float *out, unsigned n)
             v.to[i] = 1.0f - k.drift * r;                     /* DRIFT 0: all steady */
         }
     }
-    float ease = v.phase * v.phase * (3.0f - 2.0f * v.phase);
+    v.phase = now;
+    float e = v.start < 0.999f ? dv_clampf((now - v.start) / (1.0f - v.start), 0.0f, 1.0f) : 1.0f;
+    float ease = e * e * (3.0f - 2.0f * e);
     v.shift += ((float)dv_chord_shift() - v.shift) * 0.006f;     /* glides to the swarm's chord, about 1 s */
     for (int i = 0; i < NVOICE; i++) {
         v.amp[i] = v.from[i] + (v.to[i] - v.from[i]) * ease;

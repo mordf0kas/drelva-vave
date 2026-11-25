@@ -52,10 +52,11 @@ static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
 static void step(unsigned s16, float step_len)
 {
     (void)s16; (void)step_len;
-    static uint8_t half;
     if (regen) { regen = 0; generate(); }
     if (lit) lit--;
-    if ((half++ & 1u) == 0u) return;               /* half-time */
+    uint32_t song = dv_song_step();                 /* half-time: a note on every other 1/16, from the song position (dv_song_step), never counted here: always on the bar */
+    if (song & 1u) return;
+    at = (uint8_t)((song / 2u) % NSTEP);               /* half-time */
     int8_t n = riff[at];
     if (n != -128) {
         v.hz = 164.8f * dv_exp2((float)(n + root - 4 + 12 * values[OCTAVE]) * (1.0f / 12.0f));

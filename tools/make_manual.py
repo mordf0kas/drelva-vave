@@ -615,7 +615,7 @@ def build():
                 [["PAD", "DARK the filter", "MOVE how far it swings", "AIR noise", "DETUNE"],
                  ["CHORDS", "CHORD Minor, Min 9, Sus, Fifths", "CHANGE every 2, 4, 8 bars or Never", "ATTACK", "RELEASE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord now."]))
+                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord, on the next bar."]))
     add(machine("Hoover", "brk_hoover", PLAY + ["b5", "r3.3"],
                 "The rave stab of jungle and hardcore: four detuned pulse-like saws that swoop down onto each note, "
                 "through a low-pass and a drive, in sparse half-time stabs on a dark riff.",

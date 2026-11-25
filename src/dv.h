@@ -118,6 +118,13 @@ int dv_is_playing(void);
 int dv_clock_is_external(void);
 int dv_machine_page(const dv_machine_t *m); /* the page shown of the track (or the master) holding m; -1 if none */
 float dv_step_phase(void);                 /* 0..1 through the current 1/16; 0 when stopped */
+/* The song position: 1/16s since the transport (or the master's Start) began, the step playing now.
+ * Everything a machine plays in time is derived from it, never counted by the machine itself: a
+ * sequence's place, a pattern's stage, a tempo-synced sweep. Then a new pattern (SEQ), a mute, KEYS or a
+ * machine loaded mid-bar can never leave a track off the bar (Diogo 2026-11-26: "drift every time I make
+ * a new sequence, mute and unmute"). Stopped, it walks on at the internal tempo, so drones keep moving. */
+uint32_t dv_song_step(void);
+float dv_song_cycle(unsigned steps);       /* 0..1 through a cycle of `steps` 1/16s, from the song start */
 int dv_chord_shift(void);                  /* semitones (-6..5) the swarm's chord is from its home; 0 with no swarm on a track */
 int dv_swarm_chord(void);                  /* Swarm Engine: its chord's root on its PATH, in semitones */
 float dv_ui_dt(void);                      /* seconds the last dv_ui_tick() covered (at most 0.05) */

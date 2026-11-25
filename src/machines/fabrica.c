@@ -105,6 +105,7 @@ static void step(unsigned s16, float step_len)
 {
     (void)s16; (void)step_len;
     static const uint8_t every[4] = {1, 2, 4, 3};
+    sixteenths = (uint8_t)(dv_song_step() % 48u);      /* from the song position (dv_song_step), never counted here: always on the bar */
     if (regen) {
         regen = 0;
         for (int l = 0; l < NLANE; l++) {
@@ -118,7 +119,6 @@ static void step(unsigned s16, float step_len)
         if (hit[l]) hit[l]--;
         if (sixteenths % every[values[M_DIV + 4 * l]] == 0u) lane_step(l);
     }
-    sixteenths = (uint8_t)((sixteenths + 1u) % 48u);   /* 48: a common multiple of every division */
 }
 
 static void render(float *out, unsigned n)

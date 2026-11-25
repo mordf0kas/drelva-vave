@@ -116,7 +116,7 @@ static void step(unsigned s16, float step_len)
         if (dv_rng_u32(&evolve_rng) & 1u) degree[i] = (uint8_t)(dv_rng_u32(&evolve_rng) % (7u * (unsigned)(values[RANGE] + 1)));
         else if (i) hit[i] = (uint8_t)!hit[i];
     }
-    pos_step = (uint8_t)((pos_step + 1u) % (unsigned)values[LENGTH]);
+    pos_step = (uint8_t)(dv_song_step() % (unsigned)values[LENGTH]);   /* from the song position (dv_song_step), never counted here: always on the bar */
     if (hit[pos_step] && !dv_keys_on(&DV_PRISMA)) new_note = 1;   /* KEYS: the keys play it */
 }
 

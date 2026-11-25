@@ -20,7 +20,6 @@ typedef struct {
 } lfo_t;
 static lfo_t lfo[NLFO];
 static uint32_t last_now;
-static float bar_samples;
 static dv_rng_t rng = {0x5EED1234u};
 static int16_t seed_seen = -1;
 static char label[NLFO][16];
@@ -138,10 +137,11 @@ void dv_mod_tick(void)
     if (dt < (float)DV_FS * 0.005f) return;         /* at most every 5 ms */
     last_now = now;
     if (v[DV_MOD_SEED] != seed_seen) { seed_seen = v[DV_MOD_SEED]; rng.s = 0x5EED1234u ^ ((uint32_t)seed_seen * 2654435761u); }
-    float step_len = dv_clock_step_len() > 1.0f ? dv_clock_step_len() : (float)DV_FS * 15.0f / 134.0f;
-    if (dv_is_playing()) {
-        bar_samples += dt;
-        if (bar_samples >= step_len * 16.0f) { bar_samples -= step_len * 16.0f; evolve(v); }
+    {                                               /* EVOLVE on each bar of the song */
+        static uint32_t bar_seen;
+        uint32_t bar = dv_song_step() / 16u;
+        if (dv_is_playing() && bar != bar_seen) evolve(v);
+        bar_seen = bar;
     }
     int n = targets();
     for (unsigned i = 0; i < NLFO; i++) {
@@ -159,9 +159,10 @@ void dv_mod_tick(void)
             release(l);
             l->m = m; l->param = (int16_t)param; l->base = m->values[param];
         }
-        l->phase += dt / (RATE_STEPS[p[1]] * step_len);
-        int wrapped = l->phase >= 1.0f;
-        if (wrapped) l->phase -= (float)(int)l->phase;
+        /* the phase from the song position: an LFO stays on the bar whatever is pressed, and when */
+        float was = l->phase;
+        l->phase = dv_song_cycle((unsigned)RATE_STEPS[p[1]]);
+        int wrapped = l->phase < was;
         l->out = shape((unsigned)p[0], l, wrapped);
         const dv_param_t *d = &m->params[param];
         float span = (float)(d->max - d->min) * 0.5f * (float)p[2] * 0.01f;

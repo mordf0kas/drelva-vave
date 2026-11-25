@@ -45,6 +45,7 @@ static void step(unsigned s16, float step_len)
     static const uint16_t phrase_bars[3] = {4, 8, 16};
     uint16_t phrase = (uint16_t)(phrase_bars[values[PHRASE]] * 16u), rise = (uint16_t)(values[RISE] * 16);
     if (rise > phrase) rise = phrase;
+    steps = dv_song_step();                         /* from the song position (dv_song_step), never counted here: always on the bar */
     uint16_t pos = (uint16_t)(steps % phrase);
     if (fire || pos == (uint16_t)(phrase - rise)) {             /* the riser starts */
         fire = 0;
@@ -55,7 +56,6 @@ static void step(unsigned s16, float step_len)
         v.zap_env = 0.8f;
         v.zap_hz = 3000.0f + (float)(dv_rng_u32(&rng) % 3000u);
     }
-    steps++;
 }
 
 static void render(float *out, unsigned n)

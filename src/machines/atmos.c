@@ -3,7 +3,7 @@
 /* Atmos: the dark pad under the breaks. Four detuned saws hold a chord (CHORD) on a minor progression
  * that moves every CHANGE bars; a breath of noise (AIR) rides with it; a low-pass kept low (DARK) swings
  * slowly (MOVE). Long fades in and out (ATTACK, RELEASE): it swells, it never starts with a jump. The
- * keys move the root (E by default, with Reese). SEQ moves to the next chord now. */
+ * keys move the root (E by default, with Reese). SEQ moves to the next chord on the next bar. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -50,8 +50,10 @@ static void step(unsigned s16, float step_len)
     static const uint16_t bars[4] = {2, 4, 8, 0};
     v.lfo_inc = 1.0f / (64.0f * step_len);
     uint16_t every = (uint16_t)(bars[values[CHANGE]] * 16u);
-    if (next_now || (every && steps % every == 0u && steps)) { next_now = 0; chord_at = (uint8_t)((chord_at + 1u) & 3u); }
-    steps++;
+    uint32_t song = dv_song_step();                 /* from the song position (dv_song_step), never counted here: always on the bar */
+    /* SEQ: the next chord on the next bar (on the bar, like everything else) */
+    if ((next_now && song % 16u == 0u) || (every && song % every == 0u && song)) { next_now = 0; chord_at = (uint8_t)((chord_at + 1u) & 3u); }
+    steps = (uint16_t)song;
     for (int i = 0; i < 4; i++) {
         int semis = root + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i];
         v.hz[i] = 82.41f * dv_exp2((float)(semis - 4) * (1.0f / 12.0f));
@@ -61,7 +63,7 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS, playing = dv_is_playing() ? 1.0f : 0.0f;
-    v.lfo += v.lfo_inc * (float)n; if (v.lfo >= 1.0f) v.lfo -= 1.0f;
+    v.lfo = dv_song_cycle(64u);                      /* four bars, from the song position */
     dv_svf2_set(&v.f, k.cutoff * dv_exp2(k.move * dv_sin(v.lfo)), 30.0f);
     for (unsigned i = 0; i < n; i++) {
         v.env = playing > 0.0f ? v.env + (0.9f - v.env) * k.attack : v.env * k.release;

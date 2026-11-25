@@ -69,7 +69,6 @@ static int16_t values[NPARAM];
 static volatile uint8_t step_now, running;
 static uint8_t held;                /* KEYS: a key (or the lane) holds the note (audio) */
 static uint8_t layer;               /* what a white key switches: 0 NOTE 1, 1 NOTE 2, 2 ACCENT */
-static uint8_t sixteenths;          /* for DIV */
 static uint8_t pos;                 /* the step that plays next */
 
 /* coefficients from the parameters */
@@ -137,7 +136,6 @@ static void update(void)
 static void reset(void)
 {
     running = 0;                    /* the next pulse is step 1 */
-    sixteenths = 0;
     pos = 0;
     v.drift_phase = 0.0f;
 }
@@ -198,11 +196,12 @@ static void step(unsigned s16, float step_len)
     (void)s16;
     v.drift_inc = 1.0f / (k.drift_steps * step_len);
     if (dv_keys_on(&DV_ELASTICO)) return;          /* KEYS: the keys play it */
-    int div = 1 << values[DIV];
-    if (sixteenths++ % div) return;
-    if (!running) { running = 1; pos = 0; }
-    if (pos >= values[LENGTH]) pos = 0;
-    int now = pos++, s = values[S_STEP + now];
+    /* the step from the song position, never counted here: a new figure, KEYS or a load keeps the bar */
+    uint32_t song = dv_song_step(), div = 1u << values[DIV];
+    if (song % div) return;
+    running = 1;
+    int now = (int)((song / div) % (uint32_t)values[LENGTH]), s = values[S_STEP + now];
+    pos = (uint8_t)(now + 1);
     step_now = (uint8_t)now;
     if (!(s & (NOTE1 | NOTE2))) return;            /* an empty step: the last note rings on its gate */
     v.note = (float)((s & NOTE2) ? values[INTERVAL] : 0);
@@ -228,8 +227,7 @@ static void render(float *out, unsigned n)
     float inv_fs = 1.0f / (float)DV_FS;
     if (!dv_is_playing() && !held) v.gate_left = 0.0f;
     /* DRIFT: a very slow triangle on the FM amount and the filter */
-    v.drift_phase += v.drift_inc * (float)n;
-    if (v.drift_phase >= 1.0f) v.drift_phase -= 1.0f;
+    v.drift_phase = dv_song_cycle((unsigned)k.drift_steps);   /* from the song start: never off the bar */
     float drift = (v.drift_phase < 0.5f ? 4.0f * v.drift_phase - 1.0f : 3.0f - 4.0f * v.drift_phase) * k.drift;
     for (unsigned i = 0; i < n; i++) {
         int gate = v.gate_left > 0.0f;

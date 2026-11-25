@@ -200,6 +200,8 @@ static void step(unsigned s16, float step_len)
     v.sweep_inc = 1.0f / (128.0f * step_len);         /* one turn in eight bars */
     v.breath_inc = 1.0f / (4.0f * step_len);           /* a beat */
     playing_steps = 1;
+    bar_steps = (uint8_t)(dv_song_step() % NSTEP);     /* the bar and the step: the song's (dv_song_step) */
+    bars = dv_song_step() / NSTEP;
     if (bar_steps == 0) {
         static const uint8_t every[5] = {0, 1, 2, 4, 8};
         if (bars && values[CHANGE] && bars % every[values[CHANGE]] == 0) v.chord_step++;
@@ -210,7 +212,6 @@ static void step(unsigned s16, float step_len)
     }
     step_now = bar_steps;
     if (mutated & (1u << bar_steps)) v.run = bar_steps == 0 ? 1.0f : 0.8f;   /* a pulse: opens on the next samples */
-    if (++bar_steps >= NSTEP) { bar_steps = 0; bars++; }
 }
 
 static void render(float *out, unsigned n)
@@ -227,7 +228,7 @@ static void render(float *out, unsigned n)
             v.units[a][o] += (target_units(a, o) - v.units[a][o]) * glide;
             inc[a][o] = (uint32_t)(dv_pitch_hz(dv_clampf(v.units[a][o], 0.0f, 14000.0f)) * (4294967296.0f / (float)DV_FS));
         }
-        v.breath[a] += v.breath_inc * (float)n / BREATH_BEATS[a];
+        v.breath[a] = dv_song_cycle((unsigned)(BREATH_BEATS[a] * 4.0f)) + (float)a * 0.23f;   /* on the beat */
         if (v.breath[a] >= 1.0f) v.breath[a] -= 1.0f;
     }
     float gain_to[4], gain_step[4];
@@ -235,8 +236,7 @@ static void render(float *out, unsigned n)
         gain_to[a] = (1.0f - 0.75f * k.drift * (0.5f + 0.5f * dv_sin(v.breath[a]))) * playing;
         gain_step[a] = (gain_to[a] - v.gain[a]) / (float)n;
     }
-    v.sweep += v.sweep_inc * (float)n;
-    if (v.sweep >= 1.0f) v.sweep -= 1.0f;
+    v.sweep = dv_song_cycle(128u);                     /* eight bars, from the song start */
     float sweep = dv_sin(v.sweep) * k.move;
 
     uint32_t *ph = &phase[0][0];
