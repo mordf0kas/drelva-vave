@@ -16,6 +16,10 @@
  *   PRESETS         level of the track
  *   SEQ             the machine's action (a new pattern, a hit)
  *   keys            go to the track's machine (transpose, gate, or picking a stage)
+ *   EDIT            KEYS on a synth track: its sequencer rests and the keys play it (the G in the middle
+ *                   is its home note); the notes recorded on the track's lane play back; EDIT again: SEQ
+ *   GLO             in KEYS: REC on / off (what is played lands on the nearest 1/16 of a one-bar lane,
+ *                   over what was there); with HOME held: clear the lane
  *   REC             the MACHINE menu of the track: SELECT or any knob moves, REC or SEQ loads,
  *                   OCT- closes; machines on other tracks are shown but passed over
  *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads (an empty slot: the
@@ -66,12 +70,21 @@ static const dv_param_t MIX_PARAMS[NMIX] = {
     {"LEVEL", 0, 100, 80, 0}, {"DELAY", 0, 100, 0, 0}, {"REVERB", 0, 100, 0, 0}, {"MOD", 0, 100, 0, 0},
     {"TYPE", 0, 4, 0, FILTER_TYPES}, {"CUTOFF", 0, 100, 50, 0}, {"RESO", 0, 100, 20, 0}};
 
+#define LANE 16                    /* the KEYS lane: one bar of 1/16s */
+#define NO_NOTE (-128)
+#define KEY_G 14                   /* the key that plays a machine's home note: G4, the middle of F3 .. G5 */
 typedef struct {
     const dv_machine_t *machine;
     uint8_t page, mute;
     int16_t mix[NMIX];
     float f_low, f_band;                         /* the track filter's state (audio) */
     float gain_now;                              /* the gain applied, ramping to the level: no zipper, no click */
+    /* KEYS: the keys and the lane play the machine (its play), its own sequencer rests */
+    uint8_t keys;
+    int8_t lane[LANE];                           /* semitones over the home note, NO_NOTE: none */
+    uint8_t lane_gate[LANE];                     /* how many 1/16 each lasts */
+    int8_t lane_note, skip;                      /* audio: the lane's note sounding; a step not to play this pass */
+    uint8_t lane_left, live_held;                /* audio: 1/16s left of it; a key's note is down */
 } track_t;
 
 static track_t tracks[DV_TRACKS + 2u];
@@ -116,6 +129,120 @@ float dv_meter_out(unsigned channel) { return meter_out[channel & 1u]; }
 #define PRESET_VERSION 4u                /* 4: seven mix values (FILTER); 3 had four, 2 three */
 static uint8_t preset_data[DV_PRESET_BYTES];
 
+/* ------------------------------------------------------------------- KEYS --- */
+/* A key's note goes to the audio side through a small ring (the keys are read in the main loop, the
+ * machines play in the audio interrupt): one writer each side, no lock. */
+static struct { uint8_t track; int8_t semi; uint8_t on; } live_ev[16];
+static volatile uint8_t live_w, live_r;
+static volatile uint32_t steps_run;          /* 1/16s since power-on: a recorded note's length */
+static uint8_t rec;                          /* REC (GLO): the keys write the selected track's lane */
+static int8_t live_key = -1, rec_step = -1;  /* the key sounding (last pressed wins); the lane step it writes */
+static uint8_t live_track;
+static float rec_from;
+
+static int has_keys(const track_t *t) { return t->keys && t->machine && t->machine->play; }
+int dv_keys_on(const dv_machine_t *m)
+{
+    for (unsigned k = 0; k < DV_LIVE; k++)
+        if (tracks[k].machine == m) return has_keys(&tracks[k]);
+    return 0;
+}
+static void live_send(unsigned track, int semi, int on)
+{
+    uint8_t w = live_w;
+    if ((uint8_t)(w - live_r) >= 16u) return;   /* full: sixteen notes inside one block; drop */
+    live_ev[w & 15u].track = (uint8_t)track;
+    live_ev[w & 15u].semi = (int8_t)semi;
+    live_ev[w & 15u].on = (uint8_t)on;
+    live_w = (uint8_t)(w + 1u);
+}
+static void lane_clear(track_t *t)
+{
+    for (unsigned i = 0; i < LANE; i++) { t->lane[i] = NO_NOTE; t->lane_gate[i] = 1; }
+    t->skip = -1;
+}
+/* REC: the note lands on the nearest 1/16; when that is the next one, the lane does not play it again
+   on this pass (it is sounding already) */
+static void rec_begin(int semi)
+{
+    if (!rec || !playing) return;
+    track_t *t = &tracks[selected];
+    float phase = dv_step_phase();
+    unsigned s = step16 & (LANE - 1u);
+    if (phase >= 0.5f) { s = (s + 1u) & (LANE - 1u); t->skip = (int8_t)s; }
+    t->lane_gate[s] = 1;
+    t->lane[s] = (int8_t)semi;
+    rec_step = (int8_t)s;
+    rec_from = (float)steps_run + phase;
+}
+static void rec_end(void)
+{
+    if (rec_step < 0) return;
+    int g = (int)((float)steps_run + dv_step_phase() - rec_from + 0.5f);
+    tracks[live_track].lane_gate[rec_step] = (uint8_t)(g < 1 ? 1 : g > (int)LANE ? (int)LANE : g);
+    rec_step = -1;
+}
+static void live_release(void)
+{
+    if (live_key < 0) return;
+    rec_end();
+    live_send(live_track, 0, 0);
+    live_key = -1;
+}
+static int top_key(uint32_t mask)
+{
+    for (int k = 26; k >= 0; k--)
+        if (mask & (1u << k)) return k;
+    return -1;
+}
+/* the keys in KEYS: the last pressed sounds; letting it go falls back to the highest still held */
+static void keys_play(uint32_t held, uint32_t pressed)
+{
+    if (pressed) {
+        rec_end();
+        live_key = (int8_t)top_key(pressed);
+        live_track = selected;
+        live_send(live_track, live_key - KEY_G, 1);
+        rec_begin(live_key - KEY_G);
+    } else if (live_key >= 0 && !(held & (1u << live_key))) {
+        rec_end();
+        live_key = (int8_t)top_key(held);
+        live_send(live_track, live_key >= 0 ? live_key - KEY_G : 0, live_key >= 0);
+    }
+}
+/* audio: the notes of the keys, at the start of a block */
+static void live_receive(void)
+{
+    while (live_r != live_w) {
+        uint8_t r = live_r;
+        track_t *t = &tracks[live_ev[r & 15u].track];
+        if (t->machine && t->machine->play) {
+            t->machine->play(live_ev[r & 15u].semi, live_ev[r & 15u].on);
+            t->live_held = live_ev[r & 15u].on;
+            t->lane_left = 0;                    /* the lane's note is taken over (or let go) */
+        }
+        live_r = (uint8_t)(r + 1u);
+    }
+}
+/* audio, each 1/16: the lane plays its step, unless a key holds the voice */
+static void lane_step(track_t *t)
+{
+    if (!has_keys(t)) return;
+    unsigned s = step16 & (LANE - 1u);
+    if (t->lane_left && --t->lane_left == 0u && !t->live_held) t->machine->play(t->lane_note, 0);
+    if (t->skip == (int8_t)s) { t->skip = -1; return; }
+    int n = t->lane[s];
+    if (n == NO_NOTE || t->live_held) return;
+    t->machine->play(n, 1);
+    t->lane_note = (int8_t)n;
+    t->lane_left = t->lane_gate[s] ? t->lane_gate[s] : 1u;
+}
+static void lane_silence(track_t *t)
+{
+    if (t->lane_left && t->machine && t->machine->play && !t->live_held) t->machine->play(t->lane_note, 0);
+    t->lane_left = 0;
+}
+
 static unsigned put16(uint8_t *p, unsigned at, int v)
 {
     p[at] = (uint8_t)(v & 0xFF);
@@ -138,6 +265,14 @@ static unsigned preset_pack(uint8_t *p)
         for (unsigned i = 0; i < NMIX; i++) at = put16(p, at, tracks[t].mix[i]);
         for (unsigned i = 0; m && i < m->nparams; i++) at = put16(p, at, dv_mod_saved(m, (int)i));
     }
+    /* then KEYS and the lanes (presets without them load with the sequencers on, the lanes empty) */
+    if (at + 2u + DV_LIVE * (1u + 2u * LANE) > DV_PRESET_BYTES) return at;
+    p[at++] = 'K'; p[at++] = LANE;
+    for (unsigned t = 0; t < DV_LIVE; t++) {
+        p[at++] = tracks[t].keys;
+        for (unsigned i = 0; i < LANE; i++) p[at++] = (uint8_t)tracks[t].lane[i];
+        for (unsigned i = 0; i < LANE; i++) p[at++] = tracks[t].lane_gate[i];
+    }
     return at;
 }
 
@@ -149,6 +284,8 @@ static int preset_unpack(const uint8_t *p, unsigned size)
     unsigned nmix = p[2] == 2u ? 3u : p[2] == 3u ? 4u : NMIX;
     bpm = (int16_t)get16(p, at); at += 2u;
     if (bpm < 60 || bpm > 200) bpm = 134;
+    live_release();
+    for (unsigned t = 0; t < DV_TRACKS; t++) { tracks[t].keys = 0; lane_clear(&tracks[t]); }
     for (unsigned t = 0; t <= DV_TRACKS && at + 3u + 2u * nmix <= size; t++) {
         unsigned id = p[at++], count = p[at++];
         if (t < DV_TRACKS) {                    /* an id this build does not have: the track keeps its machine */
@@ -182,6 +319,17 @@ static int preset_unpack(const uint8_t *p, unsigned size)
         at += 2u * count;
     }
     for (unsigned t = DV_LIVE; t < DV_TRACKS; t++) tracks[t].machine = 0;   /* six-track presets: 5 and 6 drop */
+    if (at + 2u + DV_LIVE * (1u + 2u * LANE) <= size && p[at] == 'K' && p[at + 1u] == LANE) {
+        at += 2u;
+        for (unsigned t = 0; t < DV_LIVE; t++) {
+            tracks[t].keys = p[at++] & 1u;
+            for (unsigned i = 0; i < LANE; i++, at++) {
+                int n = (int8_t)p[at];
+                tracks[t].lane[i] = (int8_t)(n < -KEY_G || n > 26 - KEY_G ? NO_NOTE : n);
+            }
+            for (unsigned i = 0; i < LANE; i++, at++) tracks[t].lane_gate[i] = (uint8_t)(p[at] < 1u ? 1u : p[at] > LANE ? LANE : p[at]);
+        }
+    }
     return 1;
 }
 
@@ -210,12 +358,16 @@ static void switch_on(void)
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[3] = mixes[os ? 1 : 0];
     dv_mod_forget();
+    live_release();
+    rec = 0;
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
     for (unsigned t = 0; t <= SYSTEM; t++) {
         tracks[t].machine = t >= DV_LIVE && t < DV_TRACKS ? 0 : layout[t];   /* 5 and 6 never play */
         tracks[t].page = 0;
         tracks[t].mute = 0;
+        tracks[t].keys = 0;
+        lane_clear(&tracks[t]);
         for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = i < 3u ? mix[t][i] : MIX_PARAMS[i].def;
     }
 }
@@ -293,6 +445,7 @@ static void load_list_apply(void)
 static void select(unsigned which)
 {
     load_list_apply();
+    if (which != selected) live_release();      /* a held note does not follow to another track */
     if (selected == SYSTEM && which != SYSTEM) dv_system_save();
     if (which < DV_LIVE) last_track = (uint8_t)which;
     selected = (uint8_t)which;
@@ -373,6 +526,20 @@ void dv_buttons(uint32_t held)
     if ((pressed & (1u << DV_BTN_OCT_UP)) && selected < SYSTEM) select(selected + 1u >= DV_LIVE && selected < MASTER ? MASTER : selected + 1u);
     t = &tracks[selected];
     if ((pressed & (1u << DV_BTN_SEQ)) && t->machine && t->machine->action) t->machine->action();
+    if ((pressed & (1u << DV_BTN_EDIT)) && selected < DV_LIVE && t->machine) {
+        if (!t->machine->play) say("NO KEYS");
+        else {
+            live_release();
+            t->keys = !t->keys;
+            if (!t->keys) rec = 0;
+            live_send(selected, 0, 0);           /* whatever the voice held is let go */
+            say(t->keys ? "KEYS" : "SEQUENCER");
+        }
+    }
+    if ((pressed & (1u << DV_BTN_GLO)) && selected < DV_LIVE && has_keys(t)) {
+        if (held & (1u << DV_BTN_HOME)) { lane_clear(t); say("LANE CLEARED"); }
+        else { rec_end(); rec = !rec; say(rec ? "REC" : "REC OFF"); }
+    }
 }
 
 void dv_keys(uint32_t held)
@@ -381,6 +548,8 @@ void dv_keys(uint32_t held)
     const dv_machine_t *m = tracks[selected].machine;
     int released = held_keys && !held;
     held_keys = held;
+    if (selected < DV_LIVE && has_keys(&tracks[selected]) && !menu_open && !preset_open) { keys_play(held, pressed); return; }
+    if (live_key >= 0 && !held) live_release();
     if (!m || !m->key) return;
     for (int note = 26; note >= 0; note--)
         if (pressed & (1u << note)) { m->key(note); break; }
@@ -430,8 +599,10 @@ static void advance_step(void)
 {
     step16 = (uint8_t)((step16 + 1u) & 15u);
     if ((step16 & 3u) == 0u) pump_env = 1.0f;
+    steps_run++;
     for (unsigned t = 0; t < DV_TRACKS; t++)
         if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, dv_clock_step_len());
+    for (unsigned t = 0; t < DV_LIVE; t++) lane_step(&tracks[t]);
 }
 
 /* where the audio time goes, per track and the master, if the platform gave a clock */
@@ -449,10 +620,14 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 {
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
     unsigned done = 0;
+    live_receive();
     if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
         reset_machines();
+        for (unsigned t = 0; t < DV_LIVE; t++) lane_silence(&tracks[t]);
     }
+    if (!playing)
+        for (unsigned t = 0; t < DV_LIVE; t++) lane_silence(&tracks[t]);
     while (done < DV_BLOCK) {
         int step;
         unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
@@ -536,12 +711,19 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 
 uint32_t dv_led_buttons(void)
 {
+    int keys = selected < DV_LIVE && has_keys(&tracks[selected]);
     return (playing ? 1u << DV_BTN_PLAY : 0u) | (preset_open ? 1u << DV_BTN_SAVE : 0u)
-         | (selected >= MASTER ? 1u << DV_BTN_ARP : 1u << (DV_BTN_FX + selected));
+         | (selected >= MASTER ? 1u << DV_BTN_ARP : 1u << (DV_BTN_FX + selected))
+         | (keys ? 1u << DV_BTN_EDIT : 0u) | (keys && rec ? 1u << DV_BTN_GLO : 0u);
 }
 uint32_t dv_led_keys(void)
 {
     const dv_machine_t *m = selected < MASTER && !menu_open && !preset_open ? tracks[selected].machine : 0;
+    if (m && selected < DV_LIVE && has_keys(&tracks[selected])) {   /* KEYS: the key held, or the lane's note */
+        const track_t *t = &tracks[selected];
+        int k = live_key >= 0 ? live_key : t->lane_left ? t->lane_note + KEY_G : -1;
+        return k >= 0 && k <= 26 ? 1u << k : 0u;
+    }
     return m && m->leds ? m->leds() : 0u;
 }
 
@@ -692,6 +874,7 @@ static void draw_main(uint16_t *fb)
         int x = 8 + (int)k * 57, d = x - pill, sel = selected < DV_LIVE && d > -28 && d < 28;
         uint16_t ink = sel ? DV_C_BASE : tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT;
         buf[0] = (char)('1' + k); buf[1] = 0;
+        if (has_keys(&tracks[k])) { buf[1] = rec && k == selected ? 'R' : 'K'; buf[2] = 0; }   /* KEYS, recording */
         dv_text(fb, DV_FONT_SMALL, x + 26, 40, 1, tracks[k].mute ? "M" : buf, ink);
         int level = (int)(anim_meter[k] * 37.0f), peak = (int)(anim_peak[k] * 37.0f);
         dv_rrect(fb, x + 8, 55, 37, 3, 1, sel ? DV_C_DEEP : DV_C_LINE);

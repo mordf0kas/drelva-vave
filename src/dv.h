@@ -48,6 +48,10 @@ typedef struct {
     void (*key)(int note);                         /* a key went down, 0..26 from the left; -1: all up; may be 0 */
     void (*visual)(uint16_t *fb, int x, int y, int w, int h, unsigned step16);
     uint32_t (*leds)(void);                        /* keys to light, bit n = key n; may be 0 (main loop) */
+    /* KEYS (EDIT): a note played on the keys or by the track's recorded lane. Audio context. semi: semitones
+       over the machine's home note (G at its register, moved by its own root or tune), from the G key in
+       the middle; on 0: let go. A machine with play can have its sequencer switched off; may be 0. */
+    void (*play)(int semi, int on);
 } dv_machine_t;
 
 /* the OS this image runs (several are built in; the platform chooses at power-on, before dv_init) */
@@ -58,6 +62,7 @@ unsigned dv_os(void);
 void dv_init(void);
 void dv_buttons(uint32_t held);            /* current mask; the core finds the edges */
 void dv_keys(uint32_t held);
+int dv_keys_on(const dv_machine_t *m);   /* its track plays from the keys (KEYS): its own sequencer rests */
 void dv_encoder(unsigned id, int delta);
 /* MIDI real-time bytes from any input (USB, DIN, Bluetooth): 0xF8 clock, 0xFA start,
  * 0xFB continue, 0xFC stop. With a clock coming in the tempo follows it. */

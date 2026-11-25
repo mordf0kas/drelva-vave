@@ -386,5 +386,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_MASTER = {
-    "MASTER", "MASTER", 100, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual, 0,
+    "MASTER", "MASTER", 100, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, 0, 0, 0, 0, 0, visual, 0, 0,
 };

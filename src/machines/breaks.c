@@ -251,5 +251,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_BREAKS = {
     "BREAKS", "BREAKS", 13, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, leds,
+    action, key, visual, leds, 0,
 };

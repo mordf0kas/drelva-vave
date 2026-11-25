@@ -147,5 +147,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_REESE = {
     "REESE", "REESE", 14, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0,
+    action, key, visual, 0, 0,
 };

@@ -56,6 +56,7 @@ static const char *const PAGES[NPAGE] = {"SEQ", "VOICE", "ECHO", "MOVE", "STEP"}
 static int16_t values[NPARAM];
 static volatile uint8_t stage_now, pulse_now, running;
 static volatile int8_t transpose;
+static uint8_t held;                            /* KEYS: a key (or the lane) holds the note (audio) */
 static int16_t echo[ECHO_LEN];
 static struct { float decay_ms, penv_decay, penv_amount, cutoff, echo, feedback, move; } k;
 static struct {
@@ -200,6 +201,10 @@ static void step(unsigned s16, float step_len)
     dv_svf2_set(&v.tone, k.cutoff * dv_exp2(tone_oct), 10.0f);
     v.decay = dv_settle_ms(k.decay_ms * dv_exp2(decay_oct));
     v.fb_move = k.move * 0.22f * (0.5f - 0.5f * dv_sin(t8 + 0.25f));
+    if (dv_keys_on(&DV_BLEEPS)) {                  /* KEYS: the keys play it */
+        for (int i = 0; i < 32; i++) shown[i] *= 0.9f;
+        return;
+    }
 
     int stage = stage_now, pulse = pulse_now + 1;
     if (!running) { running = 1; stage = 0; pulse = 0; vary(); }
@@ -216,6 +221,20 @@ static void step(unsigned s16, float step_len)
     for (int i = 0; i < 32; i++) shown[i] *= 0.9f;
 }
 
+/* KEYS: a note from the keys, the same bleep; it holds while the key is down */
+static void play(int semi, int on)
+{
+    held = (uint8_t)(on != 0);
+    if (!on) return;
+    v.target = 0.6f;
+    v.attack_left = 44.0f;
+    v.penv = 1.0f;
+    v.pitch = (float)(values[ROOT] + semi);        /* over C4: ROOT 7, G4 */
+    v.gate_left = 0.0f;
+    for (int i = 31; i > 0; i--) shown[i] = shown[i - 1];
+    shown[0] = 0.8f;
+}
+
 static void render(float *out, unsigned n)
 {
     float inv_fs = 1.0f / (float)DV_FS;
@@ -224,7 +243,7 @@ static void render(float *out, unsigned n)
         if (v.attack_left > 0.0f) {
             v.env += (v.target - v.env) / v.attack_left;
             v.attack_left -= 1.0f;
-        } else if (!(v.gate_left > 0.0f && values[S_GATE + stage_now] == HOLD)) {
+        } else if (!(v.gate_left > 0.0f && values[S_GATE + stage_now] == HOLD) && !held) {
             v.env *= v.decay;
         }
         if (v.gate_left > 0.0f) v.gate_left -= 1.0f;
@@ -272,5 +291,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_BLEEPS = {
     "BLEEPS", "BLEEPS", 11, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, leds,
+    action, key, visual, leds, play,
 };

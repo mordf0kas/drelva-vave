@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- KEYS: play the synth machines yourself (Diogo: switch the sequencer off and record on the keys). On
+  Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma and Stab Box, EDIT turns the machine's sequencer
+  off and the keys play it, also with the transport stopped: the G in the middle is the machine's home
+  note in its register (ROOT or TUNE still move it), the last key pressed sounds and letting it go falls
+  back to the highest still held; Stab Box plays its chord on the key. GLO is REC: what is played lands
+  on the nearest 1/16 of a one-bar lane per track, over what was there, with the length it was held, and
+  plays back every bar (a key held takes the voice); HOME + GLO clears the lane. EDIT lights in KEYS,
+  GLO while recording; the track number shows K (R while recording). Presets keep KEYS and the lanes
+  (older presets load with the sequencers on). Machines gain a `play` callback, an audio root in
+  `audio_ram.py`. Test: `node tools/keys_test.mjs` (pitch of each machine's G and A keys, a recorded bar
+  played back on its 1/16s, preset round trip).
 - Phrase Box sounds bigger (Diogo: the shots sounded weak and cheap). The toy shots are gone: Laser,
   Alien, Data and Sonar became Whoosh (a noise pass-by with a doppler fall), Braam (a driven saw stack,
   trailer style), Glitch (band-passed noise and bleeps cut on the 1/32s, crushed) and Drop (a

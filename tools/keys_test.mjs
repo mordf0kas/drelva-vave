@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// KEYS on the emulator build, without a browser. On track 2, for each synth machine (loaded in turn):
+//   EDIT turns KEYS on; the middle G key and the A above are played with the transport stopped and their
+//   pitch is measured on the track's stem (G at the machine's register, A a whole tone up).
+// Then on Elastico: PLAY, GLO (REC), three notes played at known times, REC off; the next bar must
+// play them back on the same 1/16s (and nothing where nothing was played), and EDIT back to the
+// sequencer must sound again.
+// usage: node tools/keys_test.mjs      (exit code 1 on failure)
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"));
+const stub = new Proxy({}, { get: () => () => 0 });
+const BTN = { OCT_UP: 1, SCL: 3, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100;
+const KEY_G = 14;
+
+const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
+const ex = instance.exports;
+ex._initialize();
+ex.web_boot(1023);
+const press = (b) => { ex.web_buttons(1 << b); ex.web_buttons(0); };
+function render(seconds, track = 1) {
+  const total = Math.round(seconds * FS), out = new Float32Array(total);
+  for (let done = 0; done < total; done += 128) {
+    const n = Math.min(128, total - done);
+    ex.web_render(n);
+    out.set(new Float32Array(ex.memory.buffer, ex.web_stem(track), n), done);
+  }
+  return out;
+}
+// the fundamental by autocorrelation (difference function, first clear dip), 45 .. 1500 Hz
+function pitch(x) {
+  const lo = Math.floor(FS / 1500), hi = Math.ceil(FS / 45), n = x.length - hi;
+  const d = new Float64Array(hi + 1);
+  for (let lag = lo; lag <= hi; lag++) {
+    let s = 0;
+    for (let i = 0; i < n; i++) { const e = x[i] - x[i + lag]; s += e * e; }
+    d[lag] = s;
+  }
+  let energy = 0;
+  for (let i = 0; i < n; i++) energy += x[i] * x[i];
+  if (energy < 1e-6) return 0;
+  // cumulative mean normalised difference (YIN)
+  const c = new Float64Array(hi + 1);
+  let sum = 0;
+  for (let lag = 1; lag <= hi; lag++) { sum += d[lag] || 0; c[lag] = lag < lo ? 1 : d[lag] * lag / (sum || 1); }
+  let best = -1;
+  for (let lag = lo; lag < hi; lag++) if (c[lag] < 0.2 && c[lag] <= c[lag + 1]) { best = lag; break; }
+  if (best < 0) { best = lo; for (let lag = lo; lag <= hi; lag++) if (c[lag] < c[best]) best = lag; }
+  const a = c[best - 1], b = c[best], e = c[best + 1], den = a - 2 * b + e;
+  return FS / (best + (den ? 0.5 * (a - e) / den : 0));
+}
+// the strongest frequency between lo and hi (Hann window, 0.25 Hz steps)
+function peak(x, lo, hi) {
+  let best = 0, bestMag = -1;
+  for (let f = lo; f <= hi; f += 0.25) {
+    let re = 0, im = 0;
+    const w = 2 * Math.PI * f / FS;
+    for (let i = 0; i < x.length; i++) {
+      const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (x.length - 1));
+      re += x[i] * h * Math.cos(w * i); im += x[i] * h * Math.sin(w * i);
+    }
+    const m = re * re + im * im;
+    if (m > bestMag) { bestMag = m; best = f; }
+  }
+  return best;
+}
+const semis = (hz) => 12 * Math.log2(hz / 440) + 69;          // MIDI note number
+const pc = (midi) => ((Math.round(midi) % 12) + 12) % 12;
+const rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / Math.max(1, x.length));
+
+let failed = 0;
+const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if (!ok) failed++; };
+
+ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
+// one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Mini Atlantis, Mini Axiom, Perc Box,
+// Phrase Box, Prisma, (Sismo Box is on track 1) Stab Box
+const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "MINI AXIOM", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX"];
+const synths = new Set(["BLEEPS", "ELASTICO", "MINI ATLANTIS", "MINI AXIOM", "PRISMA", "STAB BOX"]);
+function note(key, seconds) {
+  ex.web_keys(1 << key);
+  const x = render(seconds);
+  ex.web_keys(0);
+  render(0.4);                                                 // let it ring out
+  return x;
+}
+for (let i = 0; i < order.length; i++) {
+  if (i) { press(BTN.REC); ex.web_encoder(ENC_SELECT, 1); press(BTN.REC); }   // the next machine
+  const name = order[i];
+  if (!synths.has(name)) continue;
+  render(0.3);
+  press(BTN.EDIT);                                             // KEYS
+  render(0.6);                                                 // whatever the sequencer left rings out
+  // the plucked voices are measured early; Bleeps, Elastico and Prisma once their pitch has settled
+  const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" ? [0.12, 0.42] : [0.02, 0.2];
+  const g = note(KEY_G, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
+  const a = note(KEY_G + 2, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
+  const measure = name === "STAB BOX" ? (x) => peak(x, 70, 130) : pitch;   // a chord: its root alone in 70 .. 130 Hz
+  const fg = measure(g), fa = measure(a), step = semis(fa) - semis(fg);
+  check(fg > 0 && pc(semis(fg)) === 7 && Math.abs(step - 2) < 0.35,
+        `${name}: G key ${fg.toFixed(1)} Hz (midi ${semis(fg).toFixed(2)}), A key ${step.toFixed(2)} semitones up`);
+  press(BTN.EDIT);                                             // back to the sequencer
+}
+
+// recording, on Elastico
+// back from Stab Box: Prisma, Phrase Box, Perc Box, Mini Axiom, Mini Atlantis, Fabrica, Elastico
+press(BTN.REC);
+for (let i = 0; i < 7; i++) ex.web_encoder(ENC_SELECT, -1);
+press(BTN.REC);
+press(BTN.EDIT);
+render(0.5);
+const stepLen = FS * 60 / 134 / 4;                              // 134 BPM
+press(BTN.PLAY);
+press(BTN.GLO);                                                // REC
+// play on steps 0, 6 (a little late) and 11 (a little early) of the second bar; each held one 1/16
+const plan = [[0, 0.1, KEY_G], [6, 0.3, KEY_G + 5], [11, -0.3, KEY_G + 7]];
+const firstBar = 16 * stepLen;
+let at = 0;
+const play = (n) => { render(n / FS); at += n; };
+// the clock starts with the first block after PLAY: the first 1/16 is at sample 0 of the run
+for (const [s, off, key] of plan) {
+  const when = Math.round(firstBar + (s + off) * stepLen);
+  play(when - at);
+  ex.web_keys(1 << key);
+  play(Math.round(stepLen * 0.8));
+  ex.web_keys(0);
+}
+play(Math.round(2 * firstBar) - at);                            // to the end of the second bar
+press(BTN.GLO);                                                // REC off
+const bar3 = render(16 * stepLen / FS);
+// onsets: the level in each 1/16 against the one before
+const level = [];
+for (let s = 0; s < 16; s++) level.push(rms(bar3.subarray(Math.round(s * stepLen), Math.round(s * stepLen + stepLen * 0.5))));
+const hits = level.map((v, s) => v > 0.02 && v > 1.6 * (level[s - 1] ?? 0) ? s : -1).filter((s) => s >= 0);
+console.log("  bar 3 level per 1/16:", level.map((v) => v.toFixed(2)).join(" "));
+check(JSON.stringify(hits) === JSON.stringify([0, 6, 11]), `ELASTICO: the lane plays back on 1/16s ${hits.join(", ")} (want 0, 6, 11)`);
+// what the lane holds, read from the key lights in the middle of each recorded 1/16
+let pos = 0;
+const lit = [];
+for (const [s16, , key] of plan) {
+  const mid = Math.round((s16 + 0.5) * stepLen);
+  render((mid - pos) / FS); pos = mid;
+  lit.push([ex.web_led_keys(), 1 << key]);
+}
+render((16 * stepLen - pos) / FS);
+check(lit.every(([got, want]) => got === want), `ELASTICO: the lane holds the keys played (lights ${lit.map(([g]) => Math.log2(g)).join(", ")}, want ${plan.map((p) => p[2]).join(", ")})`);
+press(BTN.EDIT);                                               // the sequencer again
+const seq = render(2 * 16 * stepLen / FS);
+check(rms(seq) > 0.02, `ELASTICO: back on the sequencer it plays (rms ${rms(seq).toFixed(3)})`);
+
+// a preset keeps KEYS and the lane: store, clear the lane and leave KEYS, load, and the lights come back
+press(BTN.EDIT);                                               // KEYS again (the lane is still there)
+press(BTN.SAVE); press(BTN.SAVE);                              // slot 1
+ex.web_buttons(1 << BTN.HOME); ex.web_buttons((1 << BTN.HOME) | (1 << BTN.GLO)); ex.web_buttons(0);   // clear
+press(BTN.EDIT);                                               // the sequencer
+press(BTN.SAVE); press(BTN.OCT_UP);                            // load slot 1
+press(BTN.PLAY); press(BTN.PLAY);                              // restart: the lane from its first 1/16
+render(0.05);
+pos = 0;
+const back = [];
+for (const [s16, , key] of plan) {
+  const mid = Math.round((s16 + 0.5) * stepLen);
+  render((mid - pos) / FS); pos = mid;
+  back.push(ex.web_led_keys() === 1 << key);
+}
+check(back.every(Boolean) && (ex.web_led_buttons() & (1 << BTN.EDIT)) !== 0, `preset: KEYS and the lane come back (${back.join(", ")})`);
+process.exit(failed ? 1 : 0);

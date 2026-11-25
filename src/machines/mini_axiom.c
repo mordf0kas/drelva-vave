@@ -52,6 +52,7 @@ static volatile uint8_t hit[16], degree[16];
 static volatile uint8_t pos_step, bars, new_note;
 static volatile float step_samples = (float)DV_FS * 15.0f / 134.0f;   /* one 1/16, from step() */
 static volatile int8_t transpose;
+static int8_t live_semi;                 /* KEYS: the note played (new_note 2) */
 static volatile float shown_pos, shown_env;
 static uint16_t seen_seed = 0xFFFF, seen_hits, seen_range, seen_scale;
 static dv_rng_t evolve_rng = {0x2C1B3C6Du};
@@ -128,7 +129,7 @@ static void step(unsigned s16, float step_len)
         }
     }
     pos_step = (uint8_t)((pos_step + 1u) % (unsigned)values[LENGTH]);
-    if (hit[pos_step]) new_note = 1;
+    if (hit[pos_step] && !dv_keys_on(&DV_MINI_AXIOM)) new_note = 1;   /* KEYS: the keys play it */
 }
 
 /* one sample of table t at the given frame position (0..AX_FRAMES-1), mip m, phase 0..1 */
@@ -172,6 +173,14 @@ static void build_start(int ta, int tb, float frame, int mip, float mix)
     build.ta = ta; build.tb = tb; build.frame = frame; build.mip = mip; build.mix = mix; build.at = 0;
 }
 
+/* KEYS: a note from the keys, struck like a sequenced one (it rings out by itself) */
+static void play(int semi, int on)
+{
+    if (!on) return;
+    live_semi = (int8_t)semi;
+    new_note = 2;
+}
+
 static void render(float *out, unsigned n)
 {
     static const float LIMIT[AX_MIPS] = {128.0f, 40.0f, 12.0f, 4.0f};
@@ -179,9 +188,10 @@ static void render(float *out, unsigned n)
     static const float MODE_GAIN[3] = {1.0f, 0.55f, 0.3f};
     float root = 3.0f * 1536.0f + (float)(7 + transpose) * 128.0f;  /* G2 */
     if (new_note) {
-        new_note = 0;
         int d = degree[pos_step], oct = d / 7;
-        v.target_units = root + (float)(SCALES[values[SCALE]][d % 7] + 12 * oct) * 128.0f;
+        v.target_units = new_note == 2 ? 3.0f * 1536.0f + (float)(7 + live_semi) * 128.0f   /* KEYS: over G2 */
+                                       : root + (float)(SCALES[values[SCALE]][d % 7] + 12 * oct) * 128.0f;
+        new_note = 0;
         if (!k.glide) v.units = v.target_units;
         v.attack = 1;                         /* from wherever the envelope is: no jump */
         v.fenv = 1.0f;
@@ -280,5 +290,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_MINI_AXIOM = {
-    "MINI AXIOM", "AXIOM", 9, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0,
+    "MINI AXIOM", "AXIOM", 9, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0, play,
 };

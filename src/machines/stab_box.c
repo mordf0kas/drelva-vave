@@ -65,7 +65,7 @@ static const char *const PAGES[3] = {"CHORD", "FILTER", "VOICE"};
 static int16_t values[NPARAM];
 static volatile uint8_t bar, stab_now;
 static volatile uint16_t flash;                 /* samples the picture stays lit after a stab */
-static volatile int8_t transpose;
+static volatile int8_t transpose, live_semi;    /* live_semi: KEYS, the chord's root from the keys */
 static volatile uint8_t step_now = 255;
 static struct { float cutoff_units, env_units, res, amp_decay, filt_decay, detune_units; } k;
 static struct {
@@ -122,13 +122,22 @@ static void step(unsigned s16, float step_len)
     (void)step_len;
     if ((s16 & 15u) == 0u) bar = (uint8_t)((bar + 1u) % NBAR);
     step_now = (uint8_t)(s16 & 15u);
-    if (values[S_STEP + (s16 & 15u)]) stab_now = 1;
+    if (values[S_STEP + (s16 & 15u)] && !dv_keys_on(&DV_STAB_BOX)) stab_now = 1;   /* KEYS: the keys play it */
+}
+
+/* KEYS: a stab of the chord on the key played */
+static void play(int semi, int on)
+{
+    if (!on) return;
+    live_semi = (int8_t)semi;
+    stab_now = 1;
 }
 
 static void render(float *out, unsigned n)
 {
     float inv_fs = 1.0f / (float)DV_FS, inc[4];
-    float root = 4.0f * 1536.0f + (float)(values[ROOT] + transpose + PROGS[values[PROG]][bar]) * 128.0f;   /* C3 */
+    int shift = dv_keys_on(&DV_STAB_BOX) ? live_semi : transpose + PROGS[values[PROG]][bar];
+    float root = 4.0f * 1536.0f + (float)(values[ROOT] + shift) * 128.0f;   /* C3; ROOT -5: G2 */
     if (stab_now) {
         stab_now = 0;
         v.env = v.fenv = 1.0f;
@@ -173,5 +182,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_STAB_BOX = {
-    "STAB BOX", "STAB", 4, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, leds,
+    "STAB BOX", "STAB", 4, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, leds, play,
 };

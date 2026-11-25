@@ -49,6 +49,7 @@ static int16_t values[NPARAM];
 static volatile uint8_t hit[16], degree[16];
 static volatile uint8_t pos_step, new_note;
 static volatile int8_t transpose;
+static int8_t live_semi;                 /* KEYS: the note played (new_note 2) */
 static volatile float step_samples = (float)DV_FS * 15.0f / 134.0f;
 static uint16_t seen_seed = 0xFFFF, seen_hits, seen_range;
 static dv_rng_t evolve_rng = {0x51ED2701u};
@@ -116,7 +117,7 @@ static void step(unsigned s16, float step_len)
         else if (i) hit[i] = (uint8_t)!hit[i];
     }
     pos_step = (uint8_t)((pos_step + 1u) % (unsigned)values[LENGTH]);
-    if (hit[pos_step]) new_note = 1;
+    if (hit[pos_step] && !dv_keys_on(&DV_PRISMA)) new_note = 1;   /* KEYS: the keys play it */
 }
 
 static inline float tri_fold(float x)               /* a triangle of x: folds back past +-1 */
@@ -127,6 +128,14 @@ static inline float tri_fold(float x)               /* a triangle of x: folds ba
     return 4.0f * (t < 0.5f ? t : 1.0f - t) - 1.0f;
 }
 
+/* KEYS: a note from the keys; the gate opens and closes by itself, like a sequenced one */
+static void play(int semi, int on)
+{
+    if (!on) return;
+    live_semi = (int8_t)semi;
+    new_note = 2;
+}
+
 static void render(float *out, unsigned n)
 {
     static const float RATIOS[8] = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.0f};
@@ -134,9 +143,10 @@ static void render(float *out, unsigned n)
     float root = 3.0f * 1536.0f + (float)(7 + transpose) * 128.0f;   /* G2 */
     int model = values[MODEL];
     if (new_note) {
-        new_note = 0;
         int d = degree[pos_step];
-        v.target_units = root + (float)(SCALES[values[SCALE]][d % 7] + 12 * (d / 7)) * 128.0f;
+        v.target_units = new_note == 2 ? 3.0f * 1536.0f + (float)(7 + live_semi) * 128.0f   /* KEYS: over G2 */
+                                       : root + (float)(SCALES[values[SCALE]][d % 7] + 12 * (d / 7)) * 128.0f;
+        new_note = 0;
         if (!k.glide) v.units = v.target_units;
         v.gate_target = 1.0f;
         v.excite = 1.0f;
@@ -333,5 +343,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 }
 
 const dv_machine_t DV_PRISMA = {
-    "PRISMA", "PRISMA", 10, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0,
+    "PRISMA", "PRISMA", 10, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render, action, key, visual, 0, play,
 };

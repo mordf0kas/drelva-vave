@@ -43,6 +43,9 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY. He found the first shots weak and cheap (sine chirps, pings): keep them layered, noise-based, saturated, in its own room.
 - Harmony: Swarm Engine owns the chord (`dv_swarm_chord`); `dv_chord_shift()` gives the others its offset (0 with no swarm on a live track); Textura follows it.
 - Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
+- KEYS (Diogo 2026-11-25: "desligar o seq e gravar eu nas teclas"): EDIT on a synth track rests its sequencer and the keys
+  play the machine's `play` (key 14, G4, = its home note); GLO records a one-bar lane per track in the core (`dv_core.c`),
+  stored after the tracks in presets. A new synth machine gets `play` and checks `dv_keys_on()` in its step; test `node tools/keys_test.mjs`.
 - Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked
   into the stamps and drifted with the CPU) and passes lost halves to `dv_clock_skip`.
 - `src/dv_system.c`: settings read by the platform through `dv_setting()`; only clock source,
@@ -63,7 +66,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   storage objects (`drelva_obj`). `tools/build-emu.sh --breaks` starts the emulator in Breaks.
   The tools take another wasm with `DV_WASM=build/emu-breaks/drelva-vave.wasm`.
   The clock is shared in `src/dv_clock.c`; `tools/clock_test.mjs` measures the follower.
-- Tests: `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/boot_preset_test.mjs` (power-on loads preset 1), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
+- Tests: `node tools/keys_test.mjs`, `node tools/band_test.mjs`, `node tools/preset_test.mjs` (round trip), `node tools/boot_preset_test.mjs` (power-on loads preset 1), `node tools/fuzz_test.mjs 240 <seed>`, `node tools/render_test.mjs OUT 16 0 0 <track>`.
 
 ## Owed at the end (asked by Diogo, 2026-11-10)
 - The PDF manual exists (docs/); complete its "On the device" parts after the first hardware test.

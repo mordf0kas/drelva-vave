@@ -245,5 +245,5 @@ static uint32_t leds(void)
 }
 
 const dv_machine_t DV_SISMO_BOX = {
-    "SISMO BOX", "SISMO", 3, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, action, key, visual, leds,
+    "SISMO BOX", "SISMO", 3, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, action, key, visual, leds, 0,
 };

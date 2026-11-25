@@ -78,6 +78,7 @@ static const char *const PAGES[NPAGE] = {"PLAY", "STAGE", "STAGE 2", "SEQ", "GEN
 static int16_t values[NPARAM];
 static volatile uint8_t stage_now, pulse_now, running;
 static volatile int8_t transpose;
+static uint8_t held;                /* KEYS: a key (or the lane) holds the note (audio) */
 static int8_t direction = 1;        /* pendulum */
 static uint8_t sixteenths;          /* for DIV */
 static dv_rng_t order_rng = {0x1F123BB5u};
@@ -238,6 +239,7 @@ static int first_stage(void)
 static void step(unsigned s16, float step_len)
 {
     (void)s16;
+    if (dv_keys_on(&DV_MINI_ATLANTIS)) return;      /* KEYS: the keys play it */
     int div = 1 << values[DIV];
     if (sixteenths++ % div) return;
     float pulse_len = step_len * (float)div;
@@ -271,10 +273,22 @@ static void step(unsigned s16, float step_len)
     }
 }
 
+/* KEYS: a note from the keys; the gate stays up until it is let go */
+static void play(int semi, int on)
+{
+    held = (uint8_t)(on != 0);
+    if (!on) { v.gate_left = 0.0f; return; }
+    v.note = (float)semi;                           /* over TUNE: G2 by default */
+    v.accent = 0;
+    v.glide = 0;
+    v.gate = 0;                                     /* a new note: the envelope starts again */
+    v.gate_left = 1e9f;
+}
+
 static void render(float *out, unsigned n)
 {
     float inv_fs = 1.0f / (float)DV_FS;
-    if (!dv_is_playing()) v.gate_left = 0.0f;
+    if (!dv_is_playing() && !held) v.gate_left = 0.0f;
     for (unsigned i = 0; i < n; i++) {
         int gate = v.gate_left > 0.0f;
         if (gate) v.gate_left -= 1.0f;
@@ -384,5 +398,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_MINI_ATLANTIS = {
     "MINI ATLANTIS", "ATLANT", 1, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0,
+    action, key, visual, 0, play,
 };

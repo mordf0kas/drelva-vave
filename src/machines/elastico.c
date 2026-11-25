@@ -67,6 +67,7 @@ static const uint8_t FIRST_FIGURE[NSTEP] = {NOTE1 | ACCENT, 0, 0, NOTE1, 0, 0, N
 
 static int16_t values[NPARAM];
 static volatile uint8_t step_now, running;
+static uint8_t held;                /* KEYS: a key (or the lane) holds the note (audio) */
 static uint8_t layer;               /* what a white key switches: 0 NOTE 1, 1 NOTE 2, 2 ACCENT */
 static uint8_t sixteenths;          /* for DIV */
 static uint8_t pos;                 /* the step that plays next */
@@ -195,6 +196,7 @@ static void step(unsigned s16, float step_len)
 {
     (void)s16;
     v.drift_inc = 1.0f / (k.drift_steps * step_len);
+    if (dv_keys_on(&DV_ELASTICO)) return;          /* KEYS: the keys play it */
     int div = 1 << values[DIV];
     if (sixteenths++ % div) return;
     if (!running) { running = 1; pos = 0; }
@@ -209,10 +211,21 @@ static void step(unsigned s16, float step_len)
     v.gate_left = step_len * (float)div * (float)values[GATE_LEN] * 0.01f;
 }
 
+/* KEYS: a note from the keys, plucked like a sequenced one; it holds until let go */
+static void play(int semi, int on)
+{
+    held = (uint8_t)(on != 0);
+    if (!on) { v.gate_left = 0.0f; return; }
+    v.note = (float)semi;                          /* over TUNE: G3 by default */
+    v.speed += 0.62f;
+    v.rising = 1;
+    v.gate_left = 1e9f;
+}
+
 static void render(float *out, unsigned n)
 {
     float inv_fs = 1.0f / (float)DV_FS;
-    if (!dv_is_playing()) v.gate_left = 0.0f;
+    if (!dv_is_playing() && !held) v.gate_left = 0.0f;
     /* DRIFT: a very slow triangle on the FM amount and the filter */
     v.drift_phase += v.drift_inc * (float)n;
     if (v.drift_phase >= 1.0f) v.drift_phase -= 1.0f;
@@ -292,5 +305,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_ELASTICO = {
     "ELASTICO", "ELAST", 8, NPARAM, NPAGE, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, leds,
+    action, key, visual, leds, play,
 };

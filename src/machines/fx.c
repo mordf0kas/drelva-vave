@@ -92,5 +92,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_FX = {
     "FX", "FX", 18, NPARAM, 2, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, 0, visual, 0,
+    action, 0, visual, 0, 0,
 };

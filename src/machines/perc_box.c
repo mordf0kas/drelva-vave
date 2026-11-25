@@ -227,5 +227,5 @@ static uint32_t leds(void)
 }
 
 const dv_machine_t DV_PERC_BOX = {
-    "PERC BOX", "PERC", 6, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, 0, key, visual, leds,
+    "PERC BOX", "PERC", 6, NPARAM, 5, PARAMS, PAGES, LAYOUT, values, init, update, 0, step, render, 0, key, visual, leds, 0,
 };

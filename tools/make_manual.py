@@ -148,7 +148,8 @@ class Panel(Flowable):
             text(x, y - 32, name, 5, "Helvetica", DIM)
             text(x, y + 40, does, 5.8, "Helvetica-Bold", LIME)
         buttons = [(72, 268, 82, 38, "OCT-", "track back"), (170, 268, 82, 38, "OCT+", "track on")]
-        for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO"], [f"track {n}" for n in range(1, 5)])):
+        for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"],
+                                             [f"track {n}" for n in range(1, 5)] + ["keys", "rec"])):
             buttons.append((582 + i * 63, 174, 54, 48, name, does))
         for i, (name, does) in enumerate(zip(["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"],
                                              ["mute (hold)", "presets", "master", "action", "start/stop", "machine"])):
@@ -242,7 +243,9 @@ def build():
     add(table([
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
-        ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter; EDIT and GLO do nothing.)", "-"],
+        ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
+        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma, Stab Box): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
+        ["GLO", "In KEYS: REC on / off, what you play is recorded into the track's lane. With HOME held: clear the lane.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
         ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
@@ -251,7 +254,7 @@ def build():
         ["PRESETS", "Level of the selected track.", "the same"],
         ["SEQ", "The machine's action: a new pattern, or a hit (see each machine).", "-"],
         ["SAVE", "Opens Presets.", "Stores into the slot and closes"],
-        ["HOME", "Held with a track button: mute.", "-"],
+        ["HOME", "Held with a track button: mute. Held with GLO: clear the KEYS lane.", "-"],
         ["REC", "Opens the MACHINE menu of the track: SELECT or a knob moves through every machine of the OS (one on another track is greyed, with its track number, and passed over); REC or SEQ loads it, OCT- closes.", "-"],
         ["MASTER", "Output volume.", "the same"],
         ["Keys", "Sent to the selected track's machine.", "the same"],
@@ -264,10 +267,12 @@ def build():
         ["Area", "Shows"],
         ["Top line", "Name of the selected machine. Right: tempo. <b>BPM</b> means its own clock; <b>EXT</b> in green "
                      "means it is following an outside clock and the number is the measured tempo. After a preset is "
-                     "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY."],
+                     "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and GLO show "
+                     "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
         ["Four bars", "The beat. The lit bar is the current quarter of the bar."],
         ["1 to 4", "The tracks. Filled: selected. The small bar is its level meter. <b>M</b>: muted. All four outlined "
-                   "in green: Master or System is selected."],
+                   "in green: Master or System is selected. <b>K</b> after the number: the track plays from the keys "
+                   "(KEYS); <b>R</b>: and REC is on."],
         ["Picture", "The machine's own display: its pattern and where it is playing."],
         ["Page line", "Page name, one mark per page (the lit one is where you are), and the track's level."],
         ["Four dials", "The parameters of KNOB 1 to 4: value in the middle, name below. A dial that goes below zero "
@@ -289,6 +294,16 @@ def build():
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
                        "Stab Box and Bleeps the keys edit the steps.)"],
+        ["Play it yourself", "On Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma or Stab Box press EDIT: the "
+                             "sequencer stops (the track shows <b>K</b>, EDIT lights) and the keys play the machine, "
+                             "also while stopped. The G in the middle (the fifteenth key from the left) is the "
+                             "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
+                             "pressed sounds; let it go and the highest key still held takes over. On Stab Box a key "
+                             "plays the chord on that note. EDIT again: the sequencer comes back."],
+        ["Record a line", "In KEYS, start with PLAY and press GLO (REC, the track shows <b>R</b>). What you play lands "
+                          "on the nearest 1/16 of a one-bar lane, over what was there, with the length you held it; "
+                          "it plays back every bar. A key held keeps the voice and the lane waits. GLO again: REC "
+                          "off. HOME + GLO clears the lane. Presets keep KEYS and the lanes."],
     ], [38, 132]))
     add(Spacer(1, 4))
     add(note("Each machine keeps what it is doing when you look at another track. Knobs only ever act on what the "
@@ -345,7 +360,7 @@ def build():
                  "the same twice: MOVE and VARY change how it sounds, not the stored pattern; the first stage never varies.",
                  "<b>Picture:</b> a bar per stage, its height the pitch, white while it plays, hollow for REST; "
                  "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
-                 "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key."]))
+                 "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
     add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
@@ -366,7 +381,7 @@ def build():
                  "steps; the first three black keys choose what a white key switches: NOTE 1 (the root), NOTE 2 "
                  "(the root plus INTERVAL) or ACCENT (a harder pluck of the spring); the fourth CLEARs that layer. "
                  "A step plays one note: switching NOTE 2 on a NOTE 1 step changes it. The keys light the chosen "
-                 "layer's steps, the step playing blinks through. TUNE moves both notes.",
+                 "layer's steps, the step playing blinks through. TUNE moves both notes. With EDIT (KEYS, section 4) the keys play it instead.",
                  "<b>SEQ</b> rolls a new figure: five to seven hits, mostly the root, the second note once or "
                  "twice, an accent on the downbeat. Edit it afterwards; presets keep the steps."]))
     add(note("<b>Reading the picture.</b> Sixteen columns, one per step: the lower lamp is NOTE 1, the upper "
@@ -422,7 +437,7 @@ def build():
                  "forward, sometimes staying or stepping back.",
                  "<b>Keys.</b> On the STAGE pages the first eight white keys pick the stage to edit. On every "
                  "other page the keys transpose. <b>SEQ</b> rolls a whole new pattern using the GEN page; it "
-                 "replaces all eight stages, which you can then edit. Presets keep the stages."]))
+                 "replaces all eight stages, which you can then edit. Presets keep the stages. With EDIT (KEYS, section 4) the keys play it instead."]))
     add(note("<b>Reading the picture.</b> Eight columns, one per stage. Left of each: the pitch slider (a white "
              "cap is an accent). Right: eight lamps, the first pulse at the bottom; lit lamps are the stage's "
              "pulses, bright where a note starts, joined for HOLD, hollow for REST. A line under a stage is a "
@@ -495,7 +510,7 @@ def build():
                 ["<b>Tables:</b> Bell, Choir, Comb, Drift, Dub, Glass, Metal, PD Res, Prime, PWM, Sweep, Vowel. "
                  "A LENGTH other than 16 drifts against the bar.",
                  "<b>Picture:</b> the wave as it sounds now (it moves with MOVE) and the line, one bar per step, "
-                 "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root."]))
+                 "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
 
     add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
@@ -513,7 +528,7 @@ def build():
                  "how wide); STRING plucked (brightness, ring, pluck to bow); MODAL struck (inharmonic, mallet, "
                  "ring); DUST crackles through a resonance (how many, how high, how resonant).",
                  "<b>Picture:</b> a trace of the sound as it is and the line. <b>SEQ:</b> a new seed. "
-                 "<b>Keys:</b> move the root."]))
+                 "<b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b13", "e0:-1", "b13"] + ["r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
@@ -523,7 +538,7 @@ def build():
                  ["FILTER", "CUTOFF", "ENV how far the stab opens it", "DECAY", "RESO"],
                  ["VOICE", "DETUNE", "-", "-", "-"]],
                 ["<b>Picture:</b> the chord as four bars, the four bars of the progression, and the rhythm.",
-                 "<b>SEQ:</b> a stab now. <b>Keys:</b> the step editor, on every page: the sixteen white keys switch a stab on each step, the first black key CLEARs them; lit steps, the step playing blinks through. RHYTHM writes its figure again when turned. Presets keep the steps."]))
+                 "<b>SEQ:</b> a stab now. <b>Keys:</b> the step editor, on every page: the sixteen white keys switch a stab on each step, the first black key CLEARs them; lit steps, the step playing blinks through. RHYTHM writes its figure again when turned. Presets keep the steps. With EDIT (KEYS, section 4) the keys play it instead. A key plays the chord on its note."]))
 
     add(machine("Swarm Engine", "swarm", PLAY + ["b5", "r6.3"],
                 "A chord of 16 oscillators (four voices, each a centre oscillator and three detuned ones) that never "

@@ -101,5 +101,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_KEYS = {
     "KEYS", "KEYS", 17, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0,
+    action, key, visual, 0, 0,
 };
