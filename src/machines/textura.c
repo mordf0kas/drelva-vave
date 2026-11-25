@@ -5,6 +5,7 @@
  * as in dub techno: TONE goes from a breath of coloured noise to singing, almost pure tones; OCTAVE
  * sets the register. Each of the four voices swells and fades on its own, slowly (DRIFT: how far,
  * changing every bar or so), so the chord keeps turning without a note ever starting. The whole
+ * haze follows Swarm Engine's chord when one is on a track, gliding to it. The whole
  * haze breathes with the kick: PUMP pushes it down on every beat and RELEASE lets it rise back. AIR
  * adds hiss above it and CRACKLE dust. SEQ rolls a new drift. It sounds while the transport runs,
  * fading in and out: nothing starts with a jump. */
@@ -30,7 +31,7 @@ static volatile uint8_t reroll;
 static struct { float damping, gain, register_hz, drift, pump, release, air, crackle; } k;
 static struct {
     dv_svf_t res[NVOICE], ring, hiss;
-    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, phase_inc, gain, duck, pink;
+    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, phase_inc, gain, duck, pink, shift;
     dv_rng_t noise;
 } v;
 static volatile float shown_amp[NVOICE], shown_duck;
@@ -82,9 +83,10 @@ static void render(float *out, unsigned n)
         }
     }
     float ease = v.phase * v.phase * (3.0f - 2.0f * v.phase);
+    v.shift += ((float)dv_chord_shift() - v.shift) * 0.006f;     /* glides to the swarm's chord, about 1 s */
     for (int i = 0; i < NVOICE; i++) {
         v.amp[i] = v.from[i] + (v.to[i] - v.from[i]) * ease;
-        float hz = k.register_hz * dv_exp2((float)(root - 9 + SHAPES[values[CHORD]][i]) * (1.0f / 12.0f));
+        float hz = k.register_hz * dv_exp2(((float)(root - 9 + SHAPES[values[CHORD]][i]) + v.shift) * (1.0f / 12.0f));
         if (hz > 5000.0f) hz = 5000.0f;
         dv_svf_set(&v.res[i], hz, k.damping);
         shown_amp[i] = v.amp[i];

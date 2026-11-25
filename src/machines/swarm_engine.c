@@ -127,6 +127,8 @@ static float target_units(int voice, int osc)
          + (float)DETUNE[osc] * k.spread + v.wander[voice][osc];
 }
 
+int dv_swarm_chord(void) { return values[CHANGE] ? PATH_OF[values[PATH]][v.chord_step & 3] : 0; }
+
 static void reset(void)
 {
     bar_steps = 0;

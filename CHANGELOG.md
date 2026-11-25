@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Textura follows Swarm Engine's chord (when one is on a track) and glides there: on the swarm's Dm7
+  the haze sang B flat against its A (measured per four bars); now D, F, A, C. No new parameter.
+- Bleeps never plays the same twice (its level per bar repeated exactly every four bars): page MOVE.
+  MOVE breathes TONE and DECAY over sixteen bars and swells the echo over eight; VARY makes a few notes
+  per pass jump an octave or play as a ghost (never the first, none drops out). The stored pattern does
+  not change. Old presets load Bleeps with its defaults (two more parameters).
 - Screen colours brighter for the FM-1's small LCD (Diogo: hard to see): knob tracks, outlines and
   panels lighter, grey labels and the lime stronger; the black background stays.
 - Phrase Box is an FX box now (Diogo: "mais bluezone, como gosto de fxs"). Between the phrase lines it

@@ -91,6 +91,14 @@ static float message_left = 0.0f, message_age;     /* seconds; the text slides i
 
 #define playing dv_is_playing()
 const dv_machine_t *dv_track_machine(unsigned track) { return track < DV_TRACKS ? tracks[track].machine : 0; }
+/* the harmony: Swarm Engine walks its chords and the others may follow; nothing moves without it */
+int dv_chord_shift(void)
+{
+    for (unsigned t = 0; t < DV_LIVE; t++)
+        if (tracks[t].machine == &DV_SWARM_ENGINE) return (dv_swarm_chord() % 12 + 18) % 12 - 6;   /* the nearest move */
+    return 0;
+}
+
 int dv_machine_page(const dv_machine_t *m)
 {
     for (unsigned t = 0; t <= DV_TRACKS; t++)       /* the master too */

@@ -111,6 +111,8 @@ int dv_is_playing(void);
 int dv_clock_is_external(void);
 int dv_machine_page(const dv_machine_t *m); /* the page shown of the track (or the master) holding m; -1 if none */
 float dv_step_phase(void);                 /* 0..1 through the current 1/16; 0 when stopped */
+int dv_chord_shift(void);                  /* semitones (-6..5) the swarm's chord is from its home; 0 with no swarm on a track */
+int dv_swarm_chord(void);                  /* Swarm Engine: its chord's root on its PATH, in semitones */
 float dv_ui_dt(void);                      /* seconds the last dv_ui_tick() covered (at most 0.05) */
 float dv_ui_time(void);                    /* seconds of UI time, for slow motion in pictures */
 float dv_ease(float now, float target, float tau);   /* one UI step of a smooth follow, tau in s */

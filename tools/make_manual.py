@@ -336,10 +336,13 @@ def build():
                   "SEED which pattern"],
                  ["VOICE", "P.ENV pitch drop, semitones", "P.DEC how fast it drops", "DECAY", "TONE"],
                  ["ECHO", "ECHO level", "TIME 1/16, 1/8, 3/16, 1/4", "FEEDBK repeats", "ROOT transpose"],
+                 ["MOVE", "MOVE how far TONE and DECAY breathe (16 bars) and the echo swells (8 bars)",
+                  "VARY how many notes jump an octave or play as a ghost on each pass", "-", "-"],
                  ["STEP", "STEP which stage to edit", "PITCH of that stage", "LENGTH 1 to 8 pulses",
                   "GATE Rest, Single, Multi, Hold"]],
                 ["<b>Stages:</b> SINGLE plays one note on the first pulse, MULTI one on every pulse, HOLD one long "
-                 "note, REST none. Accented stages (rolled by SEQ) ring longer and louder.",
+                 "note, REST none. Accented stages (rolled by SEQ) ring longer and louder. The figure never plays "
+                 "the same twice: MOVE and VARY change how it sounds, not the stored pattern; the first stage never varies.",
                  "<b>Picture:</b> a bar per stage, its height the pitch, white while it plays, hollow for REST; "
                  "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key."]))
@@ -548,7 +551,8 @@ def build():
     add(machine("Textura", "textura", PLAY + ["b4", "r3.3"],
                 "The haze around the groove, in key: noise played through four resonators tuned to a chord, so "
                 "the air sings the harmony, as in dub techno. Each voice swells and fades slowly on its own, and the "
-                "whole haze is pushed down on every beat and rises back, so it breathes with the kick.",
+                "whole haze is pushed down on every beat and rises back, so it breathes with the kick. With Swarm Engine "
+                "on a track, the haze follows the swarm's chord and glides there, so the two never clash.",
                 [["TEXTURE", "CHORD Minor, Min 7, Min 9, Sus, Fifths", "TONE breathy noise to singing tones",
                   "OCTAVE the register, G2 to G5 (G4 at switch-on)", "DRIFT how far the voices swell and fade"],
                  ["MOTION", "PUMP how far each beat pushes it down", "RELEASE how slowly it comes back",
