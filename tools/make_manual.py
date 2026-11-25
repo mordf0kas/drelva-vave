@@ -149,7 +149,7 @@ class Panel(Flowable):
             text(x, y + 40, does, 5.8, "Helvetica-Bold", LIME)
         buttons = [(72, 268, 82, 38, "OCT-", "track back"), (170, 268, 82, 38, "OCT+", "track on")]
         for i, (name, does) in enumerate(zip(["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"],
-                                             [f"track {n}" for n in range(1, 5)] + ["keys", "rec"])):
+                                             [f"track {n}" for n in range(1, 5)] + ["keys", "mixer"])):
             buttons.append((582 + i * 63, 174, 54, 48, name, does))
         for i, (name, does) in enumerate(zip(["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"],
                                              ["mute (hold)", "presets", "master", "action", "start/stop", "machine"])):
@@ -245,16 +245,16 @@ def build():
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
         ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
         ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma, Stab Box): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
-        ["GLO", "In KEYS: REC on / off, what you play is recorded into the track's lane. With HOME held: clear the lane.", "-"],
+        ["GLO", "Opens the MIXER: the four tracks side by side, a fader with its level meter each. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
         ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
         ["KNOB 1 to 4", "The four parameters shown on the page. Turn fast to move in bigger steps.", "the same"],
         ["ALGORITHM", "Tempo, 60 to 200 BPM. Does nothing while an outside clock is followed.", "the same"],
         ["PRESETS", "Level of the selected track.", "the same"],
-        ["SEQ", "The machine's action: a new pattern, or a hit (see each machine).", "-"],
+        ["SEQ", "The machine's action: a new pattern, or a hit (see each machine). In KEYS: REC on / off; with HOME held: clear the lane.", "-"],
         ["SAVE", "Opens Presets.", "Stores into the slot and closes"],
-        ["HOME", "Held with a track button: mute. Held with GLO: clear the KEYS lane.", "-"],
+        ["HOME", "Held with a track button: mute. Held with SEQ in KEYS: clear the lane.", "-"],
         ["REC", "Opens the MACHINE menu of the track: SELECT or a knob moves through every machine of the OS (one on another track is greyed, with its track number, and passed over); REC or SEQ loads it, OCT- closes.", "-"],
         ["MASTER", "Output volume.", "the same"],
         ["Keys", "Sent to the selected track's machine.", "the same"],
@@ -267,7 +267,7 @@ def build():
         ["Area", "Shows"],
         ["Top line", "Name of the selected machine. Right: tempo. <b>BPM</b> means its own clock; <b>EXT</b> in green "
                      "means it is following an outside clock and the number is the measured tempo. Left of it the battery: three bars; full and green on USB power; the last bar blinks when it runs low. After a preset is "
-                     "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and GLO show "
+                     "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and SEQ in KEYS show "
                      "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
         ["Four bars", "The beat. The lit bar is the current quarter of the bar."],
         ["1 to 4", "The tracks. Filled: selected. The small bar is its level meter. <b>M</b>: muted. All four outlined "
@@ -300,10 +300,11 @@ def build():
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
                              "pressed sounds; let it go and the highest key still held takes over. On Stab Box a key "
                              "plays the chord on that note. EDIT again: the sequencer comes back."],
-        ["Record a line", "In KEYS, start with PLAY and press GLO (REC, the track shows <b>R</b>). What you play lands "
+        ["Mix the four", "Press GLO: the MIXER. KNOB 1 to 4 are the levels of tracks 1 to 4, each with its meter. GLO again closes it."],
+        ["Record a line", "In KEYS, start with PLAY and press SEQ (REC, SEQ lights, the track shows <b>R</b>). What you play lands "
                           "on the nearest 1/16 of a one-bar lane, over what was there, with the length you held it; "
-                          "it plays back every bar. A key held keeps the voice and the lane waits. GLO again: REC "
-                          "off. HOME + GLO clears the lane. Presets keep KEYS and the lanes."],
+                          "it plays back every bar. A key held keeps the voice and the lane waits. SEQ again: REC "
+                          "off. HOME + SEQ clears the lane. Presets keep KEYS and the lanes."],
     ], [38, 132]))
     add(Spacer(1, 4))
     add(note("Each machine keeps what it is doing when you look at another track. Knobs only ever act on what the "
@@ -782,10 +783,10 @@ def build():
         ["SCL", "Track 2", "ALGORITHM", "Tempo"],
         ["ENV", "Track 3", "PRESETS", "Track level"],
         ["LFO", "Track 4", "MASTER", "Volume"],
-        ["EDIT", "-", "OCT-", "Track back / close presets"],
-        ["GLO", "-", "OCT+", "Track on / load preset"],
+        ["EDIT", "KEYS on / off", "OCT-", "Track back / close presets"],
+        ["GLO", "Mixer", "OCT+", "Track on / load preset"],
         ["HOME + track", "Mute", "SAVE", "Presets / store"],
-        ["ARP", "Master, then System", "SEQ", "New pattern / hit"],
+        ["ARP", "Master, then System", "SEQ", "New pattern / hit; in KEYS: REC"],
         ["REC", "Machine menu", "Keys", "Transpose / gate"],
     ], [38, 47, 38, 47]))
 

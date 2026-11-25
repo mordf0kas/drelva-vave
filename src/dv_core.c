@@ -18,8 +18,9 @@
  *   keys            go to the track's machine (transpose, gate, or picking a stage)
  *   EDIT            KEYS on a synth track: its sequencer rests and the keys play it (the G in the middle
  *                   is its home note); the notes recorded on the track's lane play back; EDIT again: SEQ
- *   GLO             in KEYS: REC on / off (what is played lands on the nearest 1/16 of a one-bar lane,
+ *   SEQ             in KEYS: REC on / off (what is played lands on the nearest 1/16 of a one-bar lane,
  *                   over what was there); with HOME held: clear the lane
+ *   GLO             the MIXER: the four tracks' levels on KNOB 1..4, their meters; GLO again closes
  *   REC             the MACHINE menu of the track: SELECT or any knob moves, REC or SEQ loads,
  *                   OCT- closes; machines on other tracks are shown but passed over
  *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads (an empty slot: the
@@ -99,6 +100,7 @@ static float pump_env;             /* 1 on each beat, falling: the master's PUMP
 
 /* presets */
 static uint8_t preset_open, preset_slot, preset_used;   /* preset_used: one bit per slot */
+static uint8_t mixer_open;                       /* GLO: the four tracks' levels on the knobs */
 static const char *message;
 static float message_left = 0.0f, message_age;     /* seconds; the text slides in, then fades */
 
@@ -136,7 +138,7 @@ static uint8_t preset_data[DV_PRESET_BYTES];
 static struct { uint8_t track; int8_t semi; uint8_t on; } live_ev[16];
 static volatile uint8_t live_w, live_r;
 static volatile uint32_t steps_run;          /* 1/16s since power-on: a recorded note's length */
-static uint8_t rec;                          /* REC (GLO): the keys write the selected track's lane */
+static uint8_t rec;                          /* REC (SEQ in KEYS): the keys write the selected track's lane */
 static int8_t live_key = -1, rec_step = -1;  /* the key sounding (last pressed wins); the lane step it writes */
 static uint8_t live_track;
 static float rec_from;
@@ -485,6 +487,8 @@ void dv_buttons(uint32_t held)
         else if (pressed & (1u << DV_BTN_OCT_DN)) { load_cursor = -1; menu_open = 0; }
         return;
     }
+    if (pressed & ((1u << DV_BTN_REC) | (1u << DV_BTN_SAVE) | (1u << DV_BTN_ARP))) mixer_open = 0;
+    if (pressed & (1u << DV_BTN_GLO)) mixer_open = !mixer_open;
     if ((pressed & (1u << DV_BTN_REC)) && selected < MASTER && !preset_open) {
         load_list_apply();
         load_cursor = (int)machine_number(tracks[selected].machine);
@@ -528,7 +532,10 @@ void dv_buttons(uint32_t held)
     if ((pressed & (1u << DV_BTN_OCT_DN)) && selected > 0) select(selected == MASTER ? DV_LIVE - 1u : selected - 1u);
     if ((pressed & (1u << DV_BTN_OCT_UP)) && selected < SYSTEM) select(selected + 1u >= DV_LIVE && selected < MASTER ? MASTER : selected + 1u);
     t = &tracks[selected];
-    if ((pressed & (1u << DV_BTN_SEQ)) && t->machine && t->machine->action) t->machine->action();
+    if ((pressed & (1u << DV_BTN_SEQ)) && selected < DV_LIVE && has_keys(t)) {   /* KEYS: SEQ records */
+        if (held & (1u << DV_BTN_HOME)) { lane_clear(t); say("LANE CLEARED"); }
+        else { rec_end(); rec = !rec; say(rec ? "REC" : "REC OFF"); }
+    } else if ((pressed & (1u << DV_BTN_SEQ)) && t->machine && t->machine->action) t->machine->action();
     if ((pressed & (1u << DV_BTN_EDIT)) && selected < DV_LIVE && t->machine) {
         if (!t->machine->play) say("NO KEYS");
         else {
@@ -538,10 +545,6 @@ void dv_buttons(uint32_t held)
             live_send(selected, 0, 0);           /* whatever the voice held is let go */
             say(t->keys ? "KEYS" : "SEQUENCER");
         }
-    }
-    if ((pressed & (1u << DV_BTN_GLO)) && selected < DV_LIVE && has_keys(t)) {
-        if (held & (1u << DV_BTN_HOME)) { lane_clear(t); say("LANE CLEARED"); }
-        else { rec_end(); rec = !rec; say(rec ? "REC" : "REC OFF"); }
     }
 }
 
@@ -565,6 +568,12 @@ void dv_encoder(unsigned id, int delta)
     if (!delta) return;
     if (menu_open) {
         if (id == DV_ENC_SELECT || (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4)) load_list_turn(&tracks[load_track], delta);
+        return;
+    }
+    if (mixer_open && id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {   /* the MIXER: knob n, track n's level */
+        int turn = delta * (delta > 2 || delta < -2 ? 3 : 1);
+        int16_t *level = &tracks[id - DV_ENC_KNOB1].mix[MIX_LEVEL];
+        *level = (int16_t)clampi(*level + turn, 0, 100);
         return;
     }
     if (id == DV_ENC_SELECT) {
@@ -724,7 +733,7 @@ uint32_t dv_led_buttons(void)
     int keys = selected < DV_LIVE && has_keys(&tracks[selected]);
     return (playing ? 1u << DV_BTN_PLAY : 0u) | (preset_open ? 1u << DV_BTN_SAVE : 0u)
          | (selected >= MASTER ? 1u << DV_BTN_ARP : 1u << (DV_BTN_FX + selected))
-         | (keys ? 1u << DV_BTN_EDIT : 0u) | (keys && rec ? 1u << DV_BTN_GLO : 0u);
+         | (keys ? 1u << DV_BTN_EDIT : 0u) | (keys && rec ? 1u << DV_BTN_SEQ : 0u) | (mixer_open ? 1u << DV_BTN_GLO : 0u);
 }
 uint32_t dv_led_keys(void)
 {
@@ -862,6 +871,30 @@ void dv_draw_band(uint16_t *fb, int top, int rows)
     dv_gfx_band(0, (int)DV_LCD);
 }
 
+/* the MIXER (GLO), under the track strip: a column per track, its machine, a fader with the level
+   in lime and the meter beside it, the level below; a muted track grey with M */
+static void draw_mixer(uint16_t *fb)
+{
+    char buf[12];
+    dv_fill(fb, 0, 66, (int)DV_LCD, (int)DV_LCD - 66, DV_C_BASE);
+    for (unsigned k = 0; k < DV_LIVE; k++) {
+        const track_t *tr = &tracks[k];
+        int x = 8 + (int)k * 57, top = 92, h = 104, mute = tr->mute || !tr->machine;
+        dv_rframe(fb, x, 68, 53, 160, 8, k == selected ? DV_C_LIME : DV_C_LINE, DV_C_PANEL);
+        dv_text(fb, DV_FONT_SMALL, x + 26, 73, 1, tr->machine ? tr->machine->short_name : "-", mute ? DV_C_FAINT : DV_C_DIM);
+        int fill = tr->mix[MIX_LEVEL] * h / 100;
+        dv_rrect(fb, x + 14, top, 10, h, 3, DV_C_LINE);
+        if (fill > 2) dv_rrect(fb, x + 14, top + h - fill, 10, fill, 3, mute ? DV_C_FAINT : DV_C_LIME);
+        dv_fill(fb, x + 10, top + h - fill - 1, 18, 3, mute ? DV_C_DIM : DV_C_TEXT);   /* the fader's cap */
+        int level = (int)(anim_meter[k] * (float)h), peak = (int)(anim_peak[k] * (float)h);
+        dv_rrect(fb, x + 33, top, 5, h, 2, DV_C_BASE);
+        if (level > 1) dv_rrect(fb, x + 33, top + h - level, 5, level, 2, mute ? DV_C_LINE : DV_C_DEEP);
+        if (peak > 2) dv_fill(fb, x + 32, top + h - peak, 7, 1, DV_C_TEXT);
+        dv_text(fb, DV_FONT_MEDIUM, x + 26, 201, 1, tr->mute ? "M" : number(tr->mix[MIX_LEVEL], buf),
+                mute ? DV_C_FAINT : DV_C_TEXT);
+    }
+}
+
 static void draw_main(uint16_t *fb)
 {
     char buf[12];
@@ -935,6 +968,10 @@ static void draw_main(uint16_t *fb)
 
     if (preset_open) {
         draw_presets(fb);
+        return;
+    }
+    if (mixer_open) {
+        draw_mixer(fb);
         return;
     }
 

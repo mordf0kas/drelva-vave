@@ -2,7 +2,7 @@
 // KEYS on the emulator build, without a browser. On track 2, for each synth machine (loaded in turn):
 //   EDIT turns KEYS on; the middle G key and the A above are played with the transport stopped and their
 //   pitch is measured on the track's stem (G at the machine's register, A a whole tone up).
-// Then on Elastico: PLAY, GLO (REC), three notes played at known times, REC off; the next bar must
+// Then on Elastico: PLAY, SEQ (REC), three notes played at known times, REC off; the next bar must
 // play them back on the same 1/16s (and nothing where nothing was played), and EDIT back to the
 // sequencer must sound again.
 // usage: node tools/keys_test.mjs      (exit code 1 on failure)
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"));
 const stub = new Proxy({}, { get: () => () => 0 });
-const BTN = { OCT_UP: 1, SCL: 3, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100;
+const BTN = { OCT_UP: 1, SCL: 3, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, SEQ: 11, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100;
 const KEY_G = 14;
 
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
@@ -113,7 +113,7 @@ press(BTN.EDIT);
 render(0.5);
 const stepLen = FS * 60 / 134 / 4;                              // 134 BPM
 press(BTN.PLAY);
-press(BTN.GLO);                                                // REC
+press(BTN.SEQ);                                                // REC
 // play on steps 0, 6 (a little late) and 11 (a little early) of the second bar; each held one 1/16
 const plan = [[0, 0.1, KEY_G], [6, 0.3, KEY_G + 5], [11, -0.3, KEY_G + 7]];
 const firstBar = 16 * stepLen;
@@ -128,7 +128,7 @@ for (const [s, off, key] of plan) {
   ex.web_keys(0);
 }
 play(Math.round(2 * firstBar) - at);                            // to the end of the second bar
-press(BTN.GLO);                                                // REC off
+press(BTN.SEQ);                                                // REC off
 const bar3 = render(16 * stepLen / FS);
 // onsets: the level in each 1/16 against the one before
 const level = [];
@@ -153,7 +153,7 @@ check(rms(seq) > 0.02, `ELASTICO: back on the sequencer it plays (rms ${rms(seq)
 // a preset keeps KEYS and the lane: store, clear the lane and leave KEYS, load, and the lights come back
 press(BTN.EDIT);                                               // KEYS again (the lane is still there)
 press(BTN.SAVE); press(BTN.SAVE);                              // slot 1
-ex.web_buttons(1 << BTN.HOME); ex.web_buttons((1 << BTN.HOME) | (1 << BTN.GLO)); ex.web_buttons(0);   // clear
+ex.web_buttons(1 << BTN.HOME); ex.web_buttons((1 << BTN.HOME) | (1 << BTN.SEQ)); ex.web_buttons(0);   // clear
 press(BTN.EDIT);                                               // the sequencer
 press(BTN.SAVE); press(BTN.OCT_UP);                            // load slot 1
 press(BTN.PLAY); press(BTN.PLAY);                              // restart: the lane from its first 1/16
@@ -188,4 +188,15 @@ function swapWhileHeld(name, away, keys) {
 swapWhileHeld("ELASTICO", 1, true);                            // Elastico, Fabrica, back
 load(-1);                                                      // Bleeps
 swapWhileHeld("BLEEPS", 1, false);                             // Bleeps, Elastico, back; then on its sequencer
+// the MIXER: GLO opens it, KNOB 2 sets track 2's level (shown on its MIX page), GLO closes it
+if (ex.web_led_buttons() & (1 << BTN.EDIT)) press(BTN.EDIT);  // its sequencer
+if (!(ex.web_led_buttons() & (1 << BTN.PLAY))) press(BTN.PLAY);
+const loud = render(2).subarray(FS);
+press(BTN.GLO);
+check((ex.web_led_buttons() & (1 << BTN.GLO)) !== 0 && rms(loud) > 0.01, `MIXER: GLO opens it (GLO lit); track 2 playing (rms ${rms(loud).toFixed(3)})`);
+for (let i = 0; i < 100; i++) ex.web_encoder(3, -1);          // KNOB 2 to 0
+render(0.5);
+const quiet = render(1);
+press(BTN.GLO);
+check(rms(quiet) === 0 && (ex.web_led_buttons() & (1 << BTN.GLO)) === 0, `MIXER: KNOB 2 at 0 silences track 2 (rms ${rms(quiet)}), GLO closes it`);
 process.exit(failed ? 1 : 0);

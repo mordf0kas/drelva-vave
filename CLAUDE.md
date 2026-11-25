@@ -43,8 +43,9 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY. He found the first shots weak and cheap (sine chirps, pings): keep them layered, noise-based, saturated, in its own room.
 - Harmony: Swarm Engine owns the chord (`dv_swarm_chord`); `dv_chord_shift()` gives the others its offset (0 with no swarm on a live track); Textura follows it.
 - Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
+  GLO opens the MIXER (Diogo 2026-11-25): KNOB 1-4 = levels of tracks 1-4, with meters.
 - KEYS (Diogo 2026-11-25: "desligar o seq e gravar eu nas teclas"): EDIT on a synth track rests its sequencer and the keys
-  play the machine's `play` (key 14, G4, = its home note); GLO records a one-bar lane per track in the core (`dv_core.c`),
+  play the machine's `play` (key 14, G4, = its home note); SEQ (in KEYS) records a one-bar lane per track in the core (`dv_core.c`),
   stored after the tracks in presets. A new synth machine gets `play` and checks `dv_keys_on()` in its step; test `node tools/keys_test.mjs`.
 - Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked
   into the stamps and drifted with the CPU) and passes lost halves to `dv_clock_skip`.

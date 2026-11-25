@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- MIXER on GLO (Diogo asked): the four tracks side by side, each with its machine, a fader and its
+  level meter with peak; KNOB 1 to 4 set the levels of tracks 1 to 4 (the same LEVEL as each MIX
+  page), HOME + a track button mutes (grey, M). GLO lights while it is open; GLO again, REC, SAVE or
+  ARP close it. KEYS recording moves from GLO to SEQ (in KEYS the machine's own action means
+  nothing): SEQ is REC and lights while recording, HOME + SEQ clears the lane.
 - MIDI clock: a lost tick no longer throws the grid off for good (Diogo: "drift pa caralho, sempre a
   mexer"). The follower counted ticks, so each tick lost on the way put every 1/16 a tick late (19 ms
   at 134 BPM) and bent the tempo fit for two beats; one lost tick in 500 left the steps up to 64 ms off
@@ -20,10 +25,10 @@
   Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma and Stab Box, EDIT turns the machine's sequencer
   off and the keys play it, also with the transport stopped: the G in the middle is the machine's home
   note in its register (ROOT or TUNE still move it), the last key pressed sounds and letting it go falls
-  back to the highest still held; Stab Box plays its chord on the key. GLO is REC: what is played lands
+  back to the highest still held; Stab Box plays its chord on the key. SEQ is REC (it was GLO; see MIXER): what is played lands
   on the nearest 1/16 of a one-bar lane per track, over what was there, with the length it was held, and
-  plays back every bar (a key held takes the voice); HOME + GLO clears the lane. EDIT lights in KEYS,
-  GLO while recording; the track number shows K (R while recording). Presets keep KEYS and the lanes
+  plays back every bar (a key held takes the voice); HOME + SEQ clears the lane. EDIT lights in KEYS,
+  SEQ while recording; the track number shows K (R while recording). Presets keep KEYS and the lanes
   (older presets load with the sequencers on). Machines gain a `play` callback, an audio root in
   `audio_ram.py`. Test: `node tools/keys_test.mjs` (pitch of each machine's G and A keys, a recorded bar
   played back on its 1/16s, preset round trip).
