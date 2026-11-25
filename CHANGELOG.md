@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- MIDI clock: a lost tick no longer throws the grid off for good (Diogo: "drift pa caralho, sempre a
+  mexer"). The follower counted ticks, so each tick lost on the way put every 1/16 a tick late (19 ms
+  at 134 BPM) and bent the tempo fit for two beats; one lost tick in 500 left the steps up to 64 ms off
+  the master and they never came back. Ticks are now numbered by time on a clean link (TRS, USB,
+  timestamped Bluetooth): a gap of a whole number of ticks is a loss and the new tick takes its real
+  number; a 1/16 boundary whose tick was lost is still taken. Two long gaps in a row are a slower tempo,
+  not losses (half time). Four ticks in a row off the line restart the fit at the new tempo, and a big
+  phase error is pulled in faster: a tempo jump settles in 1 to 3 s (was 5 to 7). Measured with
+  `tools/clock_test.mjs` (new rows: lost ticks, tempo ramps and jumps, and a drift column): 1% ticks
+  lost on TRS now ±0.3 ms, drift 0; every earlier row unchanged.
 - Battery on the top line (Diogo asked): three bars left of the tempo, read from the FM-1's battery
   divider with Melodee's thresholds (ADC ch3, 531 / 561 / 591); full and lime on USB power; one bar
   or none blinks. BPM / EXT moves left of it while the machine's name leaves room. Platform:
