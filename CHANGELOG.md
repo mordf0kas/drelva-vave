@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Screen colours brighter for the FM-1's small LCD (Diogo: hard to see): knob tracks, outlines and
+  panels lighter, grey labels and the lime stronger; the black background stays.
 - Phrase Box is an FX box now (Diogo: "mais bluezone, como gosto de fxs"). Between the phrase lines it
   drops sci-fi shots on the off-beats (page SHOTS: DENSITY, EVERY 1/2/4 bars, COLOR, SHOTS level), never
   over a build or on the line. Eight shots, each a pad on the keys (the next eight an octave up): Hit, Zap,

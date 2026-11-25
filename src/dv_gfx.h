@@ -7,15 +7,15 @@
 #include "dv.h"
 
 #define DV_RGB(r, g, b) ((uint16_t)(((r) >> 3) << 11 | ((g) >> 2) << 5 | ((b) >> 3)))
-/* house look (DrelvaLookAndFeel.h) */
+/* house look (DrelvaLookAndFeel.h), brighter for the FM-1's small LCD (Diogo 2026-11-25: "vê-se mal") */
 #define DV_C_BASE  DV_RGB(0x07, 0x09, 0x0B)
-#define DV_C_PANEL DV_RGB(0x0B, 0x0E, 0x12)
-#define DV_C_LINE  DV_RGB(0x2B, 0x32, 0x3D)
-#define DV_C_LIME  DV_RGB(0xB9, 0xDC, 0x87)
-#define DV_C_DEEP  DV_RGB(0x97, 0xB7, 0x72)
-#define DV_C_TEXT  DV_RGB(0xE5, 0xEA, 0xF2)
-#define DV_C_DIM   DV_RGB(0x92, 0x9E, 0xAF)
-#define DV_C_FAINT DV_RGB(0x62, 0x6D, 0x7E)
+#define DV_C_PANEL DV_RGB(0x12, 0x18, 0x20)
+#define DV_C_LINE  DV_RGB(0x4C, 0x57, 0x68)
+#define DV_C_LIME  DV_RGB(0xC0, 0xF0, 0x7C)
+#define DV_C_DEEP  DV_RGB(0x8E, 0xC4, 0x58)
+#define DV_C_TEXT  DV_RGB(0xF4, 0xF7, 0xFB)
+#define DV_C_DIM   DV_RGB(0xC2, 0xCB, 0xD8)
+#define DV_C_FAINT DV_RGB(0x96, 0xA2, 0xB3)
 
 typedef struct { uint16_t offset; uint8_t width, advance; } dv_glyph_t;
 typedef struct { const uint8_t *data; const dv_glyph_t *glyphs; uint8_t height; } dv_font_t;
