@@ -6,8 +6,8 @@
 // sequence, mute and unmute").
 //   MUTE: muted from 2.0 s to 3.37 s against never muted     (compared from 5 s: the fade back in is over)
 //   SEQ:  SEQ pressed at 2.0 s against at 2.61 s             (the same new pattern, pressed later)
-// What is printed is the time between the two runs: their envelopes' best lag (oscillators run free, Diogo:
-// never restarted, so the waves themselves may differ); within 3 ms passes, a 1/16 is 112 ms.
+// What is printed is how many 1/16s apart the two runs play (0 passes). DV_BPM: the tempo of the build's
+// OS (Breaks: DV_BPM=86).
 // usage: node tools/phase_test.mjs [machine index on track 2 ...]      (exit code 1 on failure)
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -44,25 +44,61 @@ async function boot(machine, track) {
   press(BTN.PLAY);
   return run;
 }
-// compared as envelopes (the level in 3 ms windows): oscillators run free (Diogo: never restarted), so
-// the same note can start on another phase of its wave; what must match is when things sound
-const envelope = (x) => {
-  const w = 128, out = new Float64Array(Math.floor(x.length / w));
-  for (let k = 0; k < out.length; k++) { let s = 0; for (let i = 0; i < w; i++) s += x[k * w + i] ** 2; out[k] = Math.sqrt(s / w); }
-  return out;
+// compared as onsets: the spectral flux, how much the spectrum (50 Hz .. 4 kHz, in dB) grows from one
+// 11.6 ms frame to the next. A note starting or changing pitch shows, even on a legato voice whose level
+// hardly moves; oscillators run free (Diogo: never restarted), so the same note can start on another phase
+// of its wave and two detuned ones beat differently, which the flux hardly sees.
+const W = 512, N = 1024;
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+const onsets = (x) => {
+  const frames = Math.floor((x.length - N) / W), o = new Float64Array(frames), lo = Math.round(50 * N / 44100), hi = Math.round(4000 * N / 44100);
+  let last = null;
+  for (let f = 0; f < frames; f++) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) re[i] = x[f * W + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+    fft(re, im);
+    const mag = new Float64Array(hi - lo);
+    for (let b = lo; b < hi; b++) mag[b - lo] = 10 * Math.log10(re[b] * re[b] + im[b] * im[b] + 1e-9);
+    if (last) { let s = 0; for (let b = 0; b < mag.length; b++) s += Math.max(0, mag[b] - last[b]); o[f] = s; }
+    last = mag;
+  }
+  return o;
 };
-// how far apart the two runs are in time: the lag (in 3 ms windows, within half a bar) where their envelopes
-// line up best. 0 is on the bar; a pattern a 1/16 off is about 37 windows away.
+// how many 1/16s apart the two runs are: the shift, in whole 1/16s within half a bar, where their onsets
+// line up best (an off pattern is off by whole steps; less than a step is the waves, not the time)
+const STEP = 44100 * 15 / Number(process.env.DV_BPM || 134) / W;
 const lag = (x, y) => {
-  const a = envelope(x), b = envelope(y), ma = a.reduce((p, q) => p + q, 0) / a.length, mb = b.reduce((p, q) => p + q, 0) / b.length;
-  let best = 0, bestC = -Infinity, energy = 0;
+  const a = onsets(x), b = onsets(y), ma = a.reduce((p, q) => p + q, 0) / a.length, mb = b.reduce((p, q) => p + q, 0) / b.length;
+  let energy = 0;
   for (let i = 0; i < a.length; i++) energy += (a[i] - ma) ** 2;
-  if (energy < 1e-9) return NaN;
-  for (let l = -300; l <= 300; l++) {
+  if (energy < 1e-12) return NaN;
+  const span = Math.ceil(8 * STEP) + 1;
+  let best = 0, bestC = -Infinity;
+  for (let k = -8; k <= 8; k++) {
+    const l = Math.round(k * STEP);
     let c = 0, e = 0;                              /* normalised: the same signal peaks at 0 */
-    for (let i = 300; i < a.length - 300; i++) { c += (a[i] - ma) * (b[i + l] - mb); e += (b[i + l] - mb) ** 2; }
+    for (let i = span; i < a.length - span; i++) { c += (a[i] - ma) * (b[i + l] - mb); e += (b[i + l] - mb) ** 2; }
     c /= Math.sqrt(e + 1e-12);
-    if (c > bestC) { bestC = c; best = l; }
+    if (c > bestC) { bestC = c; best = k; }
   }
   return best;
 };
@@ -80,13 +116,13 @@ for (const [m, track] of cases) {
   a.to(3.37); b.to(3.37);
   b.ex.web_buttons(1 << BTN.HOME); b.ex.web_buttons(1 << BTN.HOME | 1 << (BTN.FX + track)); b.ex.web_buttons(0);   // unmute
   a.to(5); b.to(5);
-  const mute = lag(a.to(9, true), b.to(9, true));
+  const mute = lag(a.to(15, true), b.to(15, true));
   const c = await boot(m, track), d = await boot(m, track);
   c.to(2.0); c.press(BTN.SEQ); d.to(2.61); d.press(BTN.SEQ);
   c.to(5); d.to(5);
-  const seq = lag(c.to(9, true), d.to(9, true));
-  const show = (x) => Number.isNaN(x) ? "silent" : `${(x * 128 / 44.1).toFixed(0)} ms`;
-  const ok = (x) => Number.isNaN(x) || Math.abs(x) <= 1;
+  const seq = lag(c.to(15, true), d.to(15, true));
+  const show = (x) => Number.isNaN(x) ? "silent" : `${x} x 1/16`;
+  const ok = (x) => Number.isNaN(x) || x === 0;
   console.log(`${ok(mute) && ok(seq) ? "ok  " : "FAIL"} track ${track + 1} machine ${m}: mute ${show(mute)}, seq ${show(seq)}`);
   if (!ok(mute) || !ok(seq)) failed++;
 }

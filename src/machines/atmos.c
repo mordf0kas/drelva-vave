@@ -24,7 +24,6 @@ static const int8_t SHAPES[4][4] = {{0, 7, 12, 15}, {0, 7, 14, 15}, {0, 7, 12, 1
 static int16_t values[NPARAM];
 static volatile uint8_t chord_at, next_now;
 static volatile int8_t root = 4;                 /* E */
-static uint16_t steps;
 static struct { float cutoff, move, air, detune, attack, release, level; } k;
 static struct { float ph[4][2], hz[4], env, lfo, lfo_inc; dv_svf2_t f; dv_rng_t noise; } v = {.noise = {0xA7A05u}};
 
@@ -40,7 +39,7 @@ static void update(void)
     k.level = l * l;
 }
 static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); }
-static void reset(void) { steps = 0; chord_at = 0; }
+static void reset(void) { chord_at = 0; }
 static void action(void) { next_now = 1; }
 static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
 
@@ -53,7 +52,6 @@ static void step(unsigned s16, float step_len)
     uint32_t song = dv_song_step();                 /* from the song position (dv_song_step), never counted here: always on the bar */
     /* SEQ: the next chord on the next bar (on the bar, like everything else) */
     if ((next_now && song % 16u == 0u) || (every && song % every == 0u && song)) { next_now = 0; chord_at = (uint8_t)((chord_at + 1u) & 3u); }
-    steps = (uint16_t)song;
     for (int i = 0; i < 4; i++) {
         int semis = root + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i];
         v.hz[i] = 82.41f * dv_exp2((float)(semis - 4) * (1.0f / 12.0f));

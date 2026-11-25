@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Umbra, a new synth machine (id 19), in place of Mini Axiom (removed: Diogo found it too close to
+  Prisma; id 9 is never reused, a preset that holds it keeps the track's machine). Diogo asked for a
+  synth "more my style, dark and not so stab": two saws, the second detuned, driven into a 24 dB
+  low-pass that blooms open over SWELL (15 ms to 1.6 s) and sinks back; the level swells in, nothing
+  hits; a resonant band (SHADOW) wanders over three bars against the four-bar filter sweep (MOVE). Its
+  line circles G (measured: G2 with D, A flat, C sharp around it), tied notes gliding into each other;
+  SEQ rolls the next seed, the keys transpose, KEYS plays it legato. Pages UMBRA, VOICE, LINE.
 - Tracks stay on the bar whatever is pressed, and when (Diogo: "drift every time I make a new sequence,
   mute and unmute"). The clock was right; the tracks were not. Two causes, both measured with the new
   `tools/phase_test.mjs` (two runs that differ only in when something is pressed must play at the same

@@ -75,10 +75,10 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if (!ok) failed++; };
 
 ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
-// one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Mini Atlantis, Mini Axiom, Perc Box,
-// Phrase Box, Prisma, (Sismo Box is on track 1) Stab Box
-const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "MINI AXIOM", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX"];
-const synths = new Set(["BLEEPS", "ELASTICO", "MINI ATLANTIS", "MINI AXIOM", "PRISMA", "STAB BOX"]);
+// one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box,
+// Prisma, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
+const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX", "UMBRA"];
+const synths = new Set(["BLEEPS", "ELASTICO", "MINI ATLANTIS", "PRISMA", "STAB BOX", "UMBRA"]);
 function note(key, seconds) {
   ex.web_keys(1 << key);
   const x = render(seconds);
@@ -93,8 +93,8 @@ for (let i = 0; i < order.length; i++) {
   render(0.3);
   press(BTN.EDIT);                                             // KEYS
   render(0.6);                                                 // whatever the sequencer left rings out
-  // the plucked voices are measured early; Bleeps, Elastico and Prisma once their pitch has settled
-  const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" ? [0.12, 0.42] : [0.02, 0.2];
+  // the plucked voices are measured early; Bleeps, Elastico, Prisma and Umbra once their pitch has settled
+  const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" || name === "UMBRA" ? [0.12, 0.42] : [0.02, 0.2];
   const g = note(KEY_G, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
   const a = note(KEY_G + 2, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
   const measure = name === "STAB BOX" ? (x) => peak(x, 70, 130) : pitch;   // a chord: its root alone in 70 .. 130 Hz
@@ -105,7 +105,7 @@ for (let i = 0; i < order.length; i++) {
 }
 
 // recording, on Elastico
-// back from Stab Box: Prisma, Phrase Box, Perc Box, Mini Axiom, Mini Atlantis, Fabrica, Elastico
+// back from Umbra: Stab Box, Prisma, Phrase Box, Perc Box, Mini Atlantis, Fabrica, Elastico
 press(BTN.REC);
 for (let i = 0; i < 7; i++) ex.web_encoder(ENC_SELECT, -1);
 press(BTN.REC);

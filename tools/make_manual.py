@@ -211,7 +211,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["4 tracks", "One machine each. Four, so the clock never drifts and the sound never stutters, whatever you turn. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["12 machines", "Bleeps, Elastico, Fabrica, Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura. Any machine can "
+        ["12 machines", "Bleeps, Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
                    "a one-knob filter and a drive on the stereo mix."],
@@ -222,7 +222,7 @@ def build():
     ], [28, 142]))
     add(Spacer(1, 4))
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Fabrica, "
-          "Mini Atlantis, Mini Axiom, Perc Box, Phrase Box, Prisma and Stab Box are not on a track at first; load them where you want them "
+          "Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
           "<b>BREAKS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts after "
@@ -244,7 +244,7 @@ def build():
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
         ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
-        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma, Stab Box): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
+        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Prisma, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
         ["GLO", "Opens the MIXER: the four tracks side by side, a fader with its level meter each. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
@@ -294,7 +294,7 @@ def build():
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
                        "Stab Box and Bleeps the keys edit the steps.)"],
-        ["Play it yourself", "On Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma or Stab Box press EDIT: the "
+        ["Play it yourself", "On Bleeps, Elastico, Mini Atlantis, Prisma, Stab Box or Umbra press EDIT: the "
                              "sequencer stops (the track shows <b>K</b>, EDIT lights) and the keys play the machine, "
                              "also while stopped. The G in the middle (the fifteenth key from the left) is the "
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
@@ -363,7 +363,7 @@ def build():
                  "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
-    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
+    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-7", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
@@ -395,7 +395,7 @@ def build():
              "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r3.3"],
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["r3.3"],
                 "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
                 "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
                 "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
@@ -413,7 +413,7 @@ def build():
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -495,28 +495,10 @@ def build():
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
                  "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
-    add(machine("Mini Axiom", "axiom", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["r3.3"],
-                "The Axiom plugin's voice made small: two wavetable oscillators reading twelve of Axiom's tables "
-                "at the same position, a wave folder, a resonant low-pass with its own envelope and a modal "
-                "resonator (the first three modes of a struck bar, tuned to the note). It plays its own "
-                "generative line, and EVOLVE lets that line change a step now and then, so it keeps moving on "
-                "its own. Not on a track at switch-on; load it with REC (the MACHINE menu).",
-                [["TABLE", "WAVE A", "WAVE B", "A/B mix of the two", "POS position in the tables"],
-                 ["TONE", "FOLD wave folder", "CUTOFF", "RESO", "ENV filter envelope amount"],
-                 ["NOTES", "SEED which line", "HITS notes in 16 steps", "LENGTH steps before the line repeats, 3 to 16",
-                  "SCALE Minor, Phrygian, Dorian, Penta, 5th"],
-                 ["MOVE", "MOVE how far POS sweeps", "RATE one sweep every 1 to 16 bars", "EVOLVE how often the line changes",
-                  "RANGE 1 to 3 octaves"],
-                 ["VOICE", "DECAY", "ATTACK", "GLIDE", "RESON how much of the resonator"]],
-                ["<b>Tables:</b> Bell, Choir, Comb, Drift, Dub, Glass, Metal, PD Res, Prime, PWM, Sweep, Vowel. "
-                 "A LENGTH other than 16 drifts against the bar.",
-                 "<b>Picture:</b> the wave as it sounds now (it moves with MOVE) and the line, one bar per step, "
-                 "its height the note. <b>SEQ:</b> a new seed. <b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
-
     add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
-                "line, like Mini Axiom. Not on a track at switch-on; load it with REC (the MACHINE menu).",
+                "line. Not on a track at switch-on; load it with REC (the MACHINE menu).",
                 [["MODEL", "MODEL", "HARM", "TIMBRE", "MORPH"],
                  ["NOTES", "SEED", "HITS", "LENGTH 3 to 16", "SCALE"],
                  ["GATE", "DECAY how fast the gate closes", "COLOR a VCA (left) to a filter (right)",
@@ -575,6 +557,22 @@ def build():
                   "AIR hiss on top", "CRACKLE dust"]],
                 ["The keys move the root (G by default). SEQ rolls a new drift. It sounds while the transport runs. "
                  "<b>Picture:</b> the four voices of the chord, as tall as they are loud, sinking on each beat."]))
+
+    add(machine("Umbra", "umbra", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
+                "A dark, slow synth line, never a stab: two saws, the second detuned, driven into a 24 dB low-pass "
+                "that blooms open with each note and sinks back, a level that swells in rather than hits, and a "
+                "resonant band, the shadow, that wanders across three bars so the loop never quite repeats. The line "
+                "circles G in its dark minor (the minor second, the minor third, the fourth, the fifth, the seventh "
+                "below), tied notes gliding into each other. Not on a track at switch-on; load it with REC.",
+                [["UMBRA", "CUTOFF", "RESO", "MOVE how far the filter sweeps, over four bars", "SHADOW the wandering band"],
+                 ["VOICE", "DETUNE the second saw, up to a third of a semitone", "GRIT drive", "SWELL how slowly a note opens (15 ms to 1.6 s)",
+                  "TAIL how slowly it fades when the line rests"],
+                 ["LINE", "SEED which line", "NOTES how many notes in the sixteen slots (the rest tie)", "RATE 1/16, 1/8 or 1/4: one, two or four bars",
+                  "GLIDE"]],
+                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose the line (the G in the middle plays it as written); "
+                 "with EDIT (KEYS, section 4) the keys play it, legato. It follows Swarm Engine's chord like the other voices.",
+                 "<b>Picture:</b> the line as a contour, a slot per column: a note starts at a dot and holds as a flat run; "
+                 "the slot playing is white. The thin bar under it is how open the filter is."]))
     add(PageBreak())
 
     # ---- 7

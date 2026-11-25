@@ -69,7 +69,6 @@ static int16_t values[NPARAM];
 static volatile uint8_t step_now, running;
 static uint8_t held;                /* KEYS: a key (or the lane) holds the note (audio) */
 static uint8_t layer;               /* what a white key switches: 0 NOTE 1, 1 NOTE 2, 2 ACCENT */
-static uint8_t pos;                 /* the step that plays next */
 
 /* coefficients from the parameters */
 static struct {
@@ -136,7 +135,6 @@ static void update(void)
 static void reset(void)
 {
     running = 0;                    /* the next pulse is step 1 */
-    pos = 0;
     v.drift_phase = 0.0f;
 }
 
@@ -201,7 +199,6 @@ static void step(unsigned s16, float step_len)
     if (song % div) return;
     running = 1;
     int now = (int)((song / div) % (uint32_t)values[LENGTH]), s = values[S_STEP + now];
-    pos = (uint8_t)(now + 1);
     step_now = (uint8_t)now;
     if (!(s & (NOTE1 | NOTE2))) return;            /* an empty step: the last note rings on its gate */
     v.note = (float)((s & NOTE2) ? values[INTERVAL] : 0);

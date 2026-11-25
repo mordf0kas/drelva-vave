@@ -46,7 +46,7 @@
 static const dv_machine_t *const MACHINES_BRK[] = {   /* Breaks: its own machines only (Diogo: none shared) */
     &DV_ATMOS, &DV_BREAKS, &DV_FX, &DV_HOOVER, &DV_KEYS, &DV_REESE};
 static const dv_machine_t *const MACHINES_DV[] = {
-    &DV_BLEEPS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_ATLANTIS, &DV_MINI_AXIOM, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA};
+    &DV_BLEEPS, &DV_ELASTICO, &DV_FABRICA, &DV_MINI_ATLANTIS, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA, &DV_UMBRA};
 #ifndef DV_DEFAULT_OS
 #define DV_DEFAULT_OS 0u
 #endif
