@@ -40,7 +40,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   found the ML-185 stages too much: "uma, duas notas").
 - Everything at switch-on is in G (kick G1); check new defaults with a pitch-class render, not by reading code.
 - Swarm Engine (rebuilt 2026-11-25, Diogo: "sempre o mesmo som"): must keep moving, in beats; its PATHs stay diatonic over a root kick.
-- Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY.
+- Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY. He found the first shots weak and cheap (sine chirps, pings): keep them layered, noise-based, saturated, in its own room.
 - Harmony: Swarm Engine owns the chord (`dv_swarm_chord`); `dv_chord_shift()` gives the others its offset (0 with no swarm on a live track); Textura follows it.
 - Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
 - Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked

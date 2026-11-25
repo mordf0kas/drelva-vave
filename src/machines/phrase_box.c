@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Drelva Audio */
 /* Phrase Box: an FX box. It counts phrases and plays a transition at every phrase line, the way
  * hypnotic techno marks its 64 and 128 step sections, and between the lines it drops sci-fi shots
- * (metal, laser, alien, data, sonar) on the off-beats. Every shot is also a pad on the keys.
+ * (metal, whoosh, braam, glitch, drop) on the off-beats. Every shot is also a pad on the keys.
  *
  * Before the phrase line (the last LEAD steps):
  *   Rise   a noise + detuned saw riser, filter opening
@@ -12,17 +12,20 @@
  *   Kicks  a kick roll on the same accelerating grid, its pitch climbing
  *   Jet    noise through a comb whose delay shrinks: a flanged whoosh that lands on G
  * On the downbeat:
- *   Hit    an impact: sub boom with a pitch drop, noise crash, click
- *   Zap    a dub laser: an FM tone that rises in, then drops four octaves, its bite fading
- *   Metal  a struck plate: inharmonic FM and ring partials through a resonant band, long tail
+ *   Hit    a cinematic impact in four layers: sub boom, a body that drops, a crack, a crash
+ *   Zap    a dub laser: two detuned FM tones over a sub that drop four octaves, the bite fading
+ *   Metal  a struck plate: noise rung through four inharmonic modes, with an FM edge, long tail
  * After it (the first LEAD steps of the new phrase):
  *   Down   a downlifter: the riser played backwards
  *   Sub    a sub drop: a low sine gliding down an octave and fading
  * FX picks a fixed combination, or VARY picks a new one (and a new length) for every phrase.
  *
- * Shots (DENSITY, the keys, SEQ): Hit, Zap, Metal, Laser (a chirp with dub repeats), Alien (ring
- * modulation that talks), Data (crushed bleeps on 1/64s), Jet, Sonar (a ping with repeats). Every
- * envelope rises in and no oscillator restarts, so nothing clicks. Everything pitched sits on G.
+ * Shots (DENSITY, the keys, SEQ): Hit, Zap, Metal, Whoosh (a pass-by: noise that flies in and away),
+ * Braam (a distorted brass stack, trailer style), Glitch (band-passed noise and bleeps cut on the
+ * 1/32s, crushed), Jet, Drop (a downlifter with a sub falling two octaves). Everything goes through
+ * a room of its own (TAIL sets how long it rings) and a saturator, like the sample-pack FX it
+ * copies. Every envelope rises in and no oscillator restarts, so nothing clicks; the hit's edge is
+ * the one hard start. Everything pitched sits on G.
  *
  * Ported from the Drelvarom program; the tempo comes from the instrument's clock. */
 #include "../dv.h"
@@ -66,9 +69,10 @@ static const int8_t LAYOUT[4][4] = {{PHRASE, FX, LEAD, LEN_RND}, {RES, TONE, PIT
 static const char *const PAGES[4] = {"PHRASE", "RISE", "HIT", "SHOTS"};
 
 /* the shots: the eight white keys from the left, the next eight the same an octave up */
-enum { S_HIT, S_ZAP, S_METAL, S_LASER, S_ALIEN, S_DATA, S_JET, S_SONAR, NSHOT };
-static const char *const SHOT_NAMES[NSHOT] = {"HIT", "ZAP", "METAL", "LASER", "ALIEN", "DATA", "JET", "SONAR"};
-static const uint8_t CANDY[6] = {S_METAL, S_LASER, S_ALIEN, S_DATA, S_SONAR, S_ZAP};   /* DENSITY draws from these */
+enum { S_HIT, S_ZAP, S_METAL, S_WHOOSH, S_BRAAM, S_GLITCH, S_JET, S_DROP, NSHOT };
+static const char *const SHOT_NAMES[NSHOT] = {"HIT", "ZAP", "METAL", "WHOOSH", "BRAAM", "GLITCH", "JET", "DROP"};
+static const uint8_t CANDY[6] = {S_METAL, S_WHOOSH, S_GLITCH, S_DROP, S_ZAP, S_BRAAM};   /* DENSITY draws from these */
+static const float MODES[4] = {1.0f, 2.32f, 4.25f, 6.63f};                            /* a plate's partials */
 static const uint8_t OFFBEAT[7] = {2, 3, 6, 7, 10, 11, 14};
 static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const int8_t PENTA[5] = {0, 3, 5, 7, 10};    /* G minor pentatonic: G Bb C D F */
@@ -79,6 +83,11 @@ static const int8_t PENTA[5] = {0, 3, 5, 7, 10};    /* G minor pentatonic: G Bb 
 #define RAMP 66.0f                                  /* samples for an envelope to rise in, 1.5 ms */
 #define JET_LEN 512u
 #define JET_FAR 380.0f                              /* comb delay at the start of a jet, samples */
+/* the room: four combs and two all-passes (Freeverb's lengths), lines in 16 bits to save RAM */
+static const uint16_t RV_LEN[6] = {1116, 1188, 1277, 1356, 556, 441};
+#define RV_TOTAL (1116 + 1188 + 1277 + 1356 + 556 + 441)
+#define RV_SCALE 4096.0f
+#define RV_IDLE (5u * 44100u)                       /* five silent seconds and the room sleeps */
 
 static int16_t values[NPARAM];
 static volatile uint16_t step_now = NO_STEP, current = F_RISE | F_HIT, next = F_RISE | F_HIT;
@@ -88,7 +97,7 @@ static volatile uint8_t last_shot = 0xFF;
 static int lead_steps = 16;
 static struct {
     float res, tone, base, boom_decay, crash_decay, crash_amt, drive, roll_decay, kick_decay, zap_drop, zap_decay;
-    float metal_decay, metal_bite, laser_drop, laser_decay, sonar_decay, shots, color, crush_q;
+    float metal_decay, metal_bite, body_decay, crack_decay, shots, color, crush_q, rv_fb, rv_wet, braam_decay;
     int crush_hold;
 } k;
 /* an envelope that rises to a peak over a few samples (from wherever it is), then decays */
@@ -107,20 +116,25 @@ static struct {
     uint8_t half_fired;
     float boom_phase, saw_a, saw_b, siren_lfo, siren_phase, kick_phase, zap_phase, sub_phase;
     float boom_env, boom_pitch, crash_env, click_env, roll_env, kick_env, kick_pitch, zap_env, zap_pitch, last_noise;
-    float zap_peak, zap_att, zap_mod, hit_up, zap_up;
-    dv_svf2_t sweep, crash, swell, color;
+    float zap_peak, zap_att, zap_mod, zap_phase2, zap_sub, hit_up, zap_up;
+    float body_phase, body_env, body_pitch, crack_env;
+    dv_svf2_t sweep, crash, swell, color, crack;
     dv_rng_t noise;
     /* shots */
-    env_t metal; float metal_hz, metal_bite, metal_ph[3]; dv_svf2_t metal_bp;
-    env_t laser; float laser_up, laser_chirp, laser_ph, laser_mod, laser_gap, laser_left, laser_gain; int laser_reps;
-    env_t alien; float alien_up, alien_t, alien_dt, alien_ph[2], alien_lfo[2]; dv_svf2_t alien_lp;
-    float data_up, data_left, data_slot, data_hz, data_ph, data_env, data_gate;
+    env_t metal; float metal_hz, metal_bite, metal_ph[2]; env_t metal_hit; dv_svf_t mode[4];
+    float whoosh_t, whoosh_dt, whoosh_up, whoosh_ph[2]; dv_svf2_t whoosh_bp;
+    env_t braam; float braam_t, braam_dt, braam_up, braam_ph[4]; dv_svf2_t braam_lp;
+    float glitch_up, glitch_left, glitch_slot, glitch_hz, glitch_ph, glitch_env, glitch_gate, glitch_held;
+    int glitch_kind, glitch_hold, glitch_count; dv_svf2_t glitch_bp;
     float jet_p, jet_dp, jet_amp; uint32_t jet_ring, jet_w; float jet_buf[JET_LEN];
-    env_t sonar; float sonar_up, sonar_ph, sonar_gap, sonar_left, sonar_gain; int sonar_reps;
+    float drop_t, drop_dt, drop_up, drop_ph, drop_env; dv_svf2_t drop_lp;
     float crush_held; int crush_count;
+    /* the room */
+    uint16_t rv_pos[6]; float rv_damp[4]; uint32_t rv_idle;
     /* DENSITY: the shot planned for this bar */
     uint32_t bars; int8_t plan_pos; uint8_t plan_shot, plan_up;
 } v;
+static int16_t rv_line[RV_TOTAL];
 
 static uint16_t fixed_mask(void)
 {
@@ -145,9 +159,11 @@ static void update(void)
     k.zap_decay = dv_settle_ms(520.0f);
     k.metal_decay = dv_settle_ms(tail * 0.8f);
     k.metal_bite = dv_settle_ms(260.0f);
-    k.laser_drop = dv_settle_ms(110.0f);
-    k.laser_decay = dv_settle_ms(170.0f);
-    k.sonar_decay = dv_settle_ms(320.0f);
+    k.body_decay = dv_settle_ms(260.0f);
+    k.crack_decay = dv_settle_ms(70.0f);
+    k.braam_decay = dv_settle_ms(700.0f + tail * 0.3f);
+    k.rv_fb = 0.76f + (float)values[TAIL] * 0.0018f;                       /* the room: 0.76 .. 0.94 */
+    k.rv_wet = 0.22f + (float)values[TAIL] * 0.0028f;
     k.shots = (float)values[SHOTS] * 0.01f;
     k.color = dv_pitch_hz(7300.0f + (float)values[COLOR] * 82.0f);         /* about 300 Hz .. 13 kHz */
     k.crush_q = values[CRUSH] ? dv_exp2(12.0f - (float)values[CRUSH] * 0.09f) : 0.0f;   /* 4096 .. 8 levels */
@@ -174,7 +190,8 @@ static void reset(void) { step_now = NO_STEP; v.bars = 0; v.plan_pos = -1; }
 static void hit(float up)
 {
     v.boom_phase = 0.25f;   /* top of the sine: a hard edge */
-    v.boom_env = v.boom_pitch = v.crash_env = v.click_env = 1.0f;
+    v.body_phase = 0.25f;
+    v.boom_env = v.boom_pitch = v.crash_env = v.click_env = v.body_env = v.body_pitch = v.crack_env = 1.0f;
     v.hit_up = up;
 }
 
@@ -188,25 +205,19 @@ static void fire(unsigned shot, float up)
     case S_METAL:
         v.metal_hz = dv_pitch_hz(k.base + 2.0f * OCT + up);                 /* G3 */
         v.metal_bite = 1.0f;
-        env_go(&v.metal, 0.7f);
+        env_go(&v.metal, 0.5f);
+        env_go(&v.metal_hit, 1.0f);
+        for (int m = 0; m < 4; m++) dv_svf_set(&v.mode[m], v.metal_hz * MODES[m], 0.004f + 0.002f * (float)m);
         break;
-    case S_LASER:
-        v.laser_up = up; v.laser_chirp = 1.0f; v.laser_gain = 0.5f; v.laser_reps = 3;
-        v.laser_gap = v.laser_left = 3.0f * v.step_len;                     /* dotted 1/8 repeats */
-        env_go(&v.laser, v.laser_gain);
+    case S_WHOOSH: v.whoosh_up = up; v.whoosh_t = 0.0f; v.whoosh_dt = 1.0f / (6.0f * v.step_len); break;   /* a beat and a half */
+    case S_BRAAM:
+        v.braam_up = up; v.braam_t = 0.0f; v.braam_dt = 1.0f / (8.0f * v.step_len);   /* half a bar */
+        env_go(&v.braam, 1.0f);
+        v.braam.att = 1300.0f;                                              /* 30 ms */
         break;
-    case S_ALIEN:
-        v.alien_up = up; v.alien_t = 0.0f; v.alien_dt = 1.0f / (8.0f * v.step_len);   /* half a bar */
-        env_go(&v.alien, 0.55f);
-        v.alien.att = 1100.0f;                                              /* 25 ms */
-        break;
-    case S_DATA: v.data_up = up; v.data_left = 4.0f * v.step_len; v.data_slot = 0.0f; break;
+    case S_GLITCH: v.glitch_up = up; v.glitch_left = 4.0f * v.step_len; v.glitch_slot = 0.0f; break;
     case S_JET: v.jet_p = 0.0f; v.jet_dp = 1.0f / (8.0f * v.step_len); break;   /* two beats */
-    case S_SONAR:
-        v.sonar_up = up; v.sonar_gain = 0.5f; v.sonar_reps = 4;
-        v.sonar_gap = v.sonar_left = 3.0f * v.step_len;
-        env_go(&v.sonar, v.sonar_gain);
-        break;
+    case S_DROP: v.drop_up = up; v.drop_t = 0.0f; v.drop_dt = 1.0f / (8.0f * v.step_len); break;   /* two beats */
     }
 }
 
@@ -225,11 +236,11 @@ static int sounding(unsigned shot)
     case S_HIT: return v.boom_env > 0.05f;
     case S_ZAP: return v.zap_env > 0.05f;
     case S_METAL: return v.metal.env > 0.05f;
-    case S_LASER: return v.laser.env > 0.05f || v.laser_reps > 0;
-    case S_ALIEN: return env_on(&v.alien);
-    case S_DATA: return v.data_left > 0.0f;
+    case S_WHOOSH: return v.whoosh_dt > 0.0f;
+    case S_BRAAM: return v.braam.env > 0.05f;
+    case S_GLITCH: return v.glitch_left > 0.0f;
     case S_JET: return v.jet_dp > 0.0f;
-    default: return v.sonar.env > 0.05f || v.sonar_reps > 0;
+    default: return v.drop_dt > 0.0f;
     }
 }
 
@@ -311,71 +322,113 @@ static inline float turn(float *phase, float hz)
     return *phase;
 }
 
+static inline float saw(float *phase, float hz)
+{
+    return dv_saw_blep(turn(phase, hz), hz * (1.0f / (float)DV_FS));
+}
+
+/* the room: four damped combs into two all-passes; it sleeps after five silent seconds */
+static float room(float in)
+{
+    if (in > 0.0001f || in < -0.0001f) v.rv_idle = 0;
+    else if (v.rv_idle < RV_IDLE) v.rv_idle++;
+    else return 0.0f;
+    int16_t *line = rv_line;
+    float out = 0.0f;
+    for (int c = 0; c < 4; c++) {
+        int16_t *at = line + v.rv_pos[c];
+        float y = (float)*at * (1.0f / RV_SCALE);
+        v.rv_damp[c] = y * 0.62f + v.rv_damp[c] * 0.38f;                 /* dark: highs die first */
+        *at = (int16_t)(dv_clampf(in + v.rv_damp[c] * k.rv_fb, -7.9f, 7.9f) * RV_SCALE);
+        if (++v.rv_pos[c] >= RV_LEN[c]) v.rv_pos[c] = 0;
+        out += y;
+        line += RV_LEN[c];
+    }
+    out *= 0.25f;
+    for (int a = 4; a < 6; a++) {
+        int16_t *at = line + v.rv_pos[a];
+        float b = (float)*at * (1.0f / RV_SCALE);
+        *at = (int16_t)(dv_clampf(out + b * 0.5f, -7.9f, 7.9f) * RV_SCALE);
+        if (++v.rv_pos[a] >= RV_LEN[a]) v.rv_pos[a] = 0;
+        out = b - out;
+        line += RV_LEN[a];
+    }
+    return out;
+}
+
 /* the shots that go through COLOR; each is skipped while silent */
 static float shots(float noise, float jet_lead)
 {
     float bus = 0.0f;
 
-    /* metal: an FM pair at 1 : 1.414 and a ring partial at 2.756, the bite fading; a resonant band */
-    if (env_on(&v.metal)) {
-        float e = env_run(&v.metal, k.metal_decay), hz = v.metal_hz;
+    /* metal: a noise strike rung through four inharmonic modes, an FM edge whose bite fades */
+    if (env_on(&v.metal) || env_on(&v.metal_hit)) {
+        float e = env_run(&v.metal, k.metal_decay), strike = env_run(&v.metal_hit, 0.9975f) * noise;
         v.metal_bite *= k.metal_bite;
-        float m = dv_sin(turn(&v.metal_ph[1], hz * 1.414f));
-        float x = dv_sin(turn(&v.metal_ph[0], hz) + (0.15f + 0.6f * v.metal_bite) * m) * 0.6f
-                + dv_sin(turn(&v.metal_ph[2], hz * 2.756f)) * m * 0.4f;
-        dv_svf2_set(&v.metal_bp, hz * 2.0f, 85.0f);
-        dv_svf2_lp(&v.metal_bp, x);
-        bus += (x * 0.9f + v.metal_bp.band * 0.75f) * e;
-    }
-
-    /* laser: a sine chirp from three octaves over G4 down to it, a hair of FM; dub repeats */
-    if (env_on(&v.laser) || v.laser_reps > 0) {
-        if (v.laser_reps > 0 && (v.laser_left -= 1.0f) <= 0.0f) {
-            v.laser_reps--;
-            v.laser_left = v.laser_gap;
-            v.laser_gain *= 0.55f;
-            v.laser_chirp = 1.0f;
-            env_go(&v.laser, v.laser_gain);
+        float ring = 0.0f;
+        for (int m = 0; m < 4; m++) {
+            dv_svf_lp(&v.mode[m], strike);
+            ring += v.mode[m].band * (1.0f - 0.18f * (float)m);
         }
-        float e = env_run(&v.laser, k.laser_decay);
-        v.laser_chirp *= k.laser_drop;
-        float hz = dv_pitch_hz(dv_clampf(k.base + 3.0f * OCT + v.laser_up + v.laser_chirp * v.laser_chirp * 3.0f * OCT,
-                                         0.0f, 14000.0f));
-        float m = dv_sin(turn(&v.laser_mod, hz * 2.01f));
-        bus += dv_sin(turn(&v.laser_ph, hz) + 0.2f * v.laser_chirp * m) * e * 1.4f;
+        float hz = v.metal_hz, mod = dv_sin(turn(&v.metal_ph[1], hz * 1.414f));
+        float fm = dv_sin(turn(&v.metal_ph[0], hz) + (0.15f + 0.6f * v.metal_bite) * mod);
+        bus += dv_softclip(ring * 0.3f * (0.3f + e)) + fm * e * 0.45f;
     }
 
-    /* alien: G4 ring-modulated by a fifth that wobbles, through a talking low-pass, half a bar */
-    if (env_on(&v.alien)) {
-        v.alien_t += v.alien_dt;
-        float e = env_run(&v.alien, v.alien_t < 0.6f ? 1.0f : v.alien_t < 1.0f ? 0.9997f : 0.998f);   /* holds, then fades */
-        float w = dv_sin(turn(&v.alien_lfo[0], 5.0f + v.alien_t * 8.0f));
-        float talk = dv_sin(turn(&v.alien_lfo[1], 3.3f));
-        float hz = dv_pitch_hz(k.base + 3.0f * OCT + v.alien_up + w * 110.0f);
-        float x = dv_sin(turn(&v.alien_ph[0], hz)) * dv_sin(turn(&v.alien_ph[1], hz * 1.5f * (1.0f + 0.02f * talk)));
-        dv_svf2_set(&v.alien_lp, dv_pitch_hz(10200.0f + 1300.0f * talk), 100.0f);
-        bus += dv_svf2_lp(&v.alien_lp, x) * e * 0.65f;
+    /* whoosh: noise and a pair of saws through a band that flies up and away, the pitch falling as
+       it passes (a doppler) */
+    if (v.whoosh_dt > 0.0f) {
+        float t = v.whoosh_t += v.whoosh_dt;
+        if (t >= 1.0f) { t = 1.0f; v.whoosh_dt = 0.0f; }
+        float near = t < 0.55f ? t * (1.0f / 0.55f) : (1.0f - t) * (1.0f / 0.45f), past = t < 0.55f ? 0.0f : (t - 0.55f) * (1.0f / 0.45f);
+        float amp = near * near;
+        float hz = dv_pitch_hz(k.base + 3.0f * OCT + v.whoosh_up + 0.15f * OCT - past * OCT);
+        float src = noise + (saw(&v.whoosh_ph[0], hz) + saw(&v.whoosh_ph[1], hz * 1.009f)) * 0.3f;
+        float centre = k.base + v.whoosh_up + OCT * (2.5f + 4.2f * (t < 0.55f ? near : 1.0f - 0.6f * past));
+        dv_svf2_set(&v.whoosh_bp, dv_pitch_hz(dv_clampf(centre, 0.0f, 14500.0f)), 70.0f);
+        dv_svf2_lp(&v.whoosh_bp, src);
+        bus += v.whoosh_bp.band * amp * 1.6f;
     }
 
-    /* data: bleeps on the 1/64s from G minor pentatonic, some slots empty, crushed */
-    if (v.data_left > 0.0f || v.data_env > 0.0001f) {
-        if (v.data_left > 0.0f) {
-            v.data_left -= 1.0f;
-            if ((v.data_slot -= 1.0f) <= 0.0f) {
+    /* braam: a stack of saws (G, a hair above it, G an octave up, its fifth) through a low-pass that
+       blares open and closes, driven hard: the trailer horn */
+    if (env_on(&v.braam)) {
+        float t = v.braam_t += v.braam_dt;
+        float e = env_run(&v.braam, t < 0.7f ? 1.0f : k.braam_decay);
+        float r = k.base + v.braam_up;
+        float x = saw(&v.braam_ph[0], dv_pitch_hz(r)) + saw(&v.braam_ph[1], dv_pitch_hz(r + 10.0f))
+                + saw(&v.braam_ph[2], dv_pitch_hz(r + OCT - 6.0f)) + 0.7f * saw(&v.braam_ph[3], dv_pitch_hz(r + OCT + 896.0f));
+        float open = t < 0.12f ? t * (1.0f / 0.12f) : 1.0f - (t - 0.12f) * 0.9f;
+        if (open < 0.3f) open = 0.3f;
+        dv_svf2_set(&v.braam_lp, dv_pitch_hz(r + OCT * (1.8f + 3.4f * open * e)), 55.0f);
+        bus += dv_softclip(dv_svf2_lp(&v.braam_lp, x * 0.4f) * 2.5f) * e * 0.7f;
+    }
+
+    /* glitch: on every 1/32 a burst of band-passed noise or a bleep from G minor pentatonic, or
+       nothing; each slot held at its own crushed rate */
+    if (v.glitch_left > 0.0f || v.glitch_env > 0.0001f) {
+        if (v.glitch_left > 0.0f) {
+            v.glitch_left -= 1.0f;
+            if ((v.glitch_slot -= 1.0f) <= 0.0f) {
                 uint32_t r = dv_rng_u32(&v.noise);
-                v.data_slot = v.step_len * 0.25f;
-                v.data_gate = (r % 10u) < 6u ? 1.0f : 0.0f;
-                v.data_hz = dv_pitch_hz(k.base + 4.0f * OCT + v.data_up + (float)(PENTA[(r >> 4) % 5u] * 128)
-                                        + (float)((r >> 8) % 3u) * OCT);
+                v.glitch_slot = v.step_len * 0.5f;
+                v.glitch_gate = (r % 10u) < 7u ? 1.0f : 0.0f;
+                v.glitch_kind = (int)((r >> 4) & 1u);
+                v.glitch_hold = 1 + (int)((r >> 12) % 8u);
+                v.glitch_hz = dv_pitch_hz(k.base + 4.0f * OCT + v.glitch_up + (float)(PENTA[(r >> 5) % 5u] * 128)
+                                          + (float)((r >> 8) % 2u) * OCT);
+                dv_svf2_set(&v.glitch_bp, v.glitch_hz, 100.0f);
             }
-            if (v.data_slot < v.step_len * 0.08f) v.data_gate = 0.0f;      /* a gap before the next */
+            if (v.glitch_slot < v.step_len * 0.08f) v.glitch_gate = 0.0f;   /* a gap before the next */
         } else {
-            v.data_gate = 0.0f;
+            v.glitch_gate = 0.0f;
         }
-        v.data_env += (v.data_gate - v.data_env) * 0.03f;                    /* about 0.7 ms edges */
-        float x = dv_softclip(dv_sin(turn(&v.data_ph, v.data_hz)) * 1.5f);
-        x = (float)(int)(x * 6.0f) * (1.0f / 6.0f);                          /* a few levels: data */
-        bus += x * v.data_env * 0.7f;
+        v.glitch_env += (v.glitch_gate - v.glitch_env) * 0.03f;            /* about 0.7 ms edges */
+        float tone = dv_softclip(dv_sin(turn(&v.glitch_ph, v.glitch_hz)) * 3.0f);
+        dv_svf2_lp(&v.glitch_bp, noise);
+        float x = v.glitch_kind ? v.glitch_bp.band * 3.0f : tone * 0.7f;
+        if (--v.glitch_count <= 0) { v.glitch_count = v.glitch_hold; v.glitch_held = x; }
+        bus += v.glitch_held * v.glitch_env * 0.9f;
     }
 
     /* jet: noise into a comb whose delay shrinks to the period of G5; from a shot, or the lead */
@@ -400,20 +453,17 @@ static float shots(float noise, float jet_lead)
         float in = noise * v.jet_amp * 0.3f;
         v.jet_buf[v.jet_w % JET_LEN] = dv_clampf(in + y * 0.86f, -2.0f, 2.0f);
         v.jet_w = (v.jet_w + 1u) % JET_LEN;
-        bus += (y + in) * 1.5f;
+        bus += dv_softclip((y + in) * 2.2f);
     }
 
-    /* sonar: a G5 ping with dotted 1/8 repeats, a little darker each time */
-    if (env_on(&v.sonar) || v.sonar_reps > 0) {
-        if (v.sonar_reps > 0 && (v.sonar_left -= 1.0f) <= 0.0f) {
-            v.sonar_reps--;
-            v.sonar_left = v.sonar_gap;
-            v.sonar_gain *= 0.5f;
-            env_go(&v.sonar, v.sonar_gain);
-        }
-        float e = env_run(&v.sonar, k.sonar_decay);
-        float p = turn(&v.sonar_ph, dv_pitch_hz(k.base + 4.0f * OCT + v.sonar_up));
-        bus += (dv_sin(p) + dv_sin(p * 2.0f) * 0.25f * v.sonar_gain) * e * 1.4f;
+    /* drop: a sub falling two octaves to G1 under noise whose low-pass closes, over two beats */
+    if (v.drop_dt > 0.0f) {
+        float t = v.drop_t += v.drop_dt;
+        if (t >= 1.0f) { t = 1.0f; v.drop_dt = 0.0f; }
+        float fade = 1.0f - t, a = t < 0.03f ? t * (1.0f / 0.03f) : fade * dv_sqrt(fade);
+        float hz = dv_pitch_hz(k.base + v.drop_up + 2.0f * OCT * fade * fade);
+        dv_svf2_set(&v.drop_lp, dv_pitch_hz(k.base + v.drop_up + OCT * (7.4f - 5.4f * t)), 40.0f);
+        bus += (dv_sin(turn(&v.drop_ph, hz)) * 0.9f + dv_svf2_lp(&v.drop_lp, noise) * 0.45f) * a;
     }
 
     if (values[COLOR] < 100) {
@@ -507,7 +557,8 @@ static void render(float *out, unsigned n)
             float bite = 0.35f * v.zap_pitch;                       /* index, in turns */
             float mod = dv_sin(turn(&v.zap_mod, hz * 1.503f));
             if (v.zap_env < FLOOR && v.zap_att <= 0.0f) v.zap_env = 0.0f;
-            mix += dv_sin(turn(&v.zap_phase, hz) + bite * mod) * v.zap_env * 0.45f;
+            float two = dv_sin(turn(&v.zap_phase, hz) + bite * mod) + dv_sin(turn(&v.zap_phase2, hz * 1.007f) + bite * mod);
+            mix += dv_softclip(two * 0.9f + dv_sin(turn(&v.zap_sub, hz * 0.5f)) * 0.6f) * v.zap_env * 0.85f;
         }
 
         /* sub: a low sine that glides down an octave over the fall and fades out */
@@ -516,24 +567,34 @@ static void render(float *out, unsigned n)
             mix += dv_sin(turn(&v.sub_phase, hz)) * fall_p * fall_p * 0.5f * 0.793f;
         }
 
-        /* impact: sub boom with a pitch drop, high-passed noise crash, click */
+        /* impact, four layers: a sub boom with a pitch drop, a body an octave up that drops faster, a
+           band-passed crack, a high-passed crash; then the click, all driven */
         if (v.boom_env > 0.0f || v.crash_env > 0.0f) {
             v.boom_pitch *= 0.9985f;                                       /* about 60 ms pitch fall */
+            v.body_pitch *= 0.9962f;                                       /* about 25 ms */
             float hz = dv_pitch_hz(dv_clampf(k.base + v.hit_up + v.boom_pitch * 3.0f * 1536.0f, 0.0f, 12000.0f));
+            float body_hz = dv_pitch_hz(dv_clampf(k.base + OCT + v.hit_up + v.body_pitch * 2.0f * OCT, 0.0f, 12000.0f));
             v.boom_env *= k.boom_decay;
             v.crash_env *= k.crash_decay;
+            v.body_env *= k.body_decay;
+            v.crack_env *= k.crack_decay;
             v.click_env *= 0.96597f;                                       /* about 2 ms */
             dv_svf2_set(&v.crash, dv_pitch_hz(11000.0f), 0.0f);            /* about 1.2 kHz high-pass corner */
             float hp = dv_clampf(noise - dv_svf2_lp(&v.crash, noise), -1.0f, 1.0f);
-            float x = dv_sin(turn(&v.boom_phase, hz)) * v.boom_env + hp * k.crash_amt * v.crash_env
+            dv_svf2_set(&v.crack, dv_pitch_hz(k.base + 5.6f * OCT + v.hit_up), 60.0f);   /* about 2.4 kHz */
+            dv_svf2_lp(&v.crack, noise);
+            float x = dv_sin(turn(&v.boom_phase, hz)) * v.boom_env + dv_sin(turn(&v.body_phase, body_hz)) * v.body_env * 0.7f
+                    + v.crack.band * v.crack_env * 1.4f + hp * k.crash_amt * v.crash_env * 0.8f
                     + (noise - v.last_noise) * 0.5f * v.click_env;
-            mix += dv_softclip(x + x * k.drive);
+            mix += dv_softclip((x + x * k.drive) * 1.3f);
             if (v.boom_env < FLOOR) v.boom_env = 0.0f;
             if (v.crash_env < FLOOR) v.crash_env = 0.0f;
         }
         v.last_noise = noise;
 
-        mix += shots(noise, lead_p >= 0.0f && (next & F_JET) ? lead_p : -1.0f);
+        float bus = shots(noise, lead_p >= 0.0f && (next & F_JET) ? lead_p : -1.0f);
+        mix += bus;
+        mix += room(mix * 0.3f + bus * 0.25f) * k.rv_wet;                  /* everything rings in the room */
 
         /* CRUSH: fewer levels and a held sample rate, on everything */
         if (k.crush_hold > 1 || k.crush_q > 0.0f) {

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Phrase Box sounds bigger (Diogo: the shots sounded weak and cheap). The toy shots are gone: Laser,
+  Alien, Data and Sonar became Whoosh (a noise pass-by with a doppler fall), Braam (a driven saw stack,
+  trailer style), Glitch (band-passed noise and bleeps cut on the 1/32s, crushed) and Drop (a
+  downlifter over a sub falling two octaves). Hit has four layers (sub, a falling body, a crack, the
+  crash), Zap two detuned FM voices over a sub, Metal noise rung through four plate modes. Everything
+  rings in a room of its own (TAIL sets how long) and the shots are louder, near full scale. Same
+  parameters: presets keep their Phrase Box settings.
 - Textura follows Swarm Engine's chord (when one is on a track) and glides there: on the swarm's Dm7
   the haze sang B flat against its A (measured per four bars); now D, F, A, C. No new parameter.
 - Bleeps never plays the same twice (its level per bar repeated exactly every four bars): page MOVE.

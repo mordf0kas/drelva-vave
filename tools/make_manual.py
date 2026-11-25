@@ -446,24 +446,24 @@ def build():
 
     add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["k4", "r6.3"],
                 "An FX box. It counts phrases and plays a transition at every phrase line (a build before it, a hit "
-                "on it, a fall after it), and between the lines it drops sci-fi shots on the off-beats: metal, "
-                "laser, alien, data, sonar. Every shot is also a pad on the keys. Everything pitched sits on G; "
-                "send it to the DELAY and the REVERB for space.",
+                "on it, a fall after it), and between the lines it drops cinematic shots on the off-beats: metal, "
+                "whoosh, braam, glitch, drop. Every shot is also a pad on the keys. Everything rings in a room of "
+                "its own (TAIL) and through a saturator, like sample-pack FX. Everything pitched sits on G.",
                 [["PHRASE", "PHRASE length in steps: 16, 32, 64, 128, 256", "FX which transition", "LEAD how many "
                   "steps the build and the fall take: 4 to 64", "RNDLEN with VARY: also vary the lead"],
                  ["RISE", "RESO of the sweep", "TONE noise to saws", "PITCH semitones, the shots too",
-                  "TAIL of the hit and the metal"],
+                  "TAIL of the hit, the metal and the room"],
                  ["HIT", "CRASH noise in the hit", "DRIVE", "CRUSH fewer bits and a lower rate, on everything", "-"],
                  ["SHOTS", "DENSITY the chance of a shot in a bar (0: none)", "EVERY 1, 2 or 4 bars",
                   "COLOR low-pass on the shots", "SHOTS their level"]],
                 ["<b>FX:</b> HIT, RISE, R+HIT, ROLL (snare roll), DOWN (downlifter), SWELL (reverse cymbal), SIREN, "
                  "KICKS (kick roll), ZAP, SUB (sub drop), JET (a flanged whoosh into a metal hit), METAL (a riser "
                  "into a metal hit), ALL, or VARY, which picks a new combination every phrase.",
-                 "<b>Keys:</b> eight pads, then the same an octave up: HIT, ZAP, METAL (a struck plate), LASER (a "
-                 "chirp with dub repeats), ALIEN (ring modulation that talks), DATA (crushed bleeps), JET (a "
-                 "two-beat whoosh), SONAR (a ping with repeats). The playing pad lights. DENSITY draws its shots from "
-                 "Metal, Laser, Alien, Data, Sonar and Zap, never over a build or on the line. <b>SEQ:</b> a random "
-                 "shot now.",
+                 "<b>Keys:</b> eight pads, then the same an octave up: HIT (an impact: sub, body, crack, crash), ZAP "
+                 "(a dub laser over a sub), METAL (a struck plate), WHOOSH (a pass-by), BRAAM (a distorted brass "
+                 "stack), GLITCH (cut-up noise and bleeps), JET (a two-beat flanged whoosh), DROP (a downlifter and a "
+                 "falling sub). The playing pad lights. DENSITY draws its shots from Metal, Whoosh, Glitch, Drop, Zap "
+                 "and Braam, never over a build or on the line. <b>SEQ:</b> a random shot now.",
                  "<b>Picture:</b> the next transition by name, the last shot (lit while it sounds), the step count, "
                  "and the phrase as a bar with a mark where the build starts."]))
 
