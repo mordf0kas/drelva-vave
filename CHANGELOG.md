@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Battery on the top line (Diogo asked): three bars left of the tempo, read from the FM-1's battery
+  divider with Melodee's thresholds (ADC ch3, 531 / 561 / 591); full and lime on USB power; one bar
+  or none blinks. BPM / EXT moves left of it while the machine's name leaves room. Platform:
+  `dv_set_battery()`; emulator `web_battery`, `tools/shot.mjs` action `v<bars>:<usb>`.
 - KEYS: play the synth machines yourself (Diogo: switch the sequencer off and record on the keys). On
   Bleeps, Elastico, Mini Atlantis, Mini Axiom, Prisma and Stab Box, EDIT turns the machine's sequencer
   off and the keys play it, also with the transport stopped: the G in the middle is the machine's home

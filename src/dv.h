@@ -100,6 +100,7 @@ void dv_set_load_peak(int cpu_percent);
 /* the platform's clock, to measure each track's render and the master (SYSTEM shows them); optional */
 void dv_set_ticker(uint32_t (*now)(void), uint32_t ticks_per_second);
 int dv_part_load(unsigned part);           /* percent of the audio budget: 0..5 the tracks, 6 the master; -1 unknown */   /* the worst block of the last seconds, for SYSTEM */
+void dv_set_battery(int bars, int powered);  /* the header's battery: 0..3 bars, -1 unknown (none drawn); powered: USB */
 void dv_set_clock_input(const char *name); /* where the followed clock comes from: "USB", "TRS", "BT" */
 int dv_clock_ext_tenths(void);             /* the followed tempo in tenths of a BPM; 0: not following */
 float dv_clock_jitter_ms(void);

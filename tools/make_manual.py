@@ -266,7 +266,7 @@ def build():
     add(Table([[screen, table([
         ["Area", "Shows"],
         ["Top line", "Name of the selected machine. Right: tempo. <b>BPM</b> means its own clock; <b>EXT</b> in green "
-                     "means it is following an outside clock and the number is the measured tempo. After a preset is "
+                     "means it is following an outside clock and the number is the measured tempo. Left of it the battery: three bars; full and green on USB power; the last bar blinks when it runs low. After a preset is "
                      "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and GLO show "
                      "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
         ["Four bars", "The beat. The lit bar is the current quarter of the bar."],

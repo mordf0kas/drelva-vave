@@ -75,6 +75,7 @@ EXPORT(web_boot) void web_boot(uint32_t master)
 }
 EXPORT(web_keys) void web_keys(uint32_t m) { dv_keys(m); }
 EXPORT(web_buttons) void web_buttons(uint32_t m) { dv_buttons(m); }
+EXPORT(web_battery) void web_battery(int32_t bars, int32_t powered) { dv_set_battery(bars, powered); }   /* tests: the device's battery */
 EXPORT(web_encoder) void web_encoder(uint32_t e, int32_t n) { dv_encoder(e, n); }
 EXPORT(web_master) void web_master(uint32_t v)
 {

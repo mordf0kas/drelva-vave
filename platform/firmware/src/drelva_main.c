@@ -384,6 +384,13 @@ static void fm1_main(void)
                 drelva_master_q12 = (k10 * k10) >> 8;
             }
         }
+        {   /* the battery for the header: Melodee's slow IIR and thresholds on ADC ch3; a USB host powers us */
+            static int32_t batt;
+            int32_t b = fm1_adc_read(FM1_ADC_BATT);
+            if (b > 0) batt = batt ? batt + (b - batt) / 32 : b;
+            dv_set_battery(!batt ? -1 : batt >= 591 ? 3 : batt >= 561 ? 2 : batt >= 531 ? 1 : 0,
+                           usb.config && !usb.suspended);
+        }
         {   /* OCT- + OCT+ held 5 s: UBOOT (update mode), as Melodee */
             static uint32_t t0;
             uint32_t both = (1u << DV_BTN_OCT_DN) | (1u << DV_BTN_OCT_UP);

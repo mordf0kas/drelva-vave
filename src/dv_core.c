@@ -738,6 +738,25 @@ uint32_t dv_led_keys(void)
 }
 
 /* ------------------------------------------------------------------ screen --- */
+static int8_t battery_bars = -1;                 /* from the platform; -1: not known, no battery drawn */
+static uint8_t battery_powered;
+void dv_set_battery(int bars, int powered)
+{
+    battery_bars = (int8_t)(bars < -1 ? -1 : bars > 3 ? 3 : bars);
+    battery_powered = (uint8_t)(powered != 0);
+}
+/* the battery, 19 x 9 with its nub, right edge at x: three bars; on USB power full and lime; the last
+   bar alone blinks */
+static void draw_battery(uint16_t *fb, int x, int y)
+{
+    int bars = battery_powered ? 3 : battery_bars, low = !battery_powered && battery_bars <= 1;
+    uint16_t ink = battery_powered ? DV_C_LIME : low ? DV_C_TEXT : DV_C_DIM;
+    if (low && dv_sin(dv_ui_time() * 0.8f) < 0.0f) ink = DV_C_FAINT;
+    dv_rframe(fb, x - 19, y, 17, 9, 2, ink, DV_C_BASE);
+    dv_fill(fb, x - 2, y + 3, 2, 3, ink);
+    for (int b = 0; b < bars; b++) dv_fill(fb, x - 17 + b * 5, y + 2, 4, 5, ink);
+}
+
 static const char *number(int v, char *buf)
 {
     char tmp[8];
@@ -860,8 +879,14 @@ static void draw_main(uint16_t *fb)
         dv_text(fb, DV_FONT_MEDIUM, 8, 5, 0, m ? m->name : "EMPTY", m ? DV_C_TEXT : DV_C_FAINT);
     }
     dv_text(fb, DV_FONT_MEDIUM, 232, 5, 2, number(shown, buf), ext_locked ? DV_C_LIME : DV_C_TEXT);
-    if (dv_text_width(DV_FONT_MEDIUM, m ? m->name : "EMPTY") < 140)
-        dv_text(fb, DV_FONT_SMALL, 232 - 44, 9, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
+    /* the battery where BPM was; BPM (or EXT) moves left of it while the name leaves room */
+    int name_w = dv_text_width(DV_FONT_MEDIUM, m ? m->name : "EMPTY"), label_x = 232 - 44;
+    if (battery_bars >= 0) {
+        draw_battery(fb, 232 - 42, 9);
+        label_x -= 26;
+    }
+    if (name_w < label_x - 50)
+        dv_text(fb, DV_FONT_SMALL, label_x, 9, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
     /* the lamp of the beat playing fills as the beat goes; each lights up when its beat starts */
     for (unsigned b = 0; b < 4u; b++) {
         int x = 8 + (int)b * 57, on = playing && (unsigned)(step16 >> 2) == b;
