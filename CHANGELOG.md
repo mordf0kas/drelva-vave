@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- PRESETS: OCT+ on an empty slot loads the switch-on sound (top line SWITCH-ON) instead of doing
+  nothing, so a saved preset 1 (which power-on loads) can be replaced by the new switch-on set.
+  Test: `node tools/boot_preset_test.mjs` (bit-identical to a fresh power-on).
+- Swarm Engine always starts on the home chord (the first build started SEED 9 on the IV chord).
 - Switch-on tracks (Diogo asked): 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico is loadable.
 - Swarm Engine rebuilt (Diogo: "muito podre, sempre o mesmo som"; it was one fixed chord with one slow
   sweep). Same id 5; its old presets load with the new defaults. Now the swarm moves, always counted

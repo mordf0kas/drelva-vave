@@ -18,7 +18,8 @@
  *   keys            go to the track's machine (transpose, gate, or picking a stage)
  *   REC             the MACHINE menu of the track: SELECT or any knob moves, REC or SEQ loads,
  *                   OCT- closes; machines on other tracks are shown but passed over
- *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads, OCT- closes
+ *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads (an empty slot: the
+ *                   switch-on sound), OCT- closes
  *
  * Clock: internal by default. When MIDI clock arrives (USB, DIN or Bluetooth) the tempo
  * follows it: the tick period is measured over the last two beats, the internal 1/16 clock
@@ -186,9 +187,10 @@ static void preset_scan(void)
 }
 
 /* -------------------------------------------------------------------- setup --- */
-void dv_init(void)
+/* the switch-on sound: tempo, machines on their tracks, every parameter and the mix at their defaults
+ * (not the system settings). From dv_init, and from PRESETS when an empty slot is loaded. */
+static void switch_on(void)
 {
-    dv_set_os(os);                              /* (MACHINES follow the OS chosen) */
     bpm = os ? 86 : 134;                        /* Breaks: half-time; the break plays at x2 (172) */
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
         {&DV_SISMO_BOX, &DV_BLEEPS, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
@@ -199,15 +201,22 @@ void dv_init(void)
         {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[3] = mixes[os ? 1 : 0];
+    dv_mod_forget();
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
-    DV_SYSTEM.init();
     for (unsigned t = 0; t <= SYSTEM; t++) {
         tracks[t].machine = t >= DV_LIVE && t < DV_TRACKS ? 0 : layout[t];   /* 5 and 6 never play */
         tracks[t].page = 0;
         tracks[t].mute = 0;
         for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = i < 3u ? mix[t][i] : MIX_PARAMS[i].def;
     }
+}
+
+void dv_init(void)
+{
+    dv_set_os(os);                              /* (MACHINES follow the OS chosen) */
+    DV_SYSTEM.init();
+    switch_on();
     selected = last_track = 0;
     dv_clock_reset();
     step16 = 15;
@@ -337,7 +346,8 @@ void dv_buttons(uint32_t held)
     if (preset_open) {
         if (pressed & (1u << DV_BTN_OCT_UP)) {
             unsigned size = dv_store_read(preset_slot, preset_data, DV_PRESET_BYTES);
-            say(size && preset_unpack(preset_data, size) ? "LOADED" : "EMPTY");
+            if (!(preset_used & (1u << preset_slot))) { switch_on(); say("SWITCH-ON"); }   /* an empty slot: the switch-on sound, to save */
+            else say(size && preset_unpack(preset_data, size) ? "LOADED" : "EMPTY");
             preset_open = 0;
         }
         if (pressed & (1u << DV_BTN_OCT_DN)) preset_open = 0;

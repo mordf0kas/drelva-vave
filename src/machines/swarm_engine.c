@@ -20,7 +20,7 @@
  * oscillators (1-bit ring mod). The keyboard is the pulse's step editor on every page, as on Perc
  * Box: the sixteen white keys switch the steps, the first black key CLEARs them. HITS and SEED
  * rewrite the steps only when they are turned (GEN remembers what the steps came from), so presets
- * keep edits. SEQ rolls a new seed: a new pattern and a new start on the path.
+ * keep edits. SEQ rolls a new seed: a new pattern. PLAY always starts on the home chord.
  *
  * Ported from the Drelvarom program; there the four voices have an output each, here they
  * are summed into the track's channel. */
@@ -131,7 +131,7 @@ static void reset(void)
 {
     bar_steps = 0;
     bars = 0;
-    v.chord_step = values[SEED] & 3;   /* SEQ (a new seed) starts somewhere else on the path */
+    v.chord_step = 0;                  /* every start is on the home chord */
     v.run = 0.0f;
 }
 
@@ -155,7 +155,6 @@ static void action(void)
 {
     values[SEED] = (int16_t)((values[SEED] + 1) & 127);
     update();
-    v.chord_step = values[SEED] & 3;
 }
 
 static const int8_t WHITE[NSTEP] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};

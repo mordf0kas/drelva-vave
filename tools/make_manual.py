@@ -649,7 +649,7 @@ def build():
         ["Open", "Press SAVE. The eight slots appear; a dot marks the ones in use."],
         ["Pick a slot", "Turn SELECT."],
         ["Store", "Press SAVE again. The top line says SAVED. A slot in use is overwritten without asking."],
-        ["Load", "Press OCT+. The top line says LOADED, or EMPTY if the slot has nothing."],
+        ["Load", "Press OCT+. The top line says LOADED. On an empty slot it says SWITCH-ON and brings back the switch-on sound (tracks, every parameter, the mix, the tempo): save that over slot 1 to start from it at power-on."],
         ["Leave", "Press OCT-."],
     ], [24, 94]),
         Spacer(1, 4),

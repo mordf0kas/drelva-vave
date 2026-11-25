@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Power-on loads preset 1: change the sound, store it in slot 1, boot a new instrument with only
-// that storage, and check it plays the changed sound, not the default one.
+// that storage, and check it plays the changed sound, not the default one. Then loading an empty
+// slot (2) from PRESETS must bring back the switch-on sound exactly.
 // usage: node tools/boot_preset_test.mjs      (exit code 1 on failure; DV_WASM for another build)
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -42,6 +43,12 @@ const changed = render(ex, 3);
 const again = await boot(stored);                                    // power on with that storage
 press(again, 12);
 const booted = render(again, 3);
-const ok = !same(fresh, changed) && same(changed, booted);
-console.log(`power-on plays preset 1: ${same(changed, booted)}; differs from the default: ${!same(fresh, changed)}`);
+
+const init = await boot(stored);                                     // preset 1 on; then slot 2 (empty), OCT+
+press(init, 9); init.web_encoder(0, 1); press(init, 1);
+press(init, 12);
+const restored = render(init, 3);
+const ok = !same(fresh, changed) && same(changed, booted) && same(fresh, restored);
+console.log(`power-on plays preset 1: ${same(changed, booted)}; differs from the default: ${!same(fresh, changed)}; ` +
+            `an empty slot loads the switch-on sound: ${same(fresh, restored)}`);
 process.exit(ok ? 0 : 1);
