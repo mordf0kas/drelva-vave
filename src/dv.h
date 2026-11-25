@@ -94,7 +94,8 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
        DV_SET_KEY_LEDS,       /* 1: key lights on (platform) */
        DV_SET_COUNT };
 int dv_setting(unsigned which);
-void dv_system_save(void);                 /* writes the settings if they changed */
+void dv_system_save(void);
+int dv_clock_nudge(int delta);             /* the clock OFFSET moved by delta ms; returns it */                 /* writes the settings if they changed */
 void dv_set_load(int cpu_percent, unsigned late);
 void dv_set_load_peak(int cpu_percent);
 /* the platform's clock, to measure each track's render and the master (SYSTEM shows them); optional */

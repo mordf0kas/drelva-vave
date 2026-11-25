@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Clock measured on the device image: `tools/fw_clock_test.sh` runs the firmware in fm1-emu with MIDI
+  Start and 40 s of clock at 134 BPM (ticks on the emulator's millisecond, one in 200 lost) and finds
+  every kick in the recording (`tools/kick_grid.py`). Before the tick numbering: kicks up to 200 ms
+  off and wandering, 16.7 ms sd even around their own line. Now: ±0.3 ms around a straight line
+  (sd 0.2 ms). The line runs +399 ppm against the master's beat because the FM-1's codec runs at
+  24 MHz / 544 = 44117.6 Hz, not 44100: locked, not drift.
+- ALGORITHM nudges while an outside clock is followed (Diogo: give it a job; it did nothing with EXT):
+  a millisecond a detent, clockwise later, -40 to +40 ms, shown on the top line (NUDGE +3 MS). It is
+  System's clock OFFSET, stored when the transport stops (no flash write while playing).
+- Clock OFFSET had its sign backwards (a positive offset played earlier, not later as System and the
+  manual say); fixed.
 - MIXER on GLO (Diogo asked): the four tracks side by side, each with its machine, a fader and its
   level meter with peak; KNOB 1 to 4 set the levels of tracks 1 to 4 (the same LEVEL as each MIX
   page), HOME + a track button mutes (grey, M). GLO lights while it is open; GLO again, REC, SAVE or

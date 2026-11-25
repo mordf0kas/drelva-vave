@@ -250,7 +250,7 @@ def build():
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
         ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
         ["KNOB 1 to 4", "The four parameters shown on the page. Turn fast to move in bigger steps.", "the same"],
-        ["ALGORITHM", "Tempo, 60 to 200 BPM. Does nothing while an outside clock is followed.", "the same"],
+        ["ALGORITHM", "Tempo, 60 to 200 BPM. While an outside clock is followed (EXT): NUDGE, a millisecond a detent, clockwise later, the other way earlier, -40 to +40 ms (the top line shows it; it is the clock OFFSET of System, kept when the transport stops).", "the same"],
         ["PRESETS", "Level of the selected track.", "the same"],
         ["SEQ", "The machine's action: a new pattern, or a hit (see each machine). In KEYS: REC on / off; with HOME held: clear the lane.", "-"],
         ["SAVE", "Opens Presets.", "Stores into the slot and closes"],
@@ -288,7 +288,7 @@ def build():
         ["Change the sound", "Turn KNOB 1 to 4. SELECT moves through the machine's pages."],
         ["Mute", "Hold HOME and press the track's button. Again to unmute."],
         ["Set a level", "Turn PRESETS for the selected track, or use LEVEL on its MIX page."],
-        ["Change tempo", "Turn ALGORITHM."],
+        ["Change tempo", "Turn ALGORITHM. Following an outside clock, ALGORITHM nudges the FM-1 against it instead: turn until its kick sits with the master's."],
         ["Get a new pattern", "Press SEQ on Elastico, Mini Atlantis or Sismo Box. On Stab Box, SEQ fires a hit; on Phrase Box, a random FX shot (its keys play each shot)."],
         ["Change key", "Select a melodic track and press a key. The first C (eighth key from the left) is the "
                        "pattern as written; other keys move it up or down by semitones. (On the two "
@@ -780,7 +780,7 @@ def build():
         ["Printed on the FM-1", "Drelva Vave", "Printed on the FM-1", "Drelva Vave"],
         ["PLAY", "Start / stop", "KNOB 1 to 4", "Page parameters"],
         ["FX", "Track 1", "SELECT", "Page / preset slot"],
-        ["SCL", "Track 2", "ALGORITHM", "Tempo"],
+        ["SCL", "Track 2", "ALGORITHM", "Tempo / EXT: nudge"],
         ["ENV", "Track 3", "PRESETS", "Track level"],
         ["LFO", "Track 4", "MASTER", "Volume"],
         ["EDIT", "KEYS on / off", "OCT-", "Track back / close presets"],

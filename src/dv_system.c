@@ -29,6 +29,17 @@ int dv_setting(unsigned which) { return which < DV_SET_COUNT ? values[which] : 0
 
 static void update(void) { changed = 1; }
 
+/* ALGORITHM while an outside clock is followed: the clock OFFSET a millisecond a detent (stored with the
+   settings when the transport stops: a flash write never lands while playing) */
+int dv_clock_nudge(int delta)
+{
+    int v = values[DV_SET_CLOCK_OFFSET] + delta;
+    v = v < PARAMS[DV_SET_CLOCK_OFFSET].min ? PARAMS[DV_SET_CLOCK_OFFSET].min
+      : v > PARAMS[DV_SET_CLOCK_OFFSET].max ? PARAMS[DV_SET_CLOCK_OFFSET].max : v;
+    if (v != values[DV_SET_CLOCK_OFFSET]) { values[DV_SET_CLOCK_OFFSET] = (int16_t)v; changed = 1; }
+    return v;
+}
+
 void dv_system_save(void)
 {
     uint8_t data[4 + 2 * DV_SET_COUNT] = {'D', 'S', 1, DV_SET_COUNT};

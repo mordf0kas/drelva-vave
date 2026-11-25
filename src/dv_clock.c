@@ -226,7 +226,7 @@ int dv_clock_begin(int bpm)
             /* samples until we play the step the master is playing now (negative: played already) */
             float ago = dv_clampf(ext_phase_ago, -step_len, step_len);   /* (a slow Bluetooth link: up to a step) */
             float error = to_next_step + ago + (float)(ext_steps - int_steps) * step_len
-                        + (float)dv_setting(DV_SET_CLOCK_OFFSET) * ((float)DV_FS / 1000.0f);
+                        - (float)dv_setting(DV_SET_CLOCK_OFFSET) * ((float)DV_FS / 1000.0f);   /* + plays later */
             /* a gentle pull keeps the jitter out; a big error (the master jumped tempo or position) is
                taken faster, so the grid is back in a second or so, not five */
             float big = 2.0f * ((float)DV_FS / 1000.0f) + 3.0f * ext_jitter, mag = error < 0.0f ? -error : error;

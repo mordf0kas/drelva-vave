@@ -12,7 +12,7 @@
  *                   flanger / phaser as a return)
  *   OCT- / OCT+     previous / next track: 1..4, then MASTER and SYSTEM
  *   KNOB 1..4       the four parameters of the page
- *   ALGORITHM       tempo
+ *   ALGORITHM       tempo; while an outside clock is followed: NUDGE, the clock OFFSET in ms (later / earlier)
  *   PRESETS         level of the track
  *   SEQ             the machine's action (a new pattern, a hit)
  *   keys            go to the track's machine (transpose, gate, or picking a stage)
@@ -101,6 +101,7 @@ static float pump_env;             /* 1 on each beat, falling: the master's PUMP
 /* presets */
 static uint8_t preset_open, preset_slot, preset_used;   /* preset_used: one bit per slot */
 static uint8_t mixer_open;                       /* GLO: the four tracks' levels on the knobs */
+static uint8_t nudged;                           /* ALGORITHM moved the clock offset: stored once stopped */
 static const char *message;
 static float message_left = 0.0f, message_age;     /* seconds; the text slides in, then fades */
 
@@ -584,6 +585,18 @@ void dv_encoder(unsigned id, int delta)
         }
     } else if (id == DV_ENC_ALGORITHM) {
         if (!dv_clock_is_external()) bpm = (int16_t)clampi(bpm + delta, 60, 200);
+        else {                                   /* NUDGE: the grid later or earlier against the master */
+            static char text[16];
+            int v = dv_clock_nudge(delta > 0 ? 1 : -1), a = v < 0 ? -v : v, n = 0;
+            const char *head = "NUDGE ";
+            while (*head) text[n++] = *head++;
+            text[n++] = v < 0 ? '-' : '+';
+            if (a >= 10) text[n++] = (char)('0' + a / 10);
+            text[n++] = (char)('0' + a % 10);
+            text[n++] = ' '; text[n++] = 'M'; text[n++] = 'S'; text[n] = 0;
+            say(text);
+            nudged = 1;
+        }
     } else if (id == DV_ENC_PRESETS) {
         if (selected < MASTER) t->mix[MIX_LEVEL] = (int16_t)clampi(t->mix[MIX_LEVEL] + delta, 0, 100);
     } else if (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {
@@ -811,6 +824,7 @@ void dv_ui_tick(void)
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
     if (load_cursor >= 0 && !menu_open && (load_rest += ui_dt) > 0.7f) load_list_apply();
     if (target_list_left > 0.0f) target_list_left -= ui_dt;
+    if (nudged && !playing) { nudged = 0; dv_system_save(); }
 
     if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 57.0f, 0.045f);
 
