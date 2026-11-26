@@ -562,18 +562,20 @@ def build():
                  "<b>Picture:</b> the four voices as clouds of light drifting slowly, as big as they are loud, pushed down on each beat; dust glints with CRACKLE."]))
 
     add(machine("Umbra", "umbra", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
-                "A dark rolling synth line, in the style of STNDRD's records: sixteenths at half a gate, one note "
-                "droning with its neighbours a semitone or a tone away, low and nearly mono. A saw and a square a few "
-                "cents apart are driven into a 24 dB low-pass that each note opens and lets fall; accented notes open "
-                "further and play louder, and the cutoff sweeps once a bar. Not on a track at switch-on; load it with REC.",
-                [["UMBRA", "CUTOFF", "RESO", "ENV how far each note opens the filter", "DECAY how fast it closes again (20 to 450 ms)"],
-                 ["VOICE", "GATE how much of the sixteenth a note holds", "ACCENT how much the accents stand out",
-                  "DRIVE", "MOVE how far the cutoff sweeps over a bar"],
-                 ["LINE", "SEED which line", "SPREAD how often a note leaves the root for a neighbour",
-                  "DENSITY how many of the sixteen steps play (4 to 16)", "GLIDE a slide into each note, up to 60 ms"]],
-                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose the line (the G in the middle plays it as written); "
-                 "with EDIT (KEYS, section 4) the keys play it. It follows Swarm Engine's chord like the other voices.",
-                 "<b>Picture:</b> an eclipse: a dark disc whose corona flares as the filter opens; the line orbits outside, "
+                "Dark, futuristic sound design in the way of STNDRD's own synths: grainy metallic hits over a low "
+                "line that never stops. Each hit is an FM pair at an inharmonic ratio with a burst of band-passed "
+                "noise, rung through a tuned comb whose length sweeps over four bars, then into a dark room of its "
+                "own; the drone on the root (G2) swells and opens with every hit. Not on a track at switch-on; load it with REC.",
+                [["UMBRA", "COLOR the FM ratio, 1 to 4: whole numbers tuned, between them metal", "METAL the FM index",
+                  "NOISE the noise burst", "DECAY how long a hit rings (30 to 680 ms)"],
+                 ["VOICE", "COMB the comb's feedback", "SWEEP how far the comb sweeps over four bars",
+                  "SPACE the room: how much and how long", "DRONE the low line's level"],
+                 ["LINE", "SEED which line", "SPREAD how often a hit leaves the root for a neighbour",
+                  "DENSITY how many of the sixteen steps fire (4 to 16)", "ACCENT how much the accents stand out"]],
+                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written); "
+                 "with EDIT (KEYS, section 4) the keys fire hits and move the drone. It follows Swarm Engine's chord. "
+                 "A track is mono: the width comes from the master's reverb.",
+                 "<b>Picture:</b> an eclipse: a dark disc whose corona flares with each hit; the line orbits outside, "
                  "a point per step sized by its accent, raised and violet when it leaves the root, a dot for a rest, the step playing white."]))
     add(PageBreak())
 

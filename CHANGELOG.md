@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-- Umbra rebuilt (Diogo: the slow, legato first version was bad; "listen to the synths in my tracks").
-  Measured on his STNDRD records: sixteenths at half a gate, one droning note with neighbours a semitone
-  or a tone away, 150-250 Hz, nearly mono, uneven accents, a filter cycling once a bar. Umbra now plays
-  that: a saw and a square into a 24 dB low-pass with a per-note envelope, accents, GATE, SPREAD and
-  DENSITY. Same id (19); its old presets load with new meanings for the same knobs.
+- Umbra rebuilt twice the same day. Diogo rejected the legato first version and then a clean saw line
+  ("my synths have futuristic, dark sound design"). From the spectra of his own synth bounces (Powders
+  II and VII, P33): grainy, metallic, full up to 8 kHz, a low line that never stops, space between the
+  hits. Umbra now plays that: FM hits at an inharmonic ratio plus a noise burst, a tuned comb swept over
+  four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
+  Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
 - The whole UI redrawn (Diogo: the screens, the machines' animations and the controls were boring;
   "abstract, futuristic, out of the box"). Every machine now has its own animated picture over most
