@@ -75,10 +75,10 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if (!ok) failed++; };
 
 ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
-// one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box,
+// one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Liga, Mini Atlantis, Perc Box, Phrase Box,
 // Prisma, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
-const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX", "UMBRA"];
-const synths = new Set(["BLEEPS", "ELASTICO", "MINI ATLANTIS", "PRISMA", "STAB BOX", "UMBRA"]);
+const order = ["BLEEPS", "ELASTICO", "FABRICA", "LIGA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX", "UMBRA"];
+const synths = new Set(["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PRISMA", "STAB BOX", "UMBRA"]);
 function note(key, seconds) {
   ex.web_keys(1 << key);
   const x = render(seconds);
@@ -97,7 +97,8 @@ for (let i = 0; i < order.length; i++) {
   const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" || name === "UMBRA" ? [0.12, 0.42] : [0.02, 0.2];
   const g = note(KEY_G, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
   const a = note(KEY_G + 2, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
-  const measure = name === "STAB BOX" ? (x) => peak(x, 70, 130) : pitch;   // a chord: its root alone in 70 .. 130 Hz
+  // Stab Box a chord: its root alone in 70 .. 130 Hz; Umbra its G2 drone; Liga its lowest mode (G3), the others inharmonic
+  const measure = name === "STAB BOX" || name === "UMBRA" ? (x) => peak(x, 70, 130) : name === "LIGA" ? (x) => peak(x, 150, 260) : pitch;
   const fg = measure(g), fa = measure(a), step = semis(fa) - semis(fg);
   check(fg > 0 && pc(semis(fg)) === 7 && Math.abs(step - 2) < 0.35,
         `${name}: G key ${fg.toFixed(1)} Hz (midi ${semis(fg).toFixed(2)}), A key ${step.toFixed(2)} semitones up`);
@@ -105,9 +106,9 @@ for (let i = 0; i < order.length; i++) {
 }
 
 // recording, on Elastico
-// back from Umbra: Stab Box, Prisma, Phrase Box, Perc Box, Mini Atlantis, Fabrica, Elastico
+// back from Umbra: Stab Box, Prisma, Phrase Box, Perc Box, Mini Atlantis, Liga, Fabrica, Elastico
 press(BTN.REC);
-for (let i = 0; i < 7; i++) ex.web_encoder(ENC_SELECT, -1);
+for (let i = 0; i < 8; i++) ex.web_encoder(ENC_SELECT, -1);
 press(BTN.REC);
 press(BTN.EDIT);
 render(0.5);

@@ -211,7 +211,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["4 tracks", "One machine each. Four, so the clock never drifts and the sound never stutters, whatever you turn. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["12 machines", "Bleeps, Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
+        ["13 machines", "Bleeps, Elastico, Fabrica, Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
                    "a one-knob filter and a drive on the stereo mix."],
@@ -222,7 +222,7 @@ def build():
     ], [28, 142]))
     add(Spacer(1, 4))
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Fabrica, "
-          "Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra are not on a track at first; load them where you want them "
+          "Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on the <b>DRELVA OS</b> menu asks which to start: <b>VAVE OS</b> (all of this "
           "manual) or <b>BREAKS OS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts "
@@ -244,7 +244,7 @@ def build():
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
         ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
-        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Prisma, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
+        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
         ["GLO", "Opens the MIXER: the four tracks side by side, each a column of green segments (its level, a white cap on top) and its meter beside it. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
@@ -295,7 +295,7 @@ def build():
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
                        "Stab Box and Bleeps the keys edit the steps.)"],
-        ["Play it yourself", "On Bleeps, Elastico, Mini Atlantis, Prisma, Stab Box or Umbra press EDIT: the "
+        ["Play it yourself", "On Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Stab Box or Umbra press EDIT: the "
                              "sequencer stops (the track shows <b>K</b>, EDIT lights) and the keys play the machine, "
                              "also while stopped. The G in the middle (the fifteenth key from the left) is the "
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
@@ -364,7 +364,7 @@ def build():
                  "the stage playing bright. Every note fires a spark that drifts out along a spiral with its echoes. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
-    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-7", "b13", "r3.25"],
+    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
@@ -396,7 +396,7 @@ def build():
              "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["r3.3"],
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r3.3"],
                 "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
                 "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
                 "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
@@ -414,6 +414,25 @@ def build():
                  "a set bit lit, a hit flashing the ring; white while frozen. "
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
+
+    add(machine("Liga", "liga", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["r6.3"],
+                "Struck metal, dark and futuristic, with no drone and no distortion. Five tuned resonators are struck "
+                "by a click and a burst of noise; their ratios bend from a stretched harmonic series through a steel "
+                "bar to a plate whose modes crowd together and beat. Each strike can dive onto its note from above "
+                "(a zap), some steps roll into ratchets, and a soft haze keeps the metal singing between the hits. "
+                "Not on a track at switch-on; load it with REC.",
+                [["LIGA", "STRUCT tuned (0), bar (50), plate (100)", "DECAY how long it rings (60 ms to 2 s; the high modes shorter)",
+                  "BRIGHT the strike and the top modes", "NOISE the noise in the strike and the grain above it"],
+                 ["MOTION", "DIVE how far each strike drops onto its note (up to two octaves)", "SWEEP how far STRUCT slides over eight bars",
+                  "ROLL how many steps become ratchets of 2 to 4 strikes", "HAZE the metal singing softly between the hits"],
+                 ["LINE", "SEED which line", "SPREAD how often a strike leaves the root for a neighbour",
+                  "DENSITY how many of the sixteen steps strike (4 to 16)", "ACCENT how much the accents stand out"]],
+                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written, G3); "
+                 "with EDIT (KEYS, section 4) the keys strike it. It follows Swarm Engine's chord. A track is mono: "
+                 "the width comes from the master's reverb.",
+                 "<b>Picture:</b> a lattice: five polygons, one per mode, turning at their own rates and flaring as their "
+                 "mode rings, crowded together towards the plate; the line on an outer ring, a bar per strike sized by "
+                 "its accent, stacked for a ratchet, the step playing white."]))
 
     add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "

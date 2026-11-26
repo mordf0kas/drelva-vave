@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Umbra on track 2: plays its line, writes the stem (OUT_umbra.wav) and the full mix (OUT_mix.wav).
-// usage: node tools/umbra_demo.mjs OUT [seconds]
+// usage: node tools/umbra_demo.mjs OUT [seconds] [steps from Bleeps: 12 Umbra, 3 Liga]
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ ex._initialize();
 ex.web_boot(1023);
 const press = (b) => { ex.web_buttons(1 << b); ex.web_buttons(0); };
 press(BTN.SCL);                                            // track 2
-press(BTN.REC); for (let i = 0; i < 11; i++) ex.web_encoder(0, 1); press(BTN.REC);   // Bleeps -> Umbra
+press(BTN.REC); for (let i = 0; i < Number(process.argv[4] || 12); i++) ex.web_encoder(0, 1); press(BTN.REC);   // Bleeps -> Umbra (or argv[4])
 press(BTN.PLAY);
 const total = Math.round(Number(process.argv[3] || 16) * FS);
 const stem = new Float32Array(total), mix = new Float32Array(total);

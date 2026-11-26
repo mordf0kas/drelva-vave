@@ -9,6 +9,12 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- Liga (id 21), a new machine: struck metal, dark and futuristic, with no drone and no distortion. Five
+  tuned resonators struck by a click and a noise burst; STRUCT bends them from a tuned series through a
+  steel bar to a beating plate; DIVE drops each strike onto its note (a zap), SWEEP slides the structure
+  over eight bars, ROLL turns steps into ratchets, HAZE keeps the metal singing between hits. Same line
+  pages as Umbra (SEED, SPREAD, DENSITY, ACCENT), KEYS, follows the swarm's chord, home G3. Its picture is
+  a lattice of five turning polygons, one per mode. Loadable; not on a track at switch-on.
 - Less distortion on the drones (Diogo: "the drones have too much distortion"). The master's DRIVE now
   starts at 0 (was 12): at 12 it squashed about a tenth of the mix in its soft clip, now about 1 %.
   Umbra's drone is cleaner: less resonance and saw, so its filter no longer saturates (its harmonics
