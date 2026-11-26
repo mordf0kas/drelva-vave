@@ -1027,24 +1027,24 @@ static void draw_main(uint16_t *fb)
     /* the bar as a ruler of sixteen ticks, the beats taller and flashing as they start; the ticks of
        the bar so far lit, the one playing a lime bead */
     for (unsigned s16 = 0; s16 < 16u; s16++) {
-        int x = 12 + (int)s16 * 14 + (int)(s16 >> 2), beat = (s16 & 3u) == 0u, h = beat ? 5 : 3;
+        int x = 12 + (int)s16 * 14 + (int)(s16 >> 2), beat = (s16 & 3u) == 0u, h = beat ? 7 : 4;
         int done = playing && s16 < step16, now = playing && s16 == step16;
-        uint16_t c = beat ? dv_mix565(DV_C_FAINT, DV_C_TEXT, anim_lamp[s16 >> 2]) : done ? DV_C_DEEP : DV_C_LINE;
-        if (done && beat) c = dv_mix565(DV_C_DEEP, DV_C_TEXT, anim_lamp[s16 >> 2]);
-        if (now) dv_rrect(fb, x - 2, 26, 6, 6, 3, DV_C_LIME);
-        else dv_fill(fb, x, 31 - h, 2, h, c);
+        uint16_t c = beat ? dv_mix565(DV_C_DIM, DV_C_TEXT, anim_lamp[s16 >> 2]) : done ? DV_C_DEEP : DV_C_FAINT;
+        if (done && beat) c = dv_mix565(DV_C_LIME, DV_C_TEXT, anim_lamp[s16 >> 2]);
+        if (now) dv_rrect(fb, x - 2, 25, 7, 7, 3, DV_C_LIME);
+        else dv_fill(fb, x, 32 - h, 2, h, c);
     }
 
     /* the tracks as four nodes on a line: each a ring that fills with the track's level as it plays
        (its peak a white tick), the number inside; the selected one a lime core that slides along the line.
        Muted: grey, M. KEYS: a K beside it (R while recording). The master and SYSTEM: every ring deep. */
-    dv_fill(fb, 10, 49, 220, 1, DV_C_LINE);
+    dv_fill(fb, 10, 49, 220, 1, DV_C_FAINT);
     int pill = (int)(anim_pill_x + 0.5f);
     for (unsigned k = 0; k < DV_LIVE; k++) {
         float cx = 36.0f + (float)k * 56.0f, cy = 49.5f;
         int mute = tracks[k].mute || !tracks[k].machine;
         dv_disc(fb, cx, cy, 14.0f, DV_C_BASE);
-        dv_arc(fb, cx, cy, 12.0f, 1.0f, 0.0f, 1.0f, selected >= MASTER ? DV_C_DEEP : DV_C_LINE);
+        dv_arc(fb, cx, cy, 12.0f, 1.5f, 0.0f, 1.0f, selected >= MASTER ? DV_C_DEEP : DV_C_FAINT);
         if (!mute && anim_meter[k] > 0.01f) dv_arc(fb, cx, cy, 12.0f, 3.0f, 0.0f, anim_meter[k], DV_C_LIME);
         if (!mute && anim_peak[k] > 0.02f)
             dv_disc(fb, cx + 12.0f * dv_sin(anim_peak[k]), cy - 12.0f * dv_sin(anim_peak[k] + 0.25f), 1.6f, DV_C_TEXT);
@@ -1091,7 +1091,7 @@ static void draw_main(uint16_t *fb)
     for (unsigned p = 0; p < pages; p++) {
         int x = 120 - (int)pages * pitch / 2 + (int)p * pitch;
         if (p == t->page) dv_rrect(fb, x, 150, pitch - 4, 5, 2, DV_C_LIME);
-        else dv_fill(fb, x, 152, pitch - 4, 1, DV_C_FAINT);
+        else dv_fill(fb, x, 151, pitch - 4, 2, DV_C_FAINT);
     }
     if (selected < MASTER) {
         dv_text(fb, DV_FONT_SMALL, 230, 147, 2, number(t->mix[MIX_LEVEL], buf), DV_C_DIM);
