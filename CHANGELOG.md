@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- Pum, a new machine (id 20), for fun: a fart machine (Diogo: "para gozar com a minha miúda"). A rasping,
-  low-passed lip buzz that wobbles, bends, flutters and sputters, with a wet noise band; SIZE, WET, FLAP,
-  LENGTH, and a two-bar pattern (SEED, AMOUNT, BEND, SQUEAK). Every key fires one at once, transport
-  running or not. Loadable on any track of Vave OS with REC.
 - The whole UI redrawn (Diogo: the screens, the machines' animations and the controls were boring;
   "abstract, futuristic, out of the box"). Every machine now has its own animated picture over most
   of the screen, drawn from what it plays: Sismo Box a core that swells with the kick and sends shock

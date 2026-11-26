@@ -76,8 +76,8 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if
 
 ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
 // one turn of the MACHINE menu from Bleeps walks: Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box,
-// Prisma, Pum, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
-const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "PUM", "STAB BOX", "UMBRA"];
+// Prisma, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
+const order = ["BLEEPS", "ELASTICO", "FABRICA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "STAB BOX", "UMBRA"];
 const synths = new Set(["BLEEPS", "ELASTICO", "MINI ATLANTIS", "PRISMA", "STAB BOX", "UMBRA"]);
 function note(key, seconds) {
   ex.web_keys(1 << key);
@@ -105,9 +105,9 @@ for (let i = 0; i < order.length; i++) {
 }
 
 // recording, on Elastico
-// back from Umbra: Stab Box, Pum, Prisma, Phrase Box, Perc Box, Mini Atlantis, Fabrica, Elastico
+// back from Umbra: Stab Box, Prisma, Phrase Box, Perc Box, Mini Atlantis, Fabrica, Elastico
 press(BTN.REC);
-for (let i = 0; i < 8; i++) ex.web_encoder(ENC_SELECT, -1);
+for (let i = 0; i < 7; i++) ex.web_encoder(ENC_SELECT, -1);
 press(BTN.REC);
 press(BTN.EDIT);
 render(0.5);

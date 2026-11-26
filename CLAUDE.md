@@ -28,10 +28,10 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
 - Four tracks play (`DV_LIVE` = 4, Diogo 2026-11-24: four that never drift or stutter over six); slots 5
   and 6 stay in the data, always empty. Default tracks (Diogo 2026-11-25): 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine;
-  Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box, Prisma, Pum, Stab Box and Umbra loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
+  Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
   Prisma id 10 Bleeps id 11 and Fabrica id 12 added 2026-11-23; Diogo disliked Ecossistema). Diogo wants no more kick or sub machines (2026-11-23).
   Mini Axiom (id 9) was removed 2026-11-26 (Diogo: too close to Prisma); never reuse id 9. Umbra (id 19, 2026-11-26) is the
-  dark synth he asked for instead: "dark e não tão stab" — legato, slow blooms, never a stab; keep it that way. Pum (id 20, 2026-11-26) is a fart machine he asked for as a prank; every key fires one, even stopped.
+  dark synth he asked for instead: "dark e não tão stab" — legato, slow blooms, never a stab; keep it that way.
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed
   (see each `dv_machine_t`); never renumber or reuse.
 - Diogo's taste (2026-11-11): hypnotic techno. He rejected Mini Atlantis (its SH-101 voice)
