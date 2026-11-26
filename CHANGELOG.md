@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The whole UI redrawn (Diogo: the screens, the machines' animations and the controls were boring;
+  "abstract, futuristic, out of the box"). Every machine now has its own animated picture over most
+  of the screen, drawn from what it plays: Sismo Box a core that swells with the kick and sends shock
+  rings out, its groove as spokes and a seismograph line; Bleeps rays and echo sparks on a spiral;
+  Textura clouds of light; Swarm Engine flocks on tilted orbits; Elastico a plucked string with its
+  steps as beads; Fabrica rings of bits; Mini Atlantis a star; Perc Box Euclidean rings with a sweeping
+  hand; Phrase Box a radar; Prisma a polar scope; Stab Box beams of light; Umbra an eclipse; in Breaks
+  a lit slice grid, interfering Reese waves, an aurora, a vortex, swaying tines and climbing sparks;
+  the Master a sun with the tracks as arcs; System a heartbeat. Each knob has a colour (1 green, 2
+  cyan, 3 violet, 4 amber) that its parameter wears; turning a knob shows its value large over the
+  picture; the tracks sit on a rail at the left; the bar runs as a scanner. New drawing: additive
+  glow, anti-aliased lines, hashed particles (every band of a frame draws the same picture). On the
+  device image in fm1-emu: the audio load unchanged (27.3 %), 630 screen frames in 11 s against 689.
 - A new look (Diogo: the screens were "boring"; he wanted something "abstract but beautiful and
   futuristic"). Every label and value stays where it was; what changed is how they are drawn: a faint
   dot field behind everything; the beat lamps became a ruler of sixteen ticks with the step playing

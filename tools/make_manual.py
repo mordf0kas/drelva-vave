@@ -269,15 +269,15 @@ def build():
                      "means it is following an outside clock and the number is the measured tempo. Left of it the battery: three bars; full and green on USB power; the last bar blinks when it runs low. After a preset is "
                      "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and SEQ in KEYS show "
                      "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
-        ["Ruler", "The bar as sixteen ticks, the four beats taller (each flashes as it starts). The ticks played so far are lit, the step playing is a green bead."],
-        ["1 to 4", "The tracks, four nodes on a line. The green core slides to the selected one. Each ring fills "
-                   "with the track's level as it plays, its peak a white dot. <b>M</b>: muted. All four rings green: "
-                   "Master or System is selected. <b>K</b> beside it: the track plays from the keys (KEYS); <b>R</b>: and REC is on."],
-        ["Picture", "The machine's own display, in corner brackets: its pattern and where it is playing."],
-        ["Page line", "Page name, one mark per page (the lit one is where you are), and the track's level."],
-        ["Four rings", "The parameters of KNOB 1 to 4, each a ring of 21 ticks: lit up to the value, the white "
-                       "tick is where it is; value and name below. A ring that goes below zero grows from the top. A dark "
-                       "ring has no parameter."],
+        ["Scanner", "Under the top line: the bar, its four beats marked (each flashes as it starts); a light runs along it with the playing position."],
+        ["Rail", "Left: the four tracks stacked, each a cell that fills with its level (its peak a white line), the number on top. "
+                 "The selected one is framed in green with a tongue into the picture. <b>M</b>: muted. All cells green: Master or "
+                 "System is selected. <b>K</b> under the number: the track plays from the keys (KEYS); <b>R</b>: and REC is on."],
+        ["Picture", "The middle of the screen: the machine's own animation, drawn from what it plays (see each machine)."],
+        ["Page line", "Page name, one dot per page (the lit one is where you are), and the track's level."],
+        ["Four knobs", "The parameters of KNOB 1 to 4, each in its knob's colour (1 green, 2 cyan, 3 violet, 4 amber): "
+                       "name, value, and a line lit up to the value with a glowing head (from the middle for one that goes "
+                       "below zero). Turning a knob shows its value large over the picture for a second, in a ring of its colour."],
     ], [22, 80], header=True)]], colWidths=[66 * mm, 104 * mm], style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")])))
 
     # ---- 4
@@ -360,8 +360,8 @@ def build():
                 ["<b>Stages:</b> SINGLE plays one note on the first pulse, MULTI one on every pulse, HOLD one long "
                  "note, REST none. Accented stages (rolled by SEQ) ring longer and louder. The figure never plays "
                  "the same twice: MOVE and VARY change how it sounds, not the stored pattern; the first stage never varies.",
-                 "<b>Picture:</b> a bar per stage, its height the pitch, white while it plays, hollow for REST; "
-                 "a dot per pulse; the last notes fade along the top. <b>SEQ:</b> a new pattern. "
+                 "<b>Picture:</b> the stages as rays from the middle, as long as their pitch (a dim ray: REST), their pulses as beads; "
+                 "the stage playing bright. Every note fires a spark that drifts out along a spiral with its echoes. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
     add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-7", "b13", "r3.25"],
@@ -386,9 +386,9 @@ def build():
                  "layer's steps, the step playing blinks through. TUNE moves both notes. With EDIT (KEYS, section 4) the keys play it instead.",
                  "<b>SEQ</b> rolls a new figure: five to seven hits, mostly the root, the second note once or "
                  "twice, an accent on the downbeat. Edit it afterwards; presets keep the steps."]))
-    add(note("<b>Reading the picture.</b> Sixteen columns, one per step: the lower lamp is NOTE 1, the upper "
-             "NOTE 2. White: an accent, or the step playing (marked underneath too); its lamp rides the spring. "
-             "Greyed: past LENGTH. Dots under every fourth step mark the beats.", PAPER_LIME))
+    add(note("<b>Reading the picture.</b> A string across the screen with the sixteen steps as beads on it: NOTE 1 "
+             "hangs below the string (green), NOTE 2 above (cyan), an accent white, the step playing glows. Each note "
+             "plucks the string, which bends with the spring; two ghost strings trail its swing. Past LENGTH it is dim.", PAPER_LIME))
     add(Spacer(1, 4))
     add(note("<b>Starting points.</b> Rubber: STRETCH 9, SPEED 45, DAMP 40. Slow wobble under the beat: SPEED 15, "
              "DAMP 20. A tight zip: STRETCH 18, SPEED 80, DAMP 75. Falling instead of rising: negative STRETCH. "
@@ -410,7 +410,8 @@ def build():
                  ["TONE", "TONE of METAL (FM)", "TONE of BREAK (band)", "RESO of DRONE", "ROOT"],
                  ["DECAY", "METAL", "BREAK", "DRONE", "GLIDE of DRONE"],
                  ["LEVELS", "METAL", "BREAK", "DRONE", "-"]],
-                ["<b>Picture:</b> the three loops, a row of cells each, lit for a hit, white as it plays. "
+                ["<b>Picture:</b> the three loops as rings of bits turning (METAL outside in cyan, BREAK amber, DRONE inside green), "
+                 "a set bit lit, a hit flashing the ring; white while frozen. "
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
 
@@ -440,11 +441,10 @@ def build():
                  "<b>Keys.</b> On the STAGE pages the first eight white keys pick the stage to edit. On every "
                  "other page the keys transpose. <b>SEQ</b> rolls a whole new pattern using the GEN page; it "
                  "replaces all eight stages, which you can then edit. Presets keep the stages. With EDIT (KEYS, section 4) the keys play it instead."]))
-    add(note("<b>Reading the picture.</b> Eight columns, one per stage. Left of each: the pitch slider (a white "
-             "cap is an accent). Right: eight lamps, the first pulse at the bottom; lit lamps are the stage's "
-             "pulses, bright where a note starts, joined for HOLD, hollow for REST. A line under a stage is a "
-             "SLIDE. Greyed stages are skipped or beyond LAST. The frame marks the stage being edited; the "
-             "white lamp is the pulse playing now.", PAPER_LIME))
+    add(note("<b>Reading the picture.</b> The pattern as a star: each stage is a point around the middle, as far out "
+             "as its pitch is high, joined in playing order (a thick line: SLIDE). White: an accent or the stage playing "
+             "(it glows, with a ray to the middle). Its pulses are beads inside the point: cyan where a note starts, "
+             "hollow for REST. Dark: skipped or beyond LAST. An amber ring marks the stage being edited.", PAPER_LIME))
     add(Spacer(1, 8))
 
     add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["r3.3"],
@@ -457,7 +457,7 @@ def build():
                   "strong steps stand out"],
                  ["LEVELS", "HAT", "CLAP", "PERC", "-"]],
                 ["<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the sixteen steps and switch the chosen voice there; the first three black keys choose HAT, CLAP or PERC, the fourth CLEARs that voice. The keys light the voice's steps and the step playing blinks through them. Turning HITS or ROTATE writes that voice's Euclidean pattern again, over its edits. Presets keep the steps.",
-                 "<b>Picture:</b> three rows of 16 steps, H, C and P; a bar under the letter of the voice the keys edit. White: playing now.",
+                 "<b>Picture:</b> three rings of 16 steps, HAT outside (cyan), CLAP (violet), PERC inside (amber); a hand sweeps round with the bar and each hit flashes white. The ring the keys edit is drawn brighter.",
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 
@@ -481,8 +481,9 @@ def build():
                  "stack), GLITCH (cut-up noise and bleeps), JET (a two-beat flanged whoosh), DROP (a downlifter and a "
                  "falling sub). The playing pad lights. DENSITY draws its shots from Metal, Whoosh, Glitch, Drop, Zap "
                  "and Braam, never over a build or on the line. <b>SEQ:</b> a random shot now.",
-                 "<b>Picture:</b> the next transition by name, the last shot (lit while it sounds), the step count, "
-                 "and the phrase as a bar with a mark where the build starts."]))
+                 "<b>Picture:</b> a radar: the sweep goes round once per phrase, its lead shaded (amber once it is in it); "
+                 "a shot bursts as a ring, the boom swells the middle. The next transition is written at the top, the "
+                 "step of the phrase large at the right, the last shot under it."]))
 
     add(machine("Sismo Box", "sismo", PLAY + ["b2", "r3.3"],
                 "Kick and rumble, after the Sismo plugin. A synthesized kick on every beat, and under it a low "
@@ -492,7 +493,7 @@ def build():
                  ["KICK", "PUMP how hard the kick ducks the rumble", "PITCH semitones", "DECAY of the kick",
                   "TAIL of the rumble"],
                  ["PUNCH", "CLICK attack", "SNAP depth of the pitch drop", "SEED which generated groove", "-"]],
-                ["<b>Picture:</b> the groove, 16 bars grouped by beat; a dot under each kick. White: playing now.",
+                ["<b>Picture:</b> the groove as sixteen spokes round a core, each as long as its rumble is strong (the kicks as dots inside); the step playing lights up, each kick swells the core and sends a ring out, and a seismograph line shakes with the rumble.",
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
                  "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
@@ -511,7 +512,8 @@ def build():
                  "through two formants (shift, A-E-I-O-U, narrow); PARTIAL eight harmonics (where, odd against even, "
                  "how wide); STRING plucked (brightness, ring, pluck to bow); MODAL struck (inharmonic, mallet, "
                  "ring); DUST crackles through a resonance (how many, how high, how resonant).",
-                 "<b>Picture:</b> a trace of the sound as it is and the line. <b>SEQ:</b> a new seed. "
+                 "<b>Picture:</b> the sound wrapped round a circle (a polar scope), glowing while the gate is open, the model's name "
+                 "inside; the line around it as sixteen points, as far out as their note. <b>SEQ:</b> a new seed. "
                  "<b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b13", "e0:-1", "b13"] + ["r3.3"],
@@ -521,7 +523,7 @@ def build():
                   "(only SEQ)", "PROG chord per bar: Stay, i-VI, i-iv, i-VII, Fall", "ROOT semitones"],
                  ["FILTER", "CUTOFF", "ENV how far the stab opens it", "DECAY", "RESO"],
                  ["VOICE", "DETUNE", "-", "-", "-"]],
-                ["<b>Picture:</b> the chord as four bars, the four bars of the progression, and the rhythm.",
+                ["<b>Picture:</b> the chord as four beams of light where its notes are, burning white on each stab; the progression's bars at the top, the sixteen steps at the bottom.",
                  "<b>SEQ:</b> a stab now. <b>Keys:</b> the step editor, on every page: the sixteen white keys switch a stab on each step, the first black key CLEARs them; lit steps, the step playing blinks through. RHYTHM writes its figure again when turned. Presets keep the steps. With EDIT (KEYS, section 4) the keys play it instead. A key plays the chord on its note."]))
 
     add(machine("Swarm Engine", "swarm", PLAY + ["b5", "r6.3"],
@@ -543,8 +545,8 @@ def build():
                  "steps again only when turned. DRIFT bends the pattern a little each bar on an eight-bar cycle "
                  "(never step 1). The paths keep a minor seventh on every root inside the key, so the swarm can "
                  "travel over a kick on the root.",
-                 "<b>Picture:</b> one ring per voice with its four oscillators going round; a ring dims as its voice "
-                 "breathes out and swells with the pulse. Underneath, the steps: green set, dark green added by "
+                 "<b>Picture:</b> the swarm: each voice a flock of four oscillators on its own tilted orbit, breathing with "
+                 "the voice and thrown out by each pulse. Underneath, the steps: green set, dark green added by "
                  "DRIFT this bar, grey dropped, white playing."]))
 
     add(machine("Textura", "textura", PLAY + ["b4", "r3.3"],
@@ -557,7 +559,7 @@ def build():
                  ["MOTION", "PUMP how far each beat pushes it down", "RELEASE how slowly it comes back",
                   "AIR hiss on top", "CRACKLE dust"]],
                 ["The keys move the root (G by default). SEQ rolls a new drift. It sounds while the transport runs. "
-                 "<b>Picture:</b> the four voices of the chord, as tall as they are loud, sinking on each beat."]))
+                 "<b>Picture:</b> the four voices as clouds of light drifting slowly, as big as they are loud, pushed down on each beat; dust glints with CRACKLE."]))
 
     add(machine("Umbra", "umbra", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
                 "A dark, slow synth line, never a stab: two saws, the second detuned, driven into a 24 dB low-pass "
@@ -572,8 +574,8 @@ def build():
                   "GLIDE"]],
                 ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose the line (the G in the middle plays it as written); "
                  "with EDIT (KEYS, section 4) the keys play it, legato. It follows Swarm Engine's chord like the other voices.",
-                 "<b>Picture:</b> the line as a contour, a slot per column: a note starts at a dot and holds as a flat run; "
-                 "the slot playing is white. The thin bar under it is how open the filter is."]))
+                 "<b>Picture:</b> an eclipse: a dark disc whose corona flares as the filter opens, a second dark body (the "
+                 "shadow) crossing it; the line orbits outside, a point per note, a tied run as an arc, the slot playing white."]))
     add(PageBreak())
 
     # ---- 7
@@ -597,8 +599,9 @@ def build():
                  "ACCENT (the loud steps), BAR 1, BAR 2, CLEAR (that drum off in the bar), COPY (the bar onto the "
                  "other). The keys light the drum's steps; the step playing blinks through. Presets keep the steps; "
                  "SEQ rolls a new pattern over them.",
-                 "<b>Picture:</b> the two bars, a column of dots per slice (kick at the bottom); the slice playing in "
-                 "white."]))
+                 "<b>Picture:</b> the two bars, a column of lights per slice (kick at the bottom green, snare cyan, hats violet, "
+                 "accent a white cap); the slice playing glows, a chopped slice arcs back to where it was taken from; "
+                 "the drum and bar the keys edit in amber."]))
     add(machine("Reese", "brk_reese", PLAY + ["b3", "r3.3"],
                 "The dark drum and bass wub: two square waves a few cents apart on a low root whose fundamental is "
                 "filtered out (heard by its 3rd, 5th and 7th), driven into a 24 dB low-pass that wubs in time. It "
@@ -607,34 +610,34 @@ def build():
                  ["MOVE", "ENV filter opening per note", "MOVE how deep the wub", "RATE 1/8 to 4 bars", "SUSTAIN the held level"],
                  ["LINE", "SEED (SEQ: the next)", "NOTES in two bars", "SLIDE how often they glide", "SCALE Minor, Phryg, Root+5"],
                  ["VOICE", "OCTAVE", "LEVEL", "-", "-"]],
-                ["<b>Keys:</b> move the root (E by default)."]))
+                ["<b>Keys:</b> move the root (E by default). <b>Picture:</b> two waves a hair apart beating against each other, squeezed by the wub; the line glows along the bottom."]))
     add(machine("Atmos", "brk_atmos", PLAY + ["b4", "r3.3"],
                 "The dark pad under the breaks: four detuned saws on a chord that moves down a minor progression, a "
                 "breath of noise, a low filter swinging slowly. It swells in and out.",
                 [["PAD", "DARK the filter", "MOVE how far it swings", "AIR noise", "DETUNE"],
                  ["CHORDS", "CHORD Minor, Min 9, Sus, Fifths", "CHANGE every 2, 4, 8 bars or Never", "ATTACK", "RELEASE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord, on the next bar."]))
+                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord, on the next bar. <b>Picture:</b> an aurora, a curtain of light per note of the chord, brighter as the filter swings open."]))
     add(machine("Hoover", "brk_hoover", PLAY + ["b5", "r3.3"],
                 "The rave stab of jungle and hardcore: four detuned pulse-like saws that swoop down onto each note, "
                 "through a low-pass and a drive, in sparse half-time stabs on a dark riff.",
                 [["HOOVER", "BEND semitones it swoops from", "DETUNE", "CUTOFF", "DRIVE"],
                  ["RIFF", "SEED (SEQ: the next)", "HITS in two bars", "DECAY", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root."]))
+                ["<b>Keys:</b> move the root. <b>Picture:</b> a vortex of three arms flung out by each stab, the riff as a ring of points."]))
     add(machine("Keys", "brk_keys", PLAY + ["b4", "b13", "e0:2", "b13"] + ["r3.3"],
                 "A dark FM electric piano: four voices with a tine that rings briefly, minor chords comping off the "
                 "beat on a slow minor progression, swaying with a tremolo.",
                 [["PIANO", "TONE", "TINE", "DECAY", "TREMOLO"],
                  ["COMP", "CHORD Min 7, Min 9, Min 11, Sus 4", "SEED (SEQ: the next)", "HITS in two bars", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root."]))
+                ["<b>Keys:</b> move the root. <b>Picture:</b> four tines swaying as the chord rings and settling as it dies; the comping pattern along the bottom."]))
     add(machine("FX", "brk_fx", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
                 "The sound design between the breaks: a noise riser over the last bars of every phrase that drops "
                 "away on the one, a dark wind under it, and laser zaps on random off-beats.",
                 [["FX", "RISE bars of riser", "PHRASE 4, 8 or 16 bars", "WIND", "ZAPS how often"],
                  ["LEVEL", "TONE", "LEVEL", "-", "-"]],
-                ["<b>SEQ:</b> a riser now."]))
+                ["<b>SEQ:</b> a riser now. <b>Picture:</b> sparks climbing, more and faster as the riser builds, the wind as streaks, a zap flashing the edges."]))
     add(PageBreak())
 
     add(Paragraph("8. Master", S["h1"]))
@@ -659,8 +662,8 @@ def build():
                  Spacer(1, 4),
                  p("What reaches the delay, the reverb and MOD is set per track, on its MIX page. With all sends at 0 "
                    "the effects are silent whatever RETURN says. PUMP is the sidechain of a techno mix; it acts on "
-                   "the stereo mix only, so the separate track outputs are not ducked. The picture shows the four track meters and, on "
-                   "the right, the left and right output; on GLUE a last bar hangs from the top: the gain the compressor takes off. "
+                   "the stereo mix only, so the separate track outputs are not ducked. The picture is the mix as a sun, as big and bright as "
+                   "the output, with the four tracks as arcs round it in their colours and left and right at the edges; on GLUE a dark arc inside eats the sun as far as the compressor pulls down. "
                    "The order is delay and reverb, MOD, CORPUS, GLUE, FILTER, DRIVE. CORPUS rings like a struck bar: four "
                    "modes tuned to NOTE, so the mix picks up a pitch; set NOTE to the key of the song. GLUE is Axiom's "
                    "chaos compressor on the whole mix: with CHAOS up its release moves on its own, so the pumping breathes "

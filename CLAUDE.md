@@ -65,8 +65,10 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   (emulator: browser storage; device: flash, not written yet).
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
 - Pictures (`visual`) only read state: the device draws them once per band.
-- Look (Diogo 2026-11-26: "abstracto mas bonito e futurista"): dot field (`backdrop`), corner brackets (`brackets`),
-  segmented rings (`dv_ticks`) for values, nodes for tracks. New screens follow it; shapes clip to the band (`row_from`).
+- Look (Diogo 2026-11-26: "abstracto, futurista, fora da caixa"): each machine's `visual` is a full abstract animation
+  (216 x 140) built from glows (`dv_glow`), lines (`dv_line_glow`) and particles placed by `dv_hash` + `dv_ui_time()`
+  (never stored state: every band must draw the same frame; `node tools/band_test.mjs`). Knob colours `DV_KNOB_C`;
+  rail of tracks at the left; focus gauge on a knob turn. Preview motion: `tools/anim.mjs` + `tools/anim_gif.py`.
 - OSes in one image, chosen at power-on by the DRELVA OS menu (platform `drelva_choose_os` shows the core's `dv_boot_band`; core `dv_set_os`;
   Diogo 2026-11-26: the choices are named VAVE OS and BREAKS OS):
   0 Drelva Vave, 1 Breaks (86 BPM; its own machines only, Diogo: none shared between OSes: Breaks 13,
