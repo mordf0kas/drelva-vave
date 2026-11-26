@@ -211,7 +211,7 @@ def build():
     add(table([
         ["Part", "What it does"],
         ["4 tracks", "One machine each. Four, so the clock never drifts and the sound never stutters, whatever you turn. Every track has its own level, mute, and sends to the delay and the reverb."],
-        ["13 machines", "Bleeps, Elastico, Fabrica, Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
+        ["13 machines", "Bleeps, Elastico, Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
                    "a one-knob filter and a drive on the stereo mix."],
@@ -221,8 +221,8 @@ def build():
         ["USB audio", DEVICE + "Each track on its own channel, dry, plus the stereo mix with the effects."],
     ], [28, 142]))
     add(Spacer(1, 4))
-    add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Fabrica, "
-          "Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra are not on a track at first; load them where you want them "
+    add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Liga, "
+          "Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar, Stab Box and Umbra are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on the <b>DRELVA OS</b> menu asks which to start: <b>VAVE OS</b> (all of this "
           "manual) or <b>BREAKS OS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts "
@@ -244,7 +244,7 @@ def build():
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
         ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
-        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
+        ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Pulsar, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
         ["GLO", "Opens the MIXER: the four tracks side by side, each a column of green segments (its level, a white cap on top) and its meter beside it. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
@@ -295,7 +295,7 @@ def build():
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
                        "Stab Box and Bleeps the keys edit the steps.)"],
-        ["Play it yourself", "On Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Stab Box or Umbra press EDIT: the "
+        ["Play it yourself", "On Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Pulsar, Stab Box or Umbra press EDIT: the "
                              "sequencer stops (the track shows <b>K</b>, EDIT lights) and the keys play the machine, "
                              "also while stopped. The G in the middle (the fifteenth key from the left) is the "
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
@@ -396,26 +396,7 @@ def build():
              "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r3.3"],
-                "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
-                "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
-                "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
-                "voice and the loop picks its pitch: METAL an inharmonic FM hit, BREAK noise through a band the "
-                "loop retunes, DRONE a saw through a screaming low-pass gliding between notes. Odd LENGTHs and "
-                "different DIVs drift against the bar; DRONE at 1/4 under METAL at 1/16 gives the half-time pull "
-                "of downtempo and drum and bass over techno. Not on a track at switch-on; load it with REC (the MACHINE menu).",
-                [["METAL", "LOCK", "DENSITY", "LENGTH 2 to 16", "DIV 1/16, 1/8, 1/4, 3/16"],
-                 ["BREAK", "LOCK", "DENSITY", "LENGTH", "DIV"],
-                 ["DRONE", "LOCK", "DENSITY", "LENGTH", "DIV"],
-                 ["TONE", "TONE of METAL (FM)", "TONE of BREAK (band)", "RESO of DRONE", "ROOT"],
-                 ["DECAY", "METAL", "BREAK", "DRONE", "GLIDE of DRONE"],
-                 ["LEVELS", "METAL", "BREAK", "DRONE", "-"]],
-                ["<b>Picture:</b> the three loops as rings of bits turning (METAL outside in cyan, BREAK amber, DRONE inside green), "
-                 "a set bit lit, a hit flashing the ring; white while frozen. "
-                 "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
-                 "frozen (LOCK 100); the key also moves the root."]))
-
-    add(machine("Liga", "liga", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["r6.3"],
+    add(machine("Liga", "liga", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r6.3"],
                 "Struck metal, dark and futuristic, with no drone and no distortion. Five tuned resonators are struck "
                 "by a click and a burst of noise; their ratios bend from a stretched harmonic series through a steel "
                 "bar to a plate whose modes crowd together and beat. Each strike can dive onto its note from above "
@@ -434,7 +415,7 @@ def build():
                  "mode rings, crowded together towards the plate; the line on an outer ring, a bar per strike sized by "
                  "its accent, stacked for a ratchet, the step playing white."]))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -466,7 +447,7 @@ def build():
              "hollow for REST. Dark: skipped or beyond LAST. An amber ring marks the stage being edited.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["r3.3"],
+    add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["r3.3"],
                 "Hat, clap and a metallic FM perc in one track. Each has its own Euclidean pattern: HITS are spread "
                 "as evenly as 16 steps allow, and ROTATE turns the pattern round the bar.",
                 [["HAT", "HITS 0 to 16", "ROTATE 0 to 15", "DECAY", "OPEN how long the off-beat hats ring"],
@@ -480,7 +461,7 @@ def build():
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 
-    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["k4", "r6.3"],
+    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["k4", "r6.3"],
                 "An FX box. It counts phrases and plays a transition at every phrase line (a build before it, a hit "
                 "on it, a fall after it), and between the lines it drops cinematic shots on the off-beats: metal, "
                 "whoosh, braam, glitch, drop. Every shot is also a pad on the keys. Everything rings in a room of "
@@ -504,6 +485,23 @@ def build():
                  "a shot bursts as a ring, the boom swells the middle. The next transition is written at the top, the "
                  "step of the phrase large at the right, the last shot under it."]))
 
+    add(machine("Pulsar", "pulsar", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r6.3"],
+                "A dark machine voice that talks in loops. A saw hard-synced to the note runs through two formant "
+                "band-passes, so it sounds like a machine speaking; on every hit the sync leaps up and falls back (a zap). "
+                "Two fixed lanes of other lengths than the bar turn against the sixteen steps: lane A moves the sync, "
+                "lane B the vowel. A 5 against a 7 against 16 only comes round every 560 steps, so the line keeps "
+                "turning without anything random. Not on a track at switch-on; load it with REC.",
+                [["PULSAR", "SYNC how far above the note the synced saw runs", "ZAP how far the sync leaps on a hit",
+                  "VOWEL a dark oo to an open ae", "DECAY how long a hit lasts (50 to 800 ms)"],
+                 ["LANES", "LEN A lane A's length, 2 to 15 steps (it moves the sync)", "LEN B lane B's length (it moves the vowel)",
+                  "DEPTH how far the lanes move", "NOISE a grain of air on each hit"],
+                 ["LINE", "SEED which line and which lanes", "SPREAD how often a hit leaves the root for a neighbour",
+                  "DENSITY how many of the sixteen steps hit (4 to 16)", "ACCENT how much the accents stand out"]],
+                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written, G2); "
+                 "with EDIT (KEYS, section 4) the keys play it while the lanes keep turning. It follows Swarm Engine's chord.",
+                 "<b>Picture:</b> a pulsar: a core that flares with each hit, two beams sweeping round it, one per lane, "
+                 "each lane a ring of dots with its step lit; the line on the outer ring, a tick per hit sized by its accent."]))
+
     add(machine("Sismo Box", "sismo", PLAY + ["b2", "r3.3"],
                 "Kick and rumble, after the Sismo plugin. A synthesized kick on every beat, and under it a low "
                 "burst on every sixteenth, shaped by a groove, filtered, saturated and ducked by the kick.",
@@ -516,7 +514,7 @@ def build():
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
                  "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
-    add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
+    add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
                 "line. Not on a track at switch-on; load it with REC (the MACHINE menu).",

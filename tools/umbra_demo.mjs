@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Umbra on track 2: plays its line, writes the stem (OUT_umbra.wav) and the full mix (OUT_mix.wav).
-// usage: node tools/umbra_demo.mjs OUT [seconds] [steps from Bleeps: 12 Umbra, 3 Liga]
+// usage: node tools/umbra_demo.mjs OUT [seconds] [steps from Bleeps: 12 Umbra, 2 Liga, 7 Pulsar]
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

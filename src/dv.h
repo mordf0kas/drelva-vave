@@ -147,6 +147,6 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size);
 int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
 
-extern const dv_machine_t DV_ATMOS, DV_BLEEPS, DV_BREAKS, DV_ELASTICO, DV_FX, DV_HOOVER, DV_KEYS, DV_REESE, DV_FABRICA, DV_LIGA, DV_MASTER, DV_MINI_ATLANTIS, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_SISMO_BOX, DV_STAB_BOX,
+extern const dv_machine_t DV_ATMOS, DV_BLEEPS, DV_BREAKS, DV_ELASTICO, DV_FX, DV_HOOVER, DV_KEYS, DV_REESE, DV_LIGA, DV_MASTER, DV_MINI_ATLANTIS, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_PULSAR, DV_SISMO_BOX, DV_STAB_BOX,
     DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA, DV_UMBRA;
 #endif

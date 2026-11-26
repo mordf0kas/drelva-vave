@@ -9,6 +9,12 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- Fabrica removed (id 12; never reuse it). In its place Pulsar (id 22; Diogo: "something cooler than
+  Fabrica"): a dark machine voice that talks in loops. A saw hard-synced to the note through two formant
+  band-passes; each hit leaps the sync up and lets it fall (ZAP). Two fixed lanes of other lengths than
+  the bar (LEN A moves the sync, LEN B the vowel) turn against the sixteen steps, so the line keeps
+  changing for hundreds of steps without anything random. KEYS, follows the swarm's chord, home G2.
+  Presets holding Fabrica keep that track's machine.
 - Liga (id 21), a new machine: struck metal, dark and futuristic, with no drone and no distortion. Five
   tuned resonators struck by a click and a noise burst; STRUCT bends them from a tuned series through a
   steel bar to a beating plate; DIVE drops each strike onto its note (a zap), SWEEP slides the structure
