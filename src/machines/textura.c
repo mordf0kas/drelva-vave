@@ -112,7 +112,7 @@ static void render(float *out, unsigned n)
         dv_svf_lp(&v.ring, impulse);
         v.duck *= k.release;
         v.gain += (target - v.gain) * 0.0002f;                  /* fades in and out over about 120 ms */
-        out[i] = dv_softclip((haze * (1.0f - v.duck * k.pump) + hiss + v.ring.band * 0.5f) * v.gain);
+        out[i] = dv_softclip((haze * (1.0f - v.duck * k.pump) + hiss + v.ring.band * 0.5f) * v.gain * 0.6f);   /* headroom: it used to sit in its clip (Diogo: drones too distorted) */
     }
     shown_duck = v.duck * k.pump;
 }

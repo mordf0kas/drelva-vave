@@ -30,6 +30,9 @@ for (let t = 0; t < 8; t++) {                         // tracks 1-6, MASTER, SYS
   press(1); run(0.03); check(`selection ${t + 1}, next page`);
 }
 ex.web_encoder(0, -8); ex.web_encoder(2, 9); run(0.01); check("knob turning");
+for (let m = 0; m < 13; m++) {                        // every machine's picture: walk the MACHINE menu on track 1
+  press(13); ex.web_encoder(0, 1); press(13); run(0.6); check(`machine menu step ${m + 1}`);
+}
 press(9); run(0.05); check("presets");
 console.log(failed ? `band test: ${failed} of ${checks} failed` : `band test: ${checks} checks, all identical`);
 process.exit(failed ? 1 : 0);

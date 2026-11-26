@@ -297,7 +297,7 @@ static void render(float *out, unsigned n)
         }
         float sum = voice[0] * v.gain[0] + voice[1] * v.gain[1] + voice[2] * v.gain[2] + voice[3] * v.gain[3];
         float level = 1.0f - k.pulse * (1.0f - v.env);       /* PULSE 0: the drone; 100: only the pulses */
-        out[i] = dv_softclip(dv_svf2_lp(&v.tone, sum * 0.15f) * 2.0f * level);
+        out[i] = dv_softclip(dv_svf2_lp(&v.tone, sum * 0.15f) * 1.6f * level);   /* headroom below the clip */
     }
     shown_env = v.env;
     for (int a = 0; a < 4; a++) shown_gain[a] = v.gain[a];

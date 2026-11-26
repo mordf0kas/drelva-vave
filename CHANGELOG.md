@@ -18,7 +18,9 @@
 - Less distortion on the drones (Diogo: "the drones have too much distortion"). The master's DRIVE now
   starts at 0 (was 12): at 12 it squashed about a tenth of the mix in its soft clip, now about 1 %.
   Umbra's drone is cleaner: less resonance and saw, so its filter no longer saturates (its harmonics
-  above 300 Hz are 25 dB lower), at the same level.
+  above 300 Hz are 25 dB lower), at about the same level. Textura sat in its own soft clip (13 % of it
+  past the knee at full level, now 1.4 %; about 4 dB quieter at the same LVL) and Swarm Engine has a
+  little more headroom (about 2 dB quieter). Presets saved with DRIVE up keep their drive.
 - The whole UI redrawn (Diogo: the screens, the machines' animations and the controls were boring;
   "abstract, futuristic, out of the box"). Every machine now has its own animated picture over most
   of the screen, drawn from what it plays: Sismo Box a core that swells with the kick and sends shock
