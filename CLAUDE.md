@@ -52,7 +52,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Song position (2026-11-26): machines never count steps themselves. Sequence places, stages and
   tempo-synced LFOs come from `dv_song_step()` / `dv_song_cycle(steps)`, so SEQ, mute, KEYS or a load
   can never move a track off the bar; muted tracks are still rendered. A new machine follows this;
-  test `node tools/phase_test.mjs` (also with `DV_WASM=build/emu-breaks/drelva-vave.wasm`).
+  test `node tools/phase_test.mjs` (Breaks: `DV_BPM=86 DV_WASM=build/emu-breaks/drelva-vave.wasm`).
 - Clock: the platform stamps MIDI ticks against the half-buffer edge (never "now": render time leaked
   into the stamps and drifted with the CPU) and passes lost halves to `dv_clock_skip`.
 - `src/dv_system.c`: settings read by the platform through `dv_setting()`; only clock source,
