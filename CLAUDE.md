@@ -31,7 +31,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   Elastico, Fabrica, Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
   Prisma id 10 Bleeps id 11 and Fabrica id 12 added 2026-11-23; Diogo disliked Ecossistema). Diogo wants no more kick or sub machines (2026-11-23).
   Mini Axiom (id 9) was removed 2026-11-26 (Diogo: too close to Prisma); never reuse id 9. Umbra (id 19, 2026-11-26) is the
-  dark synth he asked for instead: "dark e não tão stab" — legato, slow blooms, never a stab; keep it that way.
+  dark synth he asked for instead ("dark e não tão stab"). The legato, slow-bloom first version was "uma merda": rebuilt the same day in the style of his own records (rolling sixteenths at half a gate, one droning note with semitone neighbours, low, mono; memory stndrd-synth-style). Pum (id 20) was removed: never reuse id 20.
   Machines are singletons (static state): LOAD swaps tracks. Machine ids in presets are fixed
   (see each `dv_machine_t`); never renumber or reuse.
 - Diogo's taste (2026-11-11): hypnotic techno. He rejected Mini Atlantis (its SH-101 voice)

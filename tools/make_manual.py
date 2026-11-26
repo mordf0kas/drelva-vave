@@ -562,20 +562,19 @@ def build():
                  "<b>Picture:</b> the four voices as clouds of light drifting slowly, as big as they are loud, pushed down on each beat; dust glints with CRACKLE."]))
 
     add(machine("Umbra", "umbra", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
-                "A dark, slow synth line, never a stab: two saws, the second detuned, driven into a 24 dB low-pass "
-                "that blooms open with each note and sinks back, a level that swells in rather than hits, and a "
-                "resonant band, the shadow, that wanders across three bars so the loop never quite repeats. The line "
-                "circles G in its dark minor (the minor second, the minor third, the fourth, the fifth, the seventh "
-                "below), tied notes gliding into each other. Not on a track at switch-on; load it with REC.",
-                [["UMBRA", "CUTOFF", "RESO", "MOVE how far the filter sweeps, over four bars", "SHADOW the wandering band"],
-                 ["VOICE", "DETUNE the second saw, up to a third of a semitone", "GRIT drive", "SWELL how slowly a note opens (15 ms to 1.6 s)",
-                  "TAIL how slowly it fades when the line rests"],
-                 ["LINE", "SEED which line", "NOTES how many notes in the sixteen slots (the rest tie)", "RATE 1/16, 1/8 or 1/4: one, two or four bars",
-                  "GLIDE"]],
+                "A dark rolling synth line, in the style of STNDRD's records: sixteenths at half a gate, one note "
+                "droning with its neighbours a semitone or a tone away, low and nearly mono. A saw and a square a few "
+                "cents apart are driven into a 24 dB low-pass that each note opens and lets fall; accented notes open "
+                "further and play louder, and the cutoff sweeps once a bar. Not on a track at switch-on; load it with REC.",
+                [["UMBRA", "CUTOFF", "RESO", "ENV how far each note opens the filter", "DECAY how fast it closes again (20 to 450 ms)"],
+                 ["VOICE", "GATE how much of the sixteenth a note holds", "ACCENT how much the accents stand out",
+                  "DRIVE", "MOVE how far the cutoff sweeps over a bar"],
+                 ["LINE", "SEED which line", "SPREAD how often a note leaves the root for a neighbour",
+                  "DENSITY how many of the sixteen steps play (4 to 16)", "GLIDE a slide into each note, up to 60 ms"]],
                 ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose the line (the G in the middle plays it as written); "
-                 "with EDIT (KEYS, section 4) the keys play it, legato. It follows Swarm Engine's chord like the other voices.",
-                 "<b>Picture:</b> an eclipse: a dark disc whose corona flares as the filter opens, a second dark body (the "
-                 "shadow) crossing it; the line orbits outside, a point per note, a tied run as an arc, the slot playing white."]))
+                 "with EDIT (KEYS, section 4) the keys play it. It follows Swarm Engine's chord like the other voices.",
+                 "<b>Picture:</b> an eclipse: a dark disc whose corona flares as the filter opens; the line orbits outside, "
+                 "a point per step sized by its accent, raised and violet when it leaves the root, a dot for a rest, the step playing white."]))
     add(PageBreak())
 
     # ---- 7
