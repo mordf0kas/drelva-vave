@@ -9,6 +9,12 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- The Drelva app's protocol (docs/REMOTE.md): SysEx F0 7D 44 56 over USB MIDI, handled in the main loop
+  (never in the audio path). HELLO, STATE (a preset plus what is playing and selected), the machines'
+  pages and parameters described by the device itself (so new machines need no app update), WATCH
+  (state pushed on change, meters 15 times a second), and PARAM, MIX, LOAD, SELECT, MUTE, PLAY, TEMPO,
+  PRESET, ACTION. Frames of the updater and of Melodee's editor are left alone. Test:
+  `node tools/remote_test.mjs`.
 - Six tracks play again (`DV_LIVE` = 6; Diogo, after trying a six-track test build). Switch-on: 1 Sismo
   Box, 2 Bleeps, 3 Textura, 4 Swarm Engine, 5 Umbra, 6 Liga. Tracks 5 and 6 are reached with OCT+ (the
   four track buttons stay 1-4; in the test build EDIT and GLO wrongly selected tracks 5 and 6, so GLO

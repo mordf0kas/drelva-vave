@@ -1240,3 +1240,5 @@ void dv_draw(uint16_t *fb)
     if (menu_open) draw_menu(fb);
     else if (target_list_left > 0.0f && selected == MASTER && !preset_open) draw_target_list(fb);
 }
+
+#include "dv_remote.inc"                  /* the Drelva app: remote control over SysEx */

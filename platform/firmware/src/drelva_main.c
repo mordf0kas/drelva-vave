@@ -184,6 +184,31 @@ static void drelva_flash_boot(void)
 #endif
 }
 
+#if MELODEE_OTA
+/* the Drelva app (src/dv_remote.inc, docs/REMOTE.md): its SysEx frames come in through the same frame slot
+ * as the updater's (usb.c); ours start 7D 44 56 and are taken here, the rest is left to ota_service. The
+ * answers and the pushes while the app watches go out as SysEx over USB. Main loop only. */
+static void drelva_remote(void)
+{
+    static uint32_t last_ms;
+    const uint8_t *p;
+    uint32_t n;
+    if (ota_frame_get(&p, &n)) {
+        if (n >= 4u && p[0] == 0x7Du && p[1] == 0x44u && p[2] == 0x56u) {
+            dv_remote_in(p, n);
+            ota_frame_done();
+        }
+    }
+    dv_remote_tick((float)(fm1_ms - last_ms) * 0.001f);
+    last_ms = fm1_ms;
+    n = dv_remote_out(&p);
+    if (n) {
+        if (usb.config && !usb.suspended) (void)ota_wire_send(p, n);
+        dv_remote_sent();
+    }
+}
+#endif
+
 static void drelva_uboot(const char *why)        /* the update mode, as Melodee enters it */
 {
     fm1_audio_stop();
@@ -396,6 +421,7 @@ static void fm1_main(void)
             else if (fm1_ms - t0 > 5000u) drelva_uboot("UBOOT");
         }
 #if MELODEE_OTA
+        drelva_remote();                         /* the Drelva app */
         ota_service();                           /* M-UPGRADE handshake */
         if (usb.ota_req) {                       /* M-UPGRADE upgrade command */
             usb.ota_req = 0;

@@ -142,6 +142,12 @@ float dv_fx_pump(void);                    /* 0..1: how far each beat ducks the 
 void dv_fx_process(const float *to_delay, const float *to_reverb, const float *to_mod, float *left, float *right,
                    float step_len);
 
+/* the Drelva app: remote control over MIDI SysEx F0 7D 44 56 cmd .. F7 (docs/REMOTE.md); main loop only */
+void dv_remote_in(const uint8_t *body, unsigned n);  /* one received frame: the bytes between F0 and F7 */
+unsigned dv_remote_out(const uint8_t **frame);       /* a whole F0..F7 frame to send (its length), 0: none */
+void dv_remote_sent(void);                           /* it went out */
+void dv_remote_tick(float dt);                       /* pushes the state and meters while an app watches */
+
 /* preset storage, provided by the platform: bytes read (0: empty slot), 1 on a successful write */
 unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size);
 int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
