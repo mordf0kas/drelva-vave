@@ -10,7 +10,10 @@
   in corner brackets instead of a box; the knobs are rings of 21 ticks, lit up to the value with the
   value's tick white; the MIXER's faders are stacks of segments with a white cap. Rings and arcs now
   skip the rows outside the band being drawn (the device draws six bands a frame) and skip the square
-  root away from the ring, so the new screen costs no more than the old.
+  root away from the ring. Measured on the device image in fm1-emu (the LCD at its SPI speed, playing,
+  a knob turning): the audio ISR load the same (27.3 % against 27.5 %), more frames sent (690 against
+  561 in 11 s). The ruler's ticks, the page marks and the node rings are drawn bright and tall enough
+  to read at the LCD's own size.
 - The power-on menu is DRELVA OS, its choices VAVE OS and BREAKS OS (Diogo hated the lettering and
   "DRELVA VAVE" did not fit). It is drawn by the core in the house font: the chosen OS large inside a
   ring of ticks, a lime arc that empties as the 3 s run out with a white rider at its end, the two
@@ -21,7 +24,8 @@
   low-pass that blooms open over SWELL (15 ms to 1.6 s) and sinks back; the level swells in, nothing
   hits; a resonant band (SHADOW) wanders over three bars against the four-bar filter sweep (MOVE). Its
   line circles G (measured: G2 with D, A flat, C sharp around it), tied notes gliding into each other;
-  SEQ rolls the next seed, the keys transpose, KEYS plays it legato. Pages UMBRA, VOICE, LINE.
+  SEQ rolls the next seed, the keys transpose, KEYS plays it legato. Pages UMBRA, VOICE, LINE. On the
+  device image it takes 4 % of the audio time on its track (SYSTEM), Sismo Box 5 %.
 - Tracks stay on the bar whatever is pressed, and when (Diogo: "drift every time I make a new sequence,
   mute and unmute"). The clock follower was right; the tracks were not. Two causes, measured with the
   new `tools/phase_test.mjs` (two runs that differ only in when something is pressed must play at the
