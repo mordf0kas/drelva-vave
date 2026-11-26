@@ -97,10 +97,10 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
         if (load_peak >= 0) { p = put(p, "/"); p = put_number(p, (unsigned)load_peak); }
         p = put(p, "%  LATE "); p = put_number(p, load_late > 9999u ? 9999u : load_late);
     }
-    /* every other 2 s: where the time goes, the four tracks and the master (FX), in percent */
+    /* every other 2 s: where the time goes, the live tracks and the master (FX), in percent */
     if (dv_part_load(0) >= 0 && ((int)(dv_ui_time() * 0.5f) & 1)) {
         p = load;
-        for (unsigned i = 0; i <= DV_LIVE; i++) {      /* tracks 1 to 4, then FX */
+        for (unsigned i = 0; i <= DV_LIVE; i++) {      /* the live tracks, then FX */
             unsigned part = i < DV_LIVE ? i : DV_TRACKS;
             p = put(p, i < DV_LIVE ? "" : "FX"); p = put_number(p, (unsigned)dv_part_load(part));
             if (i < DV_LIVE) p = put(p, " ");

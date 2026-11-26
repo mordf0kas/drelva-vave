@@ -205,12 +205,12 @@ def build():
 
     # ---- 1
     add(Paragraph("1. What it is", S["h1"]))
-    add(p("Drelva Vave turns the FM-1 into a four-track techno instrument. Each track holds one <b>machine</b>: a "
+    add(p("Drelva Vave turns the FM-1 into a six-track techno instrument. Each track holds one <b>machine</b>: a "
           "sound engine with its own sequencer or pattern, playing by itself in time with the clock. You shape it "
           "with the four knobs under the screen, one page of four parameters at a time."))
     add(table([
         ["Part", "What it does"],
-        ["4 tracks", "One machine each. Four, so the clock never drifts and the sound never stutters, whatever you turn. Every track has its own level, mute, and sends to the delay and the reverb."],
+        ["6 tracks", "One machine each. Every track has its own level, mute, and sends to the delay and the reverb."],
         ["13 machines", "Bleeps, Elastico, Liga, Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar, Sismo Box, Stab Box, Swarm Engine, Textura, Umbra. Any machine can "
                        "be loaded on any track; each exists once."],
         ["Master", "Tempo-synced delay, reverb, chorus/flanger/phaser, a tuned resonator, a bus compressor, "
@@ -221,8 +221,8 @@ def build():
         ["USB audio", DEVICE + "Each track on its own channel, dry, plus the stereo mix with the effects."],
     ], [28, 142]))
     add(Spacer(1, 4))
-    add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Liga, "
-          "Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar, Stab Box and Umbra are not on a track at first; load them where you want them "
+    add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine, 5 Umbra, 6 Liga. Elastico, "
+          "Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar and Stab Box are not on a track at first; load them where you want them "
           "(section 5)."))
     add(p("<b>Two OSes.</b> At power-on the <b>DRELVA OS</b> menu asks which to start: <b>VAVE OS</b> (all of this "
           "manual) or <b>BREAKS OS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts "
@@ -243,12 +243,12 @@ def build():
     add(table([
         ["Control", "Does", "While PRESETS is open"],
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
-        ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
+        ["FX SCL ENV LFO", "Select track 1 to 4 (tracks 5 and 6: OCT+). With HOME held: mute or unmute that track.", "-"],
         ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Pulsar, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
-        ["GLO", "Opens the MIXER: the four tracks side by side, each a column of green segments (its level, a white cap on top) and its meter beside it. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
+        ["GLO", "Opens the MIXER: the six tracks side by side, each a column of segments (its level, a white cap on top) and its meter beside it. KNOB 1 to 4 set the levels of four of them, marked K1 to K4 in the knobs' colours: tracks 1 to 4, or turn SELECT for tracks 3 to 6. HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
-        ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
+        ["OCT- / OCT+", "Previous / next track: 1 to 6, then Master and System.", "OCT- closes; OCT+ loads the slot"],
         ["KNOB 1 to 4", "The four parameters shown on the page. Turn fast to move in bigger steps.", "the same"],
         ["ALGORITHM", "Tempo, 60 to 200 BPM. While an outside clock is followed (EXT): NUDGE, a millisecond a detent, clockwise later, the other way earlier, -40 to +40 ms (the top line shows it; it is the clock OFFSET of System, kept when the transport stops).", "the same"],
         ["PRESETS", "Level of the selected track.", "the same"],
@@ -270,9 +270,9 @@ def build():
                      "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and SEQ in KEYS show "
                      "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
         ["Scanner", "Under the top line: the bar, its four beats marked (each flashes as it starts); a light runs along it with the playing position."],
-        ["Rail", "Left: the four tracks stacked, each a cell that fills with its level (its peak a white line), the number on top. "
+        ["Rail", "Left: the six tracks stacked, each a cell that fills with its level (its peak a white line), the number on top. "
                  "The selected one is framed in green with a tongue into the picture. <b>M</b>: muted. All cells green: Master or "
-                 "System is selected. <b>K</b> under the number: the track plays from the keys (KEYS); <b>R</b>: and REC is on."],
+                 "System is selected. A green corner by the number: the track plays from the keys (KEYS); white: and REC is on."],
         ["Picture", "The middle of the screen: the machine's own animation, drawn from what it plays (see each machine)."],
         ["Page line", "Page name, one dot per page (the lit one is where you are), and the track's level."],
         ["Four knobs", "The parameters of KNOB 1 to 4, each in its knob's colour (1 green, 2 cyan, 3 violet, 4 amber): "
@@ -301,7 +301,7 @@ def build():
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
                              "pressed sounds; let it go and the highest key still held takes over. On Stab Box a key "
                              "plays the chord on that note. EDIT again: the sequencer comes back."],
-        ["Mix the four", "Press GLO: the MIXER. KNOB 1 to 4 are the levels of tracks 1 to 4, each with its meter. GLO again closes it."],
+        ["Mix the six", "Press GLO: the MIXER. KNOB 1 to 4 are the levels of tracks 1 to 4; turn SELECT and they set tracks 3 to 6. GLO again closes it."],
         ["Record a line", "In KEYS, start with PLAY and press SEQ (REC, SEQ lights, the track shows <b>R</b>). What you play lands "
                           "on the nearest 1/16 of a one-bar lane, over what was there, with the length you held it; "
                           "it plays back every bar. A key held keeps the voice and the lane waits. SEQ again: REC "
@@ -313,7 +313,7 @@ def build():
 
     # ---- 5
     add(Paragraph("5. The MIX page and loading machines", S["h1"]))
-    add(Table([[[p("After a track's own pages come <b>FILTER</b> and <b>MIX</b>, the same on all four. FILTER: "
+    add(Table([[[p("After a track's own pages come <b>FILTER</b> and <b>MIX</b>, the same on all six. FILTER: "
                    "TYPE (Off, Low, High, Band, Notch), CUTOFF (20 Hz to 20 kHz), RESO. It filters the machine before "
                    "its level, so the USB track output is filtered too; Off costs nothing. MIX:"),
                  table([
@@ -364,7 +364,7 @@ def build():
                  "the stage playing bright. Every note fires a spark that drifts out along a spiral with its echoes. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
-    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
+    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-7", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
@@ -396,12 +396,12 @@ def build():
              "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Liga", "liga", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r6.3"],
+    add(machine("Liga", "liga", PLAY + ["b5", "b1", "b1", "r6.3"],
                 "Struck metal, dark and futuristic, with no drone and no distortion. Five tuned resonators are struck "
                 "by a click and a burst of noise; their ratios bend from a stretched harmonic series through a steel "
                 "bar to a plate whose modes crowd together and beat. Each strike can dive onto its note from above "
                 "(a zap), some steps roll into ratchets, and a soft haze keeps the metal singing between the hits. "
-                "Not on a track at switch-on; load it with REC.",
+                "On track 6 at switch-on.",
                 [["LIGA", "STRUCT tuned (0), bar (50), plate (100)", "DECAY how long it rings (60 ms to 2 s; the high modes shorter)",
                   "BRIGHT the strike and the top modes", "NOISE the noise in the strike and the grain above it"],
                  ["MOTION", "DIVE how far each strike drops onto its note (up to two octaves)", "SWEEP how far STRUCT slides over eight bars",
@@ -485,23 +485,6 @@ def build():
                  "a shot bursts as a ring, the boom swells the middle. The next transition is written at the top, the "
                  "step of the phrase large at the right, the last shot under it."]))
 
-    add(machine("Pulsar", "pulsar", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r6.3"],
-                "A dark machine voice that talks in loops. A saw hard-synced to the note runs through two formant "
-                "band-passes, so it sounds like a machine speaking; on every hit the sync leaps up and falls back (a zap). "
-                "Two fixed lanes of other lengths than the bar turn against the sixteen steps: lane A moves the sync, "
-                "lane B the vowel. A 5 against a 7 against 16 only comes round every 560 steps, so the line keeps "
-                "turning without anything random. Not on a track at switch-on; load it with REC.",
-                [["PULSAR", "SYNC how far above the note the synced saw runs", "ZAP how far the sync leaps on a hit",
-                  "VOWEL a dark oo to an open ae", "DECAY how long a hit lasts (50 to 800 ms)"],
-                 ["LANES", "LEN A lane A's length, 2 to 15 steps (it moves the sync)", "LEN B lane B's length (it moves the vowel)",
-                  "DEPTH how far the lanes move", "NOISE a grain of air on each hit"],
-                 ["LINE", "SEED which line and which lanes", "SPREAD how often a hit leaves the root for a neighbour",
-                  "DENSITY how many of the sixteen steps hit (4 to 16)", "ACCENT how much the accents stand out"]],
-                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written, G2); "
-                 "with EDIT (KEYS, section 4) the keys play it while the lanes keep turning. It follows Swarm Engine's chord.",
-                 "<b>Picture:</b> a pulsar: a core that flares with each hit, two beams sweeping round it, one per lane, "
-                 "each lane a ring of dots with its step lit; the line on the outer ring, a tick per hit sized by its accent."]))
-
     add(machine("Sismo Box", "sismo", PLAY + ["b2", "r3.3"],
                 "Kick and rumble, after the Sismo plugin. A synthesized kick on every beat, and under it a low "
                 "burst on every sixteenth, shaped by a groove, filtered, saturated and ducked by the kick.",
@@ -532,6 +515,23 @@ def build():
                  "<b>Picture:</b> the sound wrapped round a circle (a polar scope), glowing while the gate is open, the model's name "
                  "inside; the line around it as sixteen points, as far out as their note. <b>SEQ:</b> a new seed. "
                  "<b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
+
+    add(machine("Pulsar", "pulsar", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r6.3"],
+                "A dark machine voice that talks in loops. A saw hard-synced to the note runs through two formant "
+                "band-passes, so it sounds like a machine speaking; on every hit the sync leaps up and falls back (a zap). "
+                "Two fixed lanes of other lengths than the bar turn against the sixteen steps: lane A moves the sync, "
+                "lane B the vowel. A 5 against a 7 against 16 only comes round every 560 steps, so the line keeps "
+                "turning without anything random. Not on a track at switch-on; load it with REC.",
+                [["PULSAR", "SYNC how far above the note the synced saw runs", "ZAP how far the sync leaps on a hit",
+                  "VOWEL a dark oo to an open ae", "DECAY how long a hit lasts (50 to 800 ms)"],
+                 ["LANES", "LEN A lane A's length, 2 to 15 steps (it moves the sync)", "LEN B lane B's length (it moves the vowel)",
+                  "DEPTH how far the lanes move", "NOISE a grain of air on each hit"],
+                 ["LINE", "SEED which line and which lanes", "SPREAD how often a hit leaves the root for a neighbour",
+                  "DENSITY how many of the sixteen steps hit (4 to 16)", "ACCENT how much the accents stand out"]],
+                ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written, G2); "
+                 "with EDIT (KEYS, section 4) the keys play it while the lanes keep turning. It follows Swarm Engine's chord.",
+                 "<b>Picture:</b> a pulsar: a core that flares with each hit, two beams sweeping round it, one per lane, "
+                 "each lane a ring of dots with its step lit; the line on the outer ring, a tick per hit sized by its accent."]))
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b13", "e0:-1", "b13"] + ["r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
@@ -578,11 +578,11 @@ def build():
                 ["The keys move the root (G by default). SEQ rolls a new drift. It sounds while the transport runs. "
                  "<b>Picture:</b> the four voices as clouds of light drifting slowly, as big as they are loud, pushed down on each beat; dust glints with CRACKLE."]))
 
-    add(machine("Umbra", "umbra", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
+    add(machine("Umbra", "umbra", PLAY + ["b5", "b1", "r6.3"],
                 "Dark, futuristic sound design in the way of STNDRD's own synths: grainy metallic hits over a low "
                 "line that never stops. Each hit is an FM pair at an inharmonic ratio with a burst of band-passed "
                 "noise, rung through a tuned comb whose length sweeps over four bars, then into a dark room of its "
-                "own; the drone on the root (G2) swells and opens with every hit. Not on a track at switch-on; load it with REC.",
+                "own; the drone on the root (G2) swells and opens with every hit. On track 5 at switch-on.",
                 [["UMBRA", "COLOR the FM ratio, 1 to 4: whole numbers tuned, between them metal", "METAL the FM index",
                   "NOISE the noise burst", "DECAY how long a hit rings (30 to 680 ms)"],
                  ["VOICE", "COMB the comb's feedback", "SWEEP how far the comb sweeps over four bars",

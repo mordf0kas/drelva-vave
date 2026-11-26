@@ -74,6 +74,14 @@ const rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / Math.max(1, x.le
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if (!ok) failed++; };
 
+// tracks 5 and 6 (Umbra, Liga at switch-on) emptied first, so the walk below meets every synth on track 2
+ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2
+for (let t = 0; t < 3; t++) { ex.web_buttons(1 << BTN.OCT_UP); ex.web_buttons(0); }   // track 5
+for (let t = 0; t < 2; t++) {
+  ex.web_buttons(1 << BTN.REC); ex.web_buttons(0); for (let i = 0; i < 20; i++) ex.web_encoder(ENC_SELECT, -1);   // one step a detent: down to EMPTY
+  ex.web_buttons(1 << BTN.REC); ex.web_buttons(0);
+  ex.web_buttons(1 << BTN.OCT_UP); ex.web_buttons(0);          // then track 6
+}
 ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
 // one turn of the MACHINE menu from Bleeps walks: Elastico, Liga, Mini Atlantis, Perc Box, Phrase Box,
 // Prisma, Pulsar, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra

@@ -379,12 +379,13 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
         dv_arc(fb, cx, cy, 28.0f, 1.0f, 0.0f, gr > 0.01f ? gr : 0.001f, DV_C_TEXT);
     }
     for (unsigned t = 0; t < DV_LIVE; t++) {
-        float a0 = (float)t * 0.25f + 0.02f, level = dv_clampf(dv_meter(t) * 1.3f, 0.0f, 1.0f);
-        dv_arc(fb, cx, cy, 52.0f, 2.0f, a0, a0 + 0.21f, DV_C_PANEL);
+        const float span = 1.0f / (float)DV_LIVE, arc = span - 0.04f;      /* a share of the ring each */
+        float a0 = (float)t * span + 0.02f, level = dv_clampf(dv_meter(t) * 1.3f, 0.0f, 1.0f);
+        dv_arc(fb, cx, cy, 52.0f, 2.0f, a0, a0 + arc, DV_C_PANEL);
         if (level > 0.01f) {
-            dv_arc(fb, cx, cy, 52.0f, 5.0f, a0, a0 + 0.21f * level, DV_KNOB_C[t]);
-            float e = a0 + 0.21f * level;
-            dv_glow(fb, cx + 52.0f * dv_sin(e), cy - 52.0f * dv_sin(e + 0.25f), 10.0f, DV_KNOB_C[t], 0.8f);
+            dv_arc(fb, cx, cy, 52.0f, 5.0f, a0, a0 + arc * level, DV_KNOB_C[t & 3u]);
+            float e = a0 + arc * level;
+            dv_glow(fb, cx + 52.0f * dv_sin(e), cy - 52.0f * dv_sin(e + 0.25f), 10.0f, DV_KNOB_C[t & 3u], 0.8f);
         }
     }
     for (unsigned c = 0; c < 2u; c++) {                     /* left and right, the outer edge */

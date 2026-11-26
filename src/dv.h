@@ -12,8 +12,7 @@
 #define DV_FS 44100
 #define DV_BLOCK 64u
 #define DV_TRACKS 6u
-#define DV_LIVE 4u                  /* tracks that play: 1 to 4 (Diogo, 2026-11-24: four that never stutter
-                                       over six); 5 and 6 stay empty, kept so presets and USB keep their shape */
+#define DV_LIVE 6u                  /* tracks that play (Diogo, 2026-11-26: six again; was four from 2026-11-24) */
 #define DV_LCD 240u
 #define DV_PRESETS 8u
 #define DV_PRESET_BYTES 1024u           /* six tracks of the biggest machines and the master fit (about 600 B) */

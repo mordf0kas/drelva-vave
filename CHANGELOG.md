@@ -9,6 +9,14 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- Six tracks play again (`DV_LIVE` = 6; Diogo, after trying a six-track test build). Switch-on: 1 Sismo
+  Box, 2 Bleeps, 3 Textura, 4 Swarm Engine, 5 Umbra, 6 Liga. Tracks 5 and 6 are reached with OCT+ (the
+  four track buttons stay 1-4; in the test build EDIT and GLO wrongly selected tracks 5 and 6, so GLO
+  could not open the MIXER). The rail shares its height among the tracks (KEYS a corner mark when the
+  cells are short); the MIXER shows six columns, names on two rows, KNOB 1-4 set tracks 1-4 or, after
+  a turn of SELECT, 3-6 (marked K1-K4 in the knobs' colours); the Master's ring has six arcs. USB still
+  sends tracks 1-4 as stems (Melodee's descriptor). fm1-emu, six heavy machines: ISR 50 %, no lost
+  halves over 30 s; the real load is on SYSTEM.
 - Fabrica removed (id 12; never reuse it). In its place Pulsar (id 22; Diogo: "something cooler than
   Fabrica"): a dark machine voice that talks in loops. A saw hard-synced to the note through two formant
   band-passes; each hit leaps the sync up and lets it fall (ZAP). Two fixed lanes of other lengths than

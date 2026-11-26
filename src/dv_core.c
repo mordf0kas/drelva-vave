@@ -4,13 +4,13 @@
  *
  * Panel:
  *   PLAY            start / stop (the patterns restart)
- *   FX SCL ENV LFO  tracks 1..4 (four tracks play: DV_LIVE); with HOME held: mute
+ *   FX SCL ENV LFO  tracks 1..4 (six tracks play: DV_LIVE; 5 and 6 through OCT+); with HOME held: mute
  *   ARP             the master section (delay, reverb, output); again: SYSTEM (clock, links, panel)
  *   SELECT          page (or the preset slot while PRESETS is open); after a track's own pages come
  *                   FILTER (TYPE off, low-pass, high-pass, band-pass, notch; CUTOFF; RESO) and MIX:
  *                   level and the three sends, DELAY, REVERB and MOD (the master's chorus /
  *                   flanger / phaser as a return)
- *   OCT- / OCT+     previous / next track: 1..4, then MASTER and SYSTEM
+ *   OCT- / OCT+     previous / next track: 1..6, then MASTER and SYSTEM
  *   KNOB 1..4       the four parameters of the page
  *   ALGORITHM       tempo; while an outside clock is followed: NUDGE, the clock OFFSET in ms (later / earlier)
  *   PRESETS         level of the track
@@ -20,7 +20,8 @@
  *                   is its home note); the notes recorded on the track's lane play back; EDIT again: SEQ
  *   SEQ             in KEYS: REC on / off (what is played lands on the nearest 1/16 of a one-bar lane,
  *                   over what was there); with HOME held: clear the lane
- *   GLO             the MIXER: the four tracks' levels on KNOB 1..4, their meters; GLO again closes
+ *   GLO             the MIXER: the six tracks' levels and meters; KNOB 1..4 set four of them (SELECT: tracks
+ *                   1-4 or 3-6); GLO again closes
  *   REC             the MACHINE menu of the track: SELECT or any knob moves, REC or SEQ loads,
  *                   OCT- closes; machines on other tracks are shown but passed over
  *   SAVE            opens PRESETS: SELECT picks one of 8, SAVE stores, OCT+ loads (an empty slot: the
@@ -102,7 +103,8 @@ static float pump_env;             /* 1 on each beat, falling: the master's PUMP
 
 /* presets */
 static uint8_t preset_open, preset_slot, preset_used;   /* preset_used: one bit per slot */
-static uint8_t mixer_open;                       /* GLO: the four tracks' levels on the knobs */
+static uint8_t mixer_open;                       /* GLO: the tracks' levels on the knobs */
+static uint8_t mixer_base;                       /* the MIXER: the track KNOB 1 sets (0: 1-4, 2: 3-6) */
 static uint8_t focus_knob;                       /* the knob turned last: its gauge shows over the picture */
 static float focus_left;                         /* seconds the gauge stays up */
 static uint8_t nudged;                           /* ALGORITHM moved the clock offset: stored once stopped */
@@ -368,7 +370,7 @@ static void switch_on(void)
 {
     bpm = os ? 86 : 134;                        /* Breaks: half-time; the break plays at x2 (172) */
     static const dv_machine_t *const layouts[2][DV_TRACKS + 2u] = {
-        {&DV_SISMO_BOX, &DV_BLEEPS, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_PHRASE_BOX, &DV_PERC_BOX, &DV_MASTER, &DV_SYSTEM},
+        {&DV_SISMO_BOX, &DV_BLEEPS, &DV_TEXTURA, &DV_SWARM_ENGINE, &DV_UMBRA, &DV_LIGA, &DV_MASTER, &DV_SYSTEM},
         {&DV_BREAKS, &DV_REESE, &DV_ATMOS, &DV_HOOVER, &DV_KEYS, &DV_FX, &DV_MASTER, &DV_SYSTEM}};
     /* level, delay send, reverb send (the MOD send starts at 0)*/
     static const int16_t mixes[2][DV_TRACKS + 2u][3] = {
@@ -382,7 +384,7 @@ static void switch_on(void)
     for (unsigned i = 0; i < NMACHINE; i++) MACHINES[i]->init();   /* also the ones no track has loaded */
     DV_MASTER.init();
     for (unsigned t = 0; t <= SYSTEM; t++) {
-        tracks[t].machine = t >= DV_LIVE && t < DV_TRACKS ? 0 : layout[t];   /* 5 and 6 never play */
+        tracks[t].machine = t >= DV_LIVE && t < DV_TRACKS ? 0 : layout[t];   /* tracks past DV_LIVE never play */
         tracks[t].page = 0;
         tracks[t].mute = 0;
         tracks[t].keys = 0;
@@ -535,7 +537,7 @@ void dv_buttons(uint32_t held)
         if (pressed & (1u << DV_BTN_OCT_DN)) preset_open = 0;
         return;
     }
-    for (unsigned k = 0; k < DV_LIVE; k++) {
+    for (unsigned k = 0; k < DV_LIVE && k < 4u; k++) {   /* four track buttons; 5 and 6 through OCT+ */
         if (!(pressed & (1u << (DV_BTN_FX + k)))) continue;
         if (held & (1u << DV_BTN_HOME)) tracks[k].mute = !tracks[k].mute;
         else select(k);
@@ -584,9 +586,13 @@ void dv_encoder(unsigned id, int delta)
         if (id == DV_ENC_SELECT || (id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4)) load_list_turn(&tracks[load_track], delta);
         return;
     }
-    if (mixer_open && id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {   /* the MIXER: knob n, track n's level */
+    if (mixer_open && id == DV_ENC_SELECT && DV_LIVE > 4u) {   /* the MIXER: which four tracks the knobs set */
+        mixer_base = delta > 0 ? (uint8_t)(DV_LIVE - 4u) : 0u;
+        return;
+    }
+    if (mixer_open && id >= DV_ENC_KNOB1 && id <= DV_ENC_KNOB4) {   /* the MIXER: knob n, track base + n's level */
         int turn = delta * (delta > 2 || delta < -2 ? 3 : 1);
-        int16_t *level = &tracks[id - DV_ENC_KNOB1].mix[MIX_LEVEL];
+        int16_t *level = &tracks[mixer_base + id - DV_ENC_KNOB1].mix[MIX_LEVEL];
         *level = (int16_t)clampi(*level + turn, 0, 100);
         return;
     }
@@ -776,7 +782,7 @@ uint32_t dv_led_buttons(void)
 {
     int keys = selected < DV_LIVE && has_keys(&tracks[selected]);
     return (playing ? 1u << DV_BTN_PLAY : 0u) | (preset_open ? 1u << DV_BTN_SAVE : 0u)
-         | (selected >= MASTER ? 1u << DV_BTN_ARP : 1u << (DV_BTN_FX + selected))
+         | (selected >= MASTER ? 1u << DV_BTN_ARP : selected < 4u ? 1u << (DV_BTN_FX + selected) : 0u)
          | (keys ? 1u << DV_BTN_EDIT : 0u) | (keys && rec ? 1u << DV_BTN_SEQ : 0u) | (mixer_open ? 1u << DV_BTN_GLO : 0u);
 }
 uint32_t dv_led_keys(void)
@@ -823,6 +829,10 @@ static const char *number(int v, char *buf)
     return buf;
 }
 
+/* the rail of tracks: 144 pixels shared by the live tracks (36 each for four, 24 for six) */
+#define RAIL_PITCH (144 / (int)DV_LIVE)
+#define RAIL_H (RAIL_PITCH - 3)
+
 /* ---- UI animation: advanced once per frame by dv_ui_tick(), only read by dv_draw() ---- */
 static uint32_t ui_now;
 static float ui_dt, ui_time;
@@ -858,7 +868,7 @@ void dv_ui_tick(void)
     if (focus_left > 0.0f) focus_left -= ui_dt;
     if (nudged && !playing) { nudged = 0; dv_system_save(); }
 
-    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 24.0f + (float)selected * 36.0f, 0.05f);
+    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 24.0f + (float)selected * (float)RAIL_PITCH, 0.05f);
 
     uint8_t beat = playing ? (uint8_t)(step16 >> 2) : 0xFFu;
     if (beat != anim_last_beat && beat < 4u) anim_lamp[beat] = 1.0f;
@@ -976,33 +986,45 @@ void dv_draw_band(uint16_t *fb, int top, int rows)
 }
 
 /* the MIXER (GLO), over the picture and the controls: a column per track, its machine, the level as a
-   stack of segments in its knob's colour (KNOB n sets track n) with a white cap, the meter as a thin
-   stack beside it with its peak, the level below; a muted track grey with M */
+   stack of segments with a white cap, the meter as a thin stack beside it with its peak, the level below;
+   a muted track grey with M. The four tracks the knobs set (SELECT: 1-4 or 3-6) wear their knobs'
+   colours and K1..K4; the others are dim. */
 static void draw_mixer(uint16_t *fb)
 {
     char buf[12];
     backdrop(fb, 24, (int)DV_LCD);
-    const int top = 46, segs = 30, seg = 5;
+    const int colw = 216 / (int)DV_LIVE, mid = colw / 2, top = colw < 40 ? 52 : 46, segs = colw < 40 ? 29 : 30, seg = 5;
+    const int bar = colw > 40 ? 16 : 12, bx = mid - bar / 2 - 3, mx = bx + bar + 3;
     for (unsigned k = 0; k < DV_LIVE; k++) {
         const track_t *tr = &tracks[k];
-        int x = 22 + (int)k * 55, mute = tr->mute || !tr->machine;
-        uint16_t c = DV_KNOB_C[k];
-        brackets(fb, x, 25, 52, 214, 7, k == selected ? c : DV_C_LINE);
-        dv_text(fb, DV_FONT_SMALL, x + 26, 28, 1, tr->machine ? tr->machine->short_name : "-", mute ? DV_C_FAINT : c);
+        int x = 22 + (int)k * colw, mute = tr->mute || !tr->machine;
+        int knob = (int)k - (int)mixer_base, on = knob >= 0 && knob < 4;
+        uint16_t c = on ? DV_KNOB_C[knob] : DV_C_DIM;
+        brackets(fb, x + 1, 25, colw - 3, 214, 7, k == selected ? DV_C_LIME : on ? c : DV_C_LINE);
+        int ny = colw < 40 && (k & 1u) ? 37 : 28;                 /* narrow columns: names on two rows */
+        dv_text(fb, DV_FONT_SMALL, x + mid, ny, 1, tr->machine ? tr->machine->short_name : "-", mute ? DV_C_FAINT : c);
         int lit = (tr->mix[MIX_LEVEL] * segs + 50) / 100;
         int level = (int)(anim_meter[k] * (float)segs + 0.5f), peak = (int)(anim_peak[k] * (float)segs + 0.5f);
         for (int g = 0; g < segs; g++) {
             int y = top + (segs - 1 - g) * seg;
-            dv_fill(fb, x + 12, y, 16, seg - 1, g < lit ? (mute ? DV_C_FAINT : c) : DV_C_PANEL);
-            dv_fill(fb, x + 33, y, 5, seg - 1, g < level && !mute ? DV_C_TEXT : g == peak - 1 && !mute ? c : DV_C_PANEL);
+            dv_fill(fb, x + bx, y, bar, seg - 1, g < lit ? (mute ? DV_C_FAINT : c) : DV_C_PANEL);
+            dv_fill(fb, x + mx, y, 4, seg - 1, g < level && !mute ? DV_C_TEXT : g == peak - 1 && !mute ? c : DV_C_PANEL);
         }
-        if (!mute && lit > 0) dv_glow(fb, (float)x + 20.0f, (float)(top + (segs - lit) * seg), 16.0f, c, 0.5f);
-        if (lit > 0) dv_fill(fb, x + 8, top + (segs - lit) * seg - 2, 24, 2, mute ? DV_C_DIM : DV_C_TEXT);   /* the cap */
-        dv_text(fb, DV_FONT_MEDIUM, x + 26, 200, 1, tr->mute ? "M" : number(tr->mix[MIX_LEVEL], buf),
-                mute ? DV_C_FAINT : DV_C_TEXT);
-        buf[0] = 'K'; buf[1] = (char)('1' + k); buf[2] = 0;
-        dv_text(fb, DV_FONT_SMALL, x + 26, 222, 1, buf, mute ? DV_C_LINE : c);
+        if (!mute && lit > 0 && on) dv_glow(fb, (float)(x + bx + bar / 2), (float)(top + (segs - lit) * seg), 14.0f, c, 0.5f);
+        if (lit > 0) dv_fill(fb, x + bx - 3, top + (segs - lit) * seg - 2, bar + 6, 2, mute ? DV_C_DIM : DV_C_TEXT);   /* the cap */
+        dv_text(fb, DV_FONT_MEDIUM, x + mid, 200, 1, tr->mute ? "M" : number(tr->mix[MIX_LEVEL], buf),
+                mute ? DV_C_FAINT : on ? DV_C_TEXT : DV_C_DIM);
+        if (on) { buf[0] = 'K'; buf[1] = (char)('1' + knob); buf[2] = 0; }
+        else { buf[0] = (char)('1' + k); buf[1] = 0; }
+        dv_text(fb, DV_FONT_SMALL, x + mid, 222, 1, buf, mute ? DV_C_LINE : on ? c : DV_C_LINE);
     }
+}
+
+/* KEYS (K) or recording (R) on a rail cell: under the number when the cell is tall, else a corner mark */
+static void rail_keys(uint16_t *fb, int y, int recording)
+{
+    if (RAIL_H >= 30) { dv_text(fb, DV_FONT_SMALL, 9, y + 17, 1, recording ? "R" : "K", recording ? DV_C_TEXT : DV_C_LIME); return; }
+    dv_fill(fb, 12, y + 2, 3, 3, recording ? DV_C_TEXT : DV_C_LIME);
 }
 
 /* a parameter in the bottom band, in its knob's colour: the name, the value large, and a line it lights
@@ -1090,33 +1112,33 @@ static void draw_main(uint16_t *fb)
         }
     }
 
-    /* the rail: the four tracks stacked on the left, each a cell that fills with its level from the
+    /* the rail: the tracks stacked on the left, each a cell that fills with its level from the
        bottom, its number on top; the selected one framed in lime with a tongue into the picture. Muted:
-       M, empty. K / R under the number: KEYS, recording. Master or System: every cell deep. */
+       M, empty. K / R under the number (a lime corner when the cell is short): KEYS, recording. Master
+       or System: every cell deep. */
     for (unsigned k = 0; k < DV_LIVE; k++) {
-        int y = 26 + (int)k * 36, mute = tracks[k].mute || !tracks[k].machine;
-        dv_rframe(fb, 1, y, 16, 33, 3, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, DV_C_BASE);
-        int fill = mute ? 0 : (int)(anim_meter[k] * 29.0f + 0.5f);
-        if (fill > 0) dv_fill(fb, 3, y + 31 - fill, 12, fill, k == selected ? DV_C_LIME : DV_C_DEEP);
-        int peak = (int)(anim_peak[k] * 29.0f + 0.5f);
-        if (!mute && peak > 1) dv_fill(fb, 3, y + 31 - peak, 12, 1, DV_C_TEXT);
+        int y = 26 + (int)k * RAIL_PITCH, mute = tracks[k].mute || !tracks[k].machine;
+        dv_rframe(fb, 1, y, 16, RAIL_H, 3, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, DV_C_BASE);
+        int fill = mute ? 0 : (int)(anim_meter[k] * (float)(RAIL_H - 4) + 0.5f);
+        if (fill > 0) dv_fill(fb, 3, y + RAIL_H - 2 - fill, 12, fill, k == selected ? DV_C_LIME : DV_C_DEEP);
+        int peak = (int)(anim_peak[k] * (float)(RAIL_H - 4) + 0.5f);
+        if (!mute && peak > 1) dv_fill(fb, 3, y + RAIL_H - 2 - peak, 12, 1, DV_C_TEXT);
         buf[0] = (char)('1' + k); buf[1] = 0;
         dv_text(fb, DV_FONT_SMALL, 9, y + 2, 1, tracks[k].mute ? "M" : buf,
                 tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT);
-        if (has_keys(&tracks[k]))
-            dv_text(fb, DV_FONT_SMALL, 9, y + 17, 1, rec && k == selected ? "R" : "K", rec && k == selected ? DV_C_TEXT : DV_C_LIME);
+        if (has_keys(&tracks[k])) rail_keys(fb, y, rec && k == selected);
     }
     if (selected < DV_LIVE) {
         int y = (int)(anim_pill_x + 0.5f);
-        dv_rframe(fb, 0, y - 1, 18, 35, 4, DV_C_LIME, DV_C_BASE);
-        dv_rframe(fb, 1, y, 16, 33, 3, DV_C_LIME, DV_C_BASE);
-        int k = selected, fill = tracks[k].mute ? 0 : (int)(anim_meter[k] * 29.0f + 0.5f);
-        if (fill > 0) dv_fill(fb, 3, y + 31 - fill, 12, fill, DV_C_LIME);
+        dv_rframe(fb, 0, y - 1, 18, RAIL_H + 2, 4, DV_C_LIME, DV_C_BASE);
+        dv_rframe(fb, 1, y, 16, RAIL_H, 3, DV_C_LIME, DV_C_BASE);
+        int k = selected, fill = tracks[k].mute ? 0 : (int)(anim_meter[k] * (float)(RAIL_H - 4) + 0.5f);
+        if (fill > 0) dv_fill(fb, 3, y + RAIL_H - 2 - fill, 12, fill, DV_C_LIME);
         buf[0] = (char)('1' + k); buf[1] = 0;
         dv_text(fb, DV_FONT_SMALL, 9, y + 2, 1, tracks[k].mute ? "M" : buf, DV_C_TEXT);
-        if (has_keys(&tracks[k])) dv_text(fb, DV_FONT_SMALL, 9, y + 17, 1, rec ? "R" : "K", rec ? DV_C_TEXT : DV_C_LIME);
-        dv_fill(fb, 18, y + 15, 3, 3, DV_C_LIME);
-        dv_glow(fb, 9.0f, (float)y + 16.0f, 22.0f, DV_C_LIME, 0.25f);
+        if (has_keys(&tracks[k])) rail_keys(fb, y, rec);
+        dv_fill(fb, 18, y + RAIL_H / 2 - 1, 3, 3, DV_C_LIME);
+        dv_glow(fb, 9.0f, (float)y + (float)RAIL_H * 0.5f, 22.0f, DV_C_LIME, 0.25f);
     }
 
     /* the picture: the machine's own, the whole middle of the screen */
