@@ -278,24 +278,37 @@ static void render(float *out, unsigned n)
     shown_spring = v.spring;
 }
 
-/* the sixteen steps as lamps: the lower row NOTE 1, the upper row NOTE 2, white for an accent, a
- * frame on the playing step, greyed past LENGTH. The playing lamp rides the spring, so you see the
- * note stretch. */
+/* the picture: a string across the screen with the sixteen steps as beads on it; NOTE 1 beads ride low,
+   NOTE 2 high, accents white. Each note plucks the string: it bends with the spring (STRETCH, SPEED,
+   DAMP), and two ghost strings trail its swing. Past LENGTH the string is slack and dim. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int col = w / NSTEP, lamp = col - 4, row = h / 2;
-    for (int i = 0; i < NSTEP; i++) {
-        int cx = x + i * col + 2, s = values[S_STEP + i], live = i < values[LENGTH];
-        int now = s16 < 16u && running && i == step_now;
-        int lift = now ? (int)(dv_clampf(shown_spring * k.stretch * 0.5f, -8.0f, 8.0f)) : 0;
-        for (int r = 0; r < 2; r++) {
-            int on = s & (r ? NOTE2 : NOTE1), ly = y + (r ? 4 : row + 4) - (on ? lift : 0);
-            uint16_t c = !live ? DV_C_LINE : on ? ((s & ACCENT) || now ? DV_C_TEXT : DV_C_LIME) : DV_C_LINE;
-            if (on) dv_rrect(fb, cx, ly, lamp, row - 10, 3, c);
-            else dv_rframe(fb, cx, ly, lamp, row - 10, 3, c, DV_C_PANEL);
+    float cy = (float)y + (float)h * 0.5f, sp = dv_clampf(shown_spring * k.stretch * 0.25f, -1.6f, 1.6f), t = dv_ui_time();
+    int len = values[LENGTH], now_i = s16 < 16u && running ? step_now : -1;
+    float col = (float)w / (float)NSTEP;
+    for (int g = 2; g >= 0; g--) {                         /* the string and its ghosts */
+        float amp = sp * (g == 0 ? 26.0f : g == 1 ? -14.0f : 7.0f), px = (float)x, py = cy;
+        for (int i = 1; i <= 36; i++) {
+            float f = (float)i / 36.0f, xx = (float)x + f * (float)w;
+            float yy = cy + amp * dv_sin(f * 0.5f) + dv_sin(f * 2.0f + t * 0.15f) * 1.2f;
+            if (g == 0) dv_line(fb, px, py, xx, yy, 1.5f, f * (float)NSTEP > (float)len ? DV_C_LINE : DV_C_DEEP);
+            else dv_line_glow(fb, px, py, xx, yy, 1.0f, DV_C_K2, 0.25f / (float)g);
+            px = xx; py = yy;
         }
-        if (now) dv_rrect(fb, cx, y + h - 3, lamp, 2, 1, DV_C_TEXT);
-        else if ((i & 3) == 0) dv_fill(fb, cx + lamp / 2, y + h - 3, 1, 2, DV_C_LINE);   /* the beats */
+    }
+    for (int i = 0; i < NSTEP; i++) {
+        float f = ((float)i + 0.5f) / (float)NSTEP, bx = (float)x + f * (float)w;
+        float by = cy + sp * 26.0f * dv_sin(f * 0.5f);
+        int s = values[S_STEP + i], live = i < len, now = i == now_i;
+        if (s & (NOTE1 | NOTE2)) {
+            float lift = (s & NOTE2) ? -22.0f : 22.0f;
+            uint16_t c = !live ? DV_C_LINE : (s & ACCENT) ? DV_C_TEXT : (s & NOTE2) ? DV_C_K2 : DV_C_LIME;
+            dv_line(fb, bx, by, bx, by + lift, 1.0f, DV_C_LINE);
+            if (now) dv_glow(fb, bx, by + lift, 16.0f, c, 1.0f);
+            dv_disc(fb, bx, by + lift, now ? 5.0f : 3.5f, now ? DV_C_TEXT : c);
+        }
+        dv_disc(fb, bx, by, now ? 2.5f : 1.3f, now ? DV_C_TEXT : live ? DV_C_DIM : DV_C_LINE);
+        (void)col;
     }
 }
 

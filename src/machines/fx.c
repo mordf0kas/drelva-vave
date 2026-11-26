@@ -81,13 +81,28 @@ static void render(float *out, unsigned n)
     shown_rise = v.rise;
 }
 
+/* the picture: the riser as sparks climbing, more and faster as it builds, piling into a glow at the top
+   that drops away on the one; the wind as streaks drifting across; a zap flashes the screen's edge */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int hh = (int)(shown_rise * (float)(h - 4));
-    dv_rrect(fb, x, y, w, h, 4, DV_C_BASE);
-    if (hh > 2) dv_rrect(fb, x + 4, y + h - hh, w - 8, hh, 3, dv_mix565(DV_C_DEEP, DV_C_TEXT, shown_rise));
-    dv_fill(fb, x + 4, y + h - 3, (int)(k.wind * 160.0f), 2, DV_C_DIM);
+    float t = dv_ui_time(), rise = dv_clampf(shown_rise, 0.0f, 1.0f), zap = dv_clampf(v.zap_env, 0.0f, 1.0f);
+    int sparks = 10 + (int)(rise * 40.0f);
+    for (int i = 0; i < sparks; i++) {
+        float speed = 0.15f + 0.5f * rise + 0.2f * dv_hash((uint32_t)i, 3u), u = t * speed + dv_hash((uint32_t)i, 5u);
+        u -= (float)(int)u;
+        float px = (float)x + dv_hash((uint32_t)i, 9u) * (float)w, py = (float)(y + h) - u * (float)h;
+        dv_glow(fb, px, py, 4.0f + rise * 4.0f, i & 1 ? DV_C_LIME : DV_C_K4, (0.55f + 0.6f * rise) * (1.0f - u * 0.5f));
+        dv_disc(fb, px, py, 0.9f, DV_C_TEXT);
+    }
+    dv_fill_glow(fb, x, y, w, 6, DV_C_K4, rise * 0.6f);
+    for (int s = 0; s < 6; s++) {                            /* the wind */
+        float u = t * (0.05f + 0.02f * (float)s) * (0.3f + k.wind * 3.0f) + dv_hash((uint32_t)s, 11u);
+        u -= (float)(int)u;
+        float py = (float)y + (0.2f + 0.12f * (float)s) * (float)h, px = (float)x + u * (float)w;
+        dv_line_glow(fb, px - 30.0f, py, px, py, 1.5f, DV_C_K2, 0.35f + k.wind * 0.8f);
+    }
+    if (zap > 0.05f) { dv_fill_glow(fb, x, y, 3, h, DV_C_TEXT, zap); dv_fill_glow(fb, x + w - 3, y, 3, h, DV_C_TEXT, zap); }
 }
 
 const dv_machine_t DV_FX = {

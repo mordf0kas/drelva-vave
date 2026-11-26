@@ -163,21 +163,30 @@ static void render(float *out, unsigned n)
     flash = (uint16_t)(flash > n ? flash - n : 0u);
 }
 
-/* the chord as four bars by interval, the bar of the progression, the rhythm as 16 steps */
+/* the picture: the chord as four beams of light standing where its notes are (the root left, the rest by
+   their interval), burning white on each stab and fading; the progression's bars across the top, the
+   sixteen steps along the bottom with the one playing lit */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    (void)w;
-    uint16_t lit = flash ? DV_C_TEXT : DV_C_LIME;
+    float lit = (float)flash * (1.0f / 5000.0f), cy = (float)y + (float)h * 0.45f;
+    int last_x = -1, last_y = 0;
     for (int o = 0; o < 4; o++) {
-        int bh = 10 + CHORDS[values[CHORD]][o] * (h - 12) / 19;
-        dv_rrect(fb, x + o * 14, y + h - bh, 10, bh, 3, o == 0 ? lit : DV_C_DEEP);
+        int tone = CHORDS[values[CHORD]][o], bx = x + 22 + tone * (w - 44) / 19;
+        float bh = (float)h * (0.25f + 0.5f * lit) + (float)(3 - o) * 3.0f;
+        dv_fill_glow(fb, bx - 6, (int)(cy - bh * 0.5f), 12, (int)bh, o == 0 ? DV_C_LIME : DV_C_K2, 0.08f + lit * 0.35f);
+        dv_line(fb, (float)bx, cy - bh * 0.5f, (float)bx, cy + bh * 0.5f, 2.0f, dv_mix565(o == 0 ? DV_C_LIME : DV_C_K2, DV_C_TEXT, lit));
+        dv_glow(fb, (float)bx, cy, 14.0f + lit * 14.0f, o == 0 ? DV_C_LIME : DV_C_K2, 0.3f + lit);
+        int ny = (int)cy - tone * 2;
+        if (last_x >= 0) dv_line_glow(fb, (float)last_x, (float)last_y, (float)bx, (float)ny, 1.0f, DV_C_DIM, 0.5f);
+        last_x = bx; last_y = ny;
     }
     for (int b = 0; b < NBAR; b++)
-        dv_rrect(fb, x + 70 + b * 34, y, 30, 5, 2, b == bar && s16 < 16u ? DV_C_LIME : DV_C_LINE);
+        dv_fill(fb, x + w - 4 - (NBAR - b) * 18, y + 2, 14, 3, b == bar && s16 < 16u ? DV_C_LIME : DV_C_LINE);
     for (int i = 0; i < 16; i++) {
+        float px = (float)x + 14.0f + (float)i * (float)(w - 28) / 15.0f, py = (float)(y + h - 8);
         int on = values[S_STEP + i] != 0, now = i == (int)s16;
-        int bx = x + 70 + i * 8 + (i / 4) * 2;
-        dv_rrect(fb, bx, y + 16, 6, on ? h - 16 : 6, 2, now ? DV_C_TEXT : on ? DV_C_LIME : DV_C_LINE);
+        if (now && on) dv_glow(fb, px, py, 10.0f, DV_C_LIME, 0.9f);
+        dv_disc(fb, px, py, on ? 2.6f : 1.2f, now ? DV_C_TEXT : on ? DV_C_LIME : DV_C_LINE);
     }
 }
 

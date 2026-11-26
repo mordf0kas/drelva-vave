@@ -347,41 +347,50 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
     }
 }
 
-/* the mixer at a glance: six track meters and the stereo output; on GLUE a ninth bar hangs from
-   the top, the gain reduction (12 dB full height) */
+/* the picture. On the LFO pages: the four LFOs as four lanes of light, each a bead swinging with its LFO
+   (in its knob's colour, the one on this page bright, one with no target dark). Elsewhere: the mix as a
+   sun, as big and bright as the output; the four tracks as four arcs round it in their colours, as long
+   as they are loud; on GLUE a dark arc inside eats the sun as far as the compressor pulls down. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
     int page = dv_machine_page(&DV_MASTER);
-    if (page >= PAGE_LFO1) {                     /* the four LFOs as they move; the one on this page in lime */
+    if (page >= PAGE_LFO1) {
         for (unsigned i = 0; i < 4u; i++) {
-            int cy = y + 6 + (int)i * (h - 8) / 4, row = (h - 8) / 4 - 2;
-            int on = values[LFO1 + i * 4u + 3u] > 0 && values[LFO1 + i * 4u + 2u] > 0;
-            float o = dv_mod_lfo(i);
-            dv_rrect(fb, x, cy, w, row, 3, DV_C_BASE);
-            dv_fill(fb, x + w / 2, cy + 1, 1, row - 2, DV_C_LINE);
-            int px = x + w / 2 + (int)(o * (float)(w / 2 - 6));
-            uint16_t c = !on ? DV_C_LINE : page == PAGE_LFO1 + (int)i ? DV_C_LIME : DV_C_DEEP;
-            dv_rrect(fb, px - 3, cy + 1, 6, row - 2, 2, c);
+            float cy = (float)y + 18.0f + (float)i * (float)(h - 30) / 3.0f;
+            int on = values[LFO1 + i * 4u + 3u] > 0 && values[LFO1 + i * 4u + 2u] > 0, here = page == PAGE_LFO1 + (int)i;
+            float o = dv_mod_lfo(i), px = (float)x + (float)w * 0.5f + o * (float)(w / 2 - 12);
+            dv_fill(fb, x + 6, (int)cy, w - 12, 1, here ? DV_C_DIM : DV_C_LINE);
+            dv_fill(fb, x + w / 2, (int)cy - 4, 1, 9, DV_C_LINE);
+            if (!on) { dv_disc(fb, px, cy, 2.0f, DV_C_LINE); continue; }
+            dv_line_glow(fb, (float)x + (float)w * 0.5f, cy, px, cy, 2.0f, DV_KNOB_C[i], here ? 0.9f : 0.4f);
+            dv_glow(fb, px, cy, here ? 14.0f : 9.0f, DV_KNOB_C[i], here ? 1.0f : 0.6f);
+            dv_disc(fb, px, cy, here ? 3.5f : 2.5f, DV_C_TEXT);
         }
         return;
     }
-    int glue_page = page == 5;
-    unsigned bars = DV_LIVE + 2u + (glue_page ? 1u : 0u);   /* tracks 1-4, L R, gain reduction */
-    int slot = w / (int)bars;
-    for (unsigned b = 0; b < bars; b++) {
-        unsigned t = b < DV_LIVE ? b : b - DV_LIVE + DV_TRACKS;   /* a track, or DV_TRACKS + channel */
-        int bx = x + (int)b * slot + (b >= DV_LIVE ? 6 : 0), bw = slot - 8;
-        if (t == DV_TRACKS + 2u) {
-            int gh = (int)(dv_clampf(glue_gr_db * (1.0f / 12.0f), 0.0f, 1.0f) * (float)(h - 4));
-            dv_rrect(fb, bx, y, bw, h, 3, DV_C_BASE);
-            if (gh > 2) dv_rrect(fb, bx, y, bw, gh, 3, DV_C_TEXT);
-            continue;
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f;
+    float out = dv_clampf((dv_meter_out(0) + dv_meter_out(1)) * 0.6f, 0.0f, 1.0f);
+    dv_glow(fb, cx, cy, 26.0f + out * 30.0f, DV_C_LIME, 0.3f + out * 0.9f);
+    dv_disc(fb, cx, cy, 8.0f + out * 10.0f, dv_mix565(DV_C_DEEP, DV_C_TEXT, out));
+    if (page == 5) {
+        float gr = dv_clampf(glue_gr_db * (1.0f / 12.0f), 0.0f, 1.0f);
+        if (gr > 0.01f) dv_arc(fb, cx, cy, 22.0f, 6.0f, 0.0f, gr, DV_C_BASE);
+        dv_arc(fb, cx, cy, 28.0f, 1.0f, 0.0f, gr > 0.01f ? gr : 0.001f, DV_C_TEXT);
+    }
+    for (unsigned t = 0; t < DV_LIVE; t++) {
+        float a0 = (float)t * 0.25f + 0.02f, level = dv_clampf(dv_meter(t) * 1.3f, 0.0f, 1.0f);
+        dv_arc(fb, cx, cy, 52.0f, 2.0f, a0, a0 + 0.21f, DV_C_PANEL);
+        if (level > 0.01f) {
+            dv_arc(fb, cx, cy, 52.0f, 5.0f, a0, a0 + 0.21f * level, DV_KNOB_C[t]);
+            float e = a0 + 0.21f * level;
+            dv_glow(fb, cx + 52.0f * dv_sin(e), cy - 52.0f * dv_sin(e + 0.25f), 10.0f, DV_KNOB_C[t], 0.8f);
         }
-        float level = t < DV_TRACKS ? dv_meter(t) : dv_meter_out(t - DV_TRACKS);
-        int bh = (int)(dv_clampf(level * 1.2f, 0.0f, 1.0f) * (float)(h - 4));
-        dv_rrect(fb, bx, y, bw, h, 3, DV_C_BASE);
-        if (bh > 2) dv_rrect(fb, bx, y + h - bh, bw, bh, 3, level > 0.83f ? DV_C_TEXT : t < DV_TRACKS ? DV_C_DEEP : DV_C_LIME);
+    }
+    for (unsigned c = 0; c < 2u; c++) {                     /* left and right, the outer edge */
+        float level = dv_clampf(dv_meter_out(c) * 1.2f, 0.0f, 1.0f), mid = c ? 0.75f : 0.25f;
+        dv_arc(fb, cx, cy, 64.0f, 1.0f, mid - 0.12f, mid + 0.12f, DV_C_LINE);
+        if (level > 0.01f) dv_arc(fb, cx, cy, 64.0f, 3.0f, mid - 0.12f * level, mid + 0.12f * level, level > 0.83f ? DV_C_TEXT : DV_C_LIME);
     }
 }
 

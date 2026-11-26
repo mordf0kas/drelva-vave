@@ -90,14 +90,30 @@ static void render(float *out, unsigned n)
     }
 }
 
+/* the picture: four tines, one per note of the chord, ringing: each sways as it sounds and settles as it
+   dies; the comping pattern runs along the bottom, the chord of the progression at the top */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / NSTEP;
-    for (int i = 0; i < NSTEP; i++)
-        dv_rrect(fb, x + i * cell, y + h / 2 - 6, cell - 2, 12, 2,
-                 comp[i] ? (lit && (i + 1) % NSTEP == at ? DV_C_TEXT : DV_C_LIME) : DV_C_BASE);
-    for (int i = 0; i < 4; i++) dv_fill(fb, x + chord_at * w / 4, y + 4 + i * 4, w / 4 - 4, 2, DV_C_DEEP);
+    float t = dv_ui_time(), ring = dv_clampf(v.tine_env * 1.5f, 0.0f, 1.0f), e = dv_clampf(v.env, 0.0f, 1.0f);
+    for (int i = 0; i < 4; i++) {
+        float bx = (float)x + (float)w * (0.2f + 0.2f * (float)i), top = (float)y + 16.0f + (float)i * 6.0f, bot = (float)(y + h - 22);
+        float sway = ring * 10.0f * dv_sin(t * (1.7f + 0.3f * (float)i)), lx = bx, ly = top;
+        for (int k2 = 1; k2 <= 12; k2++) {
+            float u = (float)k2 / 12.0f, px = bx + sway * u * u, py = top + u * (bot - top);
+            dv_line_glow(fb, lx, ly, px, py, 2.0f, i ? DV_C_K2 : DV_C_LIME, 0.3f + 0.6f * e);
+            lx = px; ly = py;
+        }
+        dv_glow(fb, lx, ly, 8.0f + ring * 8.0f, DV_C_TEXT, 0.2f + ring * 0.8f);
+    }
+    float cell = (float)w / (float)NSTEP;
+    for (int i = 0; i < NSTEP; i++) {
+        float px = (float)x + ((float)i + 0.5f) * cell;
+        int now = comp[i] && lit && (i + 1) % NSTEP == at;
+        dv_disc(fb, px, (float)(y + h - 8), comp[i] ? 2.2f : 0.8f, now ? DV_C_TEXT : comp[i] ? DV_C_LIME : DV_C_LINE);
+    }
+    for (int c = 0; c < 4; c++)
+        dv_disc(fb, (float)x + (float)w * (0.35f + 0.1f * (float)c), (float)y + 6.0f, c == chord_at ? 3.0f : 1.5f, c == chord_at ? DV_C_TEXT : DV_C_LINE);
 }
 
 const dv_machine_t DV_KEYS = {

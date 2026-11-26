@@ -129,23 +129,35 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the line over its four bars: a bar per note (its height the pitch), a slide drawn as a ramp; the
-   step playing in white; under it, the filter breathing */
+/* the picture: the Reese itself, two waves a hair apart drawn over each other, so their interference
+   rolls across the screen as they beat; the wub (RATE, MOVE) swells and squeezes them. Its half-time line
+   glows along the bottom as a path of notes, the one playing white, a slide a ramp. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / NSTEP, base = y + h - 12;
+    float t = dv_ui_time(), wub = 0.5f + 0.5f * dv_sin(v.lfo), cy = (float)y + (float)h * 0.38f;
+    float amp = 8.0f + wub * 26.0f;
+    for (int wv = 0; wv < 2; wv++) {
+        float f = wv ? 3.0f : 3.18f, ph = t * (wv ? 0.11f : 0.13f), lx = 0.0f, ly = 0.0f;
+        for (int i = 0; i <= 60; i++) {
+            float u = (float)i / 60.0f, px = (float)x + u * (float)w;
+            float py = cy + amp * dv_sin(u * f + ph) * (0.6f + 0.4f * dv_sin(u * 0.5f));
+            if (i) dv_line_glow(fb, lx, ly, px, py, 1.5f, wv ? DV_C_K2 : DV_C_LIME, 0.55f);
+            lx = px; ly = py;
+        }
+    }
+    float cell = (float)w / (float)NSTEP, base = (float)(y + h - 8), lx = -1.0f, ly = 0.0f;
     int8_t last = 0;
     for (int i = 0; i < NSTEP; i++) {
         int8_t n = line_note[i];
         if (n != -128) last = n;
-        int hgt = 6 + (last + 6) * (h - 22) / 20;
-        uint16_t c = i == at - 1 || (at == 0 && i == NSTEP - 1) ? DV_C_TEXT : n != -128 ? DV_C_LIME : DV_C_DEEP;
-        dv_fill(fb, x + i * cell, base - hgt, cell - 1, 3, c);
-        if (n != -128 && line_slide[i]) dv_fill(fb, x + i * cell, base - hgt + 3, 1, 4, DV_C_TEXT);
+        float px = (float)x + ((float)i + 0.5f) * cell, py = base - (float)(last + 6) * 1.6f;
+        int now = i == at - 1 || (at == 0 && i == NSTEP - 1);
+        if (lx >= 0.0f) dv_line(fb, lx, ly, px, py, 1.2f, n != -128 && line_slide[i] ? DV_C_TEXT : DV_C_DEEP);
+        if (n != -128) dv_disc(fb, px, py, now ? 3.0f : 1.8f, now ? DV_C_TEXT : DV_C_LIME);
+        if (now) dv_glow(fb, px, py, 10.0f, DV_C_LIME, 0.9f);
+        lx = px; ly = py;
     }
-    int wv = (int)((0.5f + 0.5f * dv_sin(v.lfo)) * (float)(w - 8));
-    dv_fill(fb, x, y + h - 5, wv, 2, DV_C_FAINT);
 }
 
 const dv_machine_t DV_REESE = {

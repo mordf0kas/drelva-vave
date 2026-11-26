@@ -203,28 +203,40 @@ static void render(float *out, unsigned n)
     shown_open = open;
 }
 
-/* the line as a contour: a slot per column, the note's height, tied slots drawn as a flat run and a rest
-   as a gap; the slot playing lit, and under it the filter's opening as a thin bar */
+/* the picture: an eclipse. A dark disc hides a lime corona that flares as the filter opens (rays flicker
+   round its rim); the SHADOW is a second dark body crossing it as the band wanders. The line orbits
+   outside: sixteen slots on a ring, a note as a point lifted by its pitch, a tied run as an arc, the slot
+   playing white. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int col = w / NSLOT, mid = y + (h - 10) / 2 + 6;
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    float open = dv_clampf(shown_open * 1.6f, 0.0f, 1.0f), wander = 0.5f + 0.5f * dv_sin(dv_song_cycle(48u) + 0.25f);
+    dv_glow(fb, cx, cy, 44.0f + open * 16.0f, DV_C_LIME, 0.35f + open * 0.8f);
+    for (int r = 0; r < 28; r++) {                           /* the corona's rays */
+        float a = (float)r / 28.0f + t * 0.003f, len = 6.0f + (8.0f + open * 16.0f) * dv_hash((uint32_t)r, (uint32_t)(t * 8.0f));
+        float sa = dv_sin(a), ca = dv_sin(a + 0.25f);
+        dv_line_glow(fb, cx + 30.0f * sa, cy - 30.0f * ca, cx + (30.0f + len) * sa, cy - (30.0f + len) * ca, 1.0f, DV_C_LIME, 0.25f + open * 0.4f);
+    }
+    dv_disc(fb, cx, cy, 30.0f, DV_C_BASE);
+    dv_arc(fb, cx, cy, 30.0f, 1.0f, 0.0f, 1.0f, dv_mix565(DV_C_DEEP, DV_C_TEXT, open));
+    float sx = cx + (wander - 0.5f) * 44.0f, sy = cy + 10.0f * dv_sin(dv_song_cycle(48u));
+    dv_disc(fb, sx, sy, 16.0f + (float)values[SHADOW] * 0.08f, DV_C_BASE);   /* the shadow body */
+    dv_arc(fb, sx, sy, 16.0f + (float)values[SHADOW] * 0.08f, 1.0f, 0.0f, 1.0f, DV_C_K3);
     int8_t note = 0;
     int sounding = 0;
     for (int i = 0; i < NSLOT; i++) {
         int kind = slot_kind[i], now = s16 < 16u && i == step_now;
         if (kind == NEW) { note = slot_note[i]; sounding = 1; }
         if (kind == REST) sounding = 0;
-        int cy = mid - note * 2, cx = x + i * col;
-        if (sounding) {
-            dv_fill(fb, cx, cy - 1, col, 3, now ? DV_C_TEXT : DV_C_DEEP);
-            if (kind == NEW) dv_disc(fb, (float)cx + 2.5f, (float)cy, now ? 3.5f : 2.5f, now ? DV_C_TEXT : DV_C_LIME);
-        } else if ((i & 3) == 0) {
-            dv_fill(fb, cx, mid, 2, 1, DV_C_LINE);
+        float a0 = (float)i / (float)NSLOT, r = 58.0f + (float)note * 0.8f;
+        if (sounding) dv_arc(fb, cx, cy, r, now ? 3.0f : 2.0f, a0, a0 + 1.0f / (float)NSLOT, now ? DV_C_TEXT : DV_C_DEEP);
+        else dv_disc(fb, cx + 58.0f * dv_sin(a0), cy - 58.0f * dv_sin(a0 + 0.25f), 0.8f, DV_C_LINE);
+        if (kind == NEW) {
+            float px = cx + r * dv_sin(a0), py = cy - r * dv_sin(a0 + 0.25f);
+            if (now) dv_glow(fb, px, py, 12.0f, DV_C_LIME, 1.0f);
+            dv_disc(fb, px, py, now ? 3.5f : 2.5f, now ? DV_C_TEXT : DV_C_LIME);
         }
     }
-    int bar = (int)(shown_open * (float)w);
-    dv_fill(fb, x, y + h - 3, w, 1, DV_C_LINE);
-    if (bar > 1) dv_fill(fb, x, y + h - 3, bar, 2, DV_C_LIME);
 }
 
 const dv_machine_t DV_UMBRA = {

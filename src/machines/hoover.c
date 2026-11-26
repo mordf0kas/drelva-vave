@@ -91,15 +91,27 @@ static void render(float *out, unsigned n)
     }
 }
 
+/* the picture: a vortex, three arms of light turning round the middle, flung out and brightened by each
+   stab and bent by BEND; the riff rings it, a point per step of its two bars, the stab playing white */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / NSTEP;
-    for (int i = 0; i < NSTEP; i++)
-        if (riff[i] != -128) {
-            int hh = 8 + (riff[i] + 2) * (h - 14) / 12;
-            dv_rrect(fb, x + i * cell, y + h - hh, cell * 2 - 2, hh, 2, lit && (i + 1) % NSTEP == at ? DV_C_TEXT : DV_C_LIME);
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    float hit = dv_clampf(v.env * 1.4f, 0.0f, 1.0f), bend = (float)values[BEND] * 0.004f;
+    for (int arm = 0; arm < 3; arm++)
+        for (int p = 0; p < 16; p++) {
+            float f = (float)p / 16.0f, a = (float)arm / 3.0f + f * (0.6f + bend) - t * 0.08f, r = 6.0f + f * (40.0f + hit * 16.0f);
+            float px = cx + r * dv_sin(a), py = cy - r * dv_sin(a + 0.25f);
+            dv_glow(fb, px, py, 5.0f + f * 5.0f, arm ? DV_C_K3 : DV_C_LIME, (0.55f + hit * 0.7f) * (1.0f - f * 0.5f));
+            if (!(p & 3)) dv_disc(fb, px, py, 1.2f, DV_C_TEXT);
         }
+    for (int i = 0; i < NSTEP; i++) {
+        float a = (float)i / (float)NSTEP, px = cx + 64.0f * dv_sin(a), py = cy - 64.0f * dv_sin(a + 0.25f);
+        int on = riff[i] != -128, now = on && lit && (i + 1) % NSTEP == at;
+        if (now) dv_glow(fb, px, py, 12.0f, DV_C_LIME, 1.0f);
+        dv_disc(fb, px, py, on ? 2.5f : 0.8f, now ? DV_C_TEXT : on ? DV_C_LIME : DV_C_LINE);
+    }
+    dv_glow(fb, cx, cy, 10.0f + hit * 10.0f, DV_C_TEXT, 0.3f + hit * 0.6f);
 }
 
 const dv_machine_t DV_HOOVER = {

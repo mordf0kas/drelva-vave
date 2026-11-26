@@ -276,25 +276,33 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the stages: a bar per stage, its height the pitch, lit while it plays, hollow for REST; a dot per
- * pulse below; and the last notes as fading ticks along the top (the echo) */
+/* the picture: the stages as rays from the middle, as long as their pitch, the stage playing bright (a
+   rest: a dim ray); every note fires a spark that drifts outward along a spiral with its echoes, so the
+   last notes trail away like the delay */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int col = w / NSTAGE, editing = dv_machine_page(&DV_BLEEPS) == PAGE_STEP;
-    for (int i = 0; i < NSTAGE; i++) {
-        int cx = x + i * col + 2, live = i < values[STAGES];
-        int now = s16 < 16u && running && i == stage_now;
-        int bar = 6 + (values[S_PITCH + i] + 12) * (h - 22) / 31;
-        int mode = values[S_GATE + i];
-        if (editing && i == values[STEP] - 1) dv_rframe(fb, cx - 2, y - 2, col - 1, h + 3, 4, DV_C_LIME, DV_C_PANEL);
-        if (mode == REST) dv_rframe(fb, cx, y + h - 10 - bar, col - 8, bar, 2, live ? DV_C_LINE : DV_C_PANEL, DV_C_PANEL);
-        else dv_rrect(fb, cx, y + h - 10 - bar, col - 8, bar, 2, !live ? DV_C_LINE : now ? DV_C_TEXT
-                      : values[S_ACC + i] ? DV_C_LIME : DV_C_DEEP);
-        for (int p = 0; p < values[S_LEN + i] && p < 8; p++)
-            dv_fill(fb, cx + p * 3, y + h - 5, 2, 2, now && p == pulse_now ? DV_C_TEXT : live ? DV_C_DIM : DV_C_LINE);
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    int stages = values[STAGES], live_stage = s16 < 16u && running ? stage_now : -1;
+    for (int i = 0; i < stages; i++) {
+        float a = (float)i / (float)stages + t * 0.01f, sa = dv_sin(a), ca = dv_sin(a + 0.25f);
+        float len = 16.0f + (float)(values[S_PITCH + i] + 12) * 1.35f;
+        int rest = values[S_GATE + i] == REST, now = i == live_stage;
+        uint16_t c = rest ? DV_C_LINE : now ? DV_C_TEXT : values[S_ACC + i] ? DV_C_LIME : DV_C_DEEP;
+        dv_line(fb, cx + 8.0f * sa, cy - 8.0f * ca, cx + len * sa, cy - len * ca, now ? 3.0f : 2.0f, c);
+        for (int p = 0; p < values[S_LEN + i]; p++)        /* its pulses as beads on the ray */
+            dv_disc(fb, cx + (len + 4.0f + (float)p * 3.0f) * sa, cy - (len + 4.0f + (float)p * 3.0f) * ca, 1.2f,
+                    now && p == pulse_now ? DV_C_TEXT : DV_C_LINE);
+        if (now) dv_glow(fb, cx + len * sa, cy - len * ca, 12.0f, DV_C_LIME, 0.9f);
     }
-    for (int i = 0; i < 32; i++)
-        if (shown[i] > 0.05f) dv_fill(fb, x + w - 4 - i * 6, y, 3, 2, dv_mix565(DV_C_PANEL, DV_C_LIME, shown[i]));
+    for (int i = 0; i < 32; i++) {                         /* the sparks and their echoes */
+        float e = shown[i];
+        if (e < 0.04f) continue;
+        float a = (float)i * 0.071f - t * 0.05f, r = 20.0f + (float)i * 2.6f;
+        float px = cx + r * dv_sin(a), py = cy - r * 0.62f * dv_sin(a + 0.25f);
+        dv_glow(fb, px, py, 6.0f + e * 6.0f, i ? DV_C_K2 : DV_C_TEXT, e);
+        dv_disc(fb, px, py, 1.0f + e * 1.5f, DV_C_TEXT);
+    }
+    dv_glow(fb, cx, cy, 10.0f, DV_C_LIME, 0.3f + shown[0] * 0.6f);
 }
 
 const dv_machine_t DV_BLEEPS = {

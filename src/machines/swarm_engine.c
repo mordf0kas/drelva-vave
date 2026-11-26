@@ -303,27 +303,35 @@ static void render(float *out, unsigned n)
     for (int a = 0; a < 4; a++) shown_gain[a] = v.gain[a];
 }
 
-/* one ring per voice: its four dots are the oscillators' phases (the swarm drifting apart or
- * locking), its brightness the voice's breath, its size the pulse; the sixteen steps underneath */
+/* the picture: the swarm itself. Each of the four voices is a flock of oscillators circling the middle
+   on its own tilted orbit, the orbit breathing with the voice's level; every pulse throws the flocks
+   out and lights them. The sixteen steps ring the swarm, the bent ones (DRIFT) dimmer, the one playing
+   white. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int rings = h - 12;
+    const uint16_t col[4] = {DV_C_LIME, DV_C_K2, DV_C_K3, DV_C_TEXT};
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f - 4.0f, t = dv_ui_time();
+    float pulse = dv_clampf(shown_env * k.pulse * 1.5f, 0.0f, 1.0f);
     for (int a = 0; a < 4; a++) {
-        float cx = (float)x + (float)w * (0.125f + 0.25f * (float)a), cy = (float)y + (float)rings * 0.5f;
-        float r = (float)rings * 0.5f - 6.0f + shown_env * k.pulse * 4.0f;
-        float g = dv_clampf(shown_gain[a], 0.0f, 1.0f);
-        dv_arc(fb, cx, cy, r, 2.0f, 0.0f, 1.0f, dv_mix565(DV_C_LINE, DV_C_DEEP, g));
+        float g = dv_clampf(shown_gain[a], 0.0f, 1.0f), tilt = (float)a * 0.125f + t * 0.004f;
+        float rx = 34.0f + (float)a * 15.0f + pulse * 12.0f, ry = rx * (0.36f + 0.1f * (float)a);
         for (int o = 0; o < 4; o++) {
-            float t = (float)phase[a][o] * (1.0f / 4294967296.0f);
-            dv_disc(fb, cx + r * dv_sin(t), cy - r * dv_sin(t + 0.25f), o == 0 ? 3.5f : 2.5f,
-                    dv_mix565(DV_C_LINE, o == 0 ? DV_C_TEXT : DV_C_LIME, 0.35f + 0.65f * g));
+            float ph = (float)phase[a][o] * (1.0f / 4294967296.0f);
+            for (int tr = 0; tr < 4; tr++) {                /* each oscillator with a short trail */
+                float q = ph - (float)tr * 0.02f;
+                float ex = rx * dv_sin(q), ey = ry * dv_sin(q + 0.25f);
+                float px = cx + ex * dv_sin(tilt + 0.25f) - ey * dv_sin(tilt), py = cy + ex * dv_sin(tilt) + ey * dv_sin(tilt + 0.25f);
+                if (!tr) { dv_glow(fb, px, py, 10.0f + pulse * 8.0f, col[a], (0.35f + 0.7f * g) * (0.6f + pulse)); dv_disc(fb, px, py, 2.2f, DV_C_TEXT); }
+                else dv_disc(fb, px, py, 2.0f - (float)tr * 0.35f, dv_mix565(DV_C_BASE, col[a], (0.5f - (float)tr * 0.12f) * (0.4f + g)));
+            }
         }
     }
-    int col = w / NSTEP;
+    dv_glow(fb, cx, cy, 12.0f + pulse * 16.0f, DV_C_LIME, 0.2f + pulse * 0.8f);
     for (int i = 0; i < NSTEP; i++) {
+        float f = ((float)i + 0.5f) / (float)NSTEP, px = (float)x + 8.0f + f * (float)(w - 16), py = (float)(y + h - 6);
         int on = (mutated >> i) & 1, set = values[S_STEP + i] != 0, now = s16 < 16u && playing_steps && i == step_now;
-        uint16_t c = now ? DV_C_TEXT : on ? (set ? DV_C_LIME : DV_C_DEEP) : set ? DV_C_DIM : DV_C_LINE;
-        dv_rrect(fb, x + i * col + 2, y + h - 6, col - 4, 4, 1, c);
+        if (now && on) dv_glow(fb, px, py, 9.0f, DV_C_LIME, 1.0f);
+        dv_disc(fb, px, py, on ? 2.4f : 1.2f, now ? DV_C_TEXT : on ? (set ? DV_C_LIME : DV_C_DEEP) : set ? DV_C_DIM : DV_C_LINE);
     }
 }
 

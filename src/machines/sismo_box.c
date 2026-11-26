@@ -192,26 +192,38 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* 16 steps grouped by beat: bar height = groove level, a dot marks each kick */
+/* the picture: a seismograph line across the screen, shaking with the rumble; the groove as sixteen
+   spokes around a core, each as long as its step's rumble is strong (the kicks as dots on the inner
+   ring); the step playing lights its spoke, and every kick swells the core and sends a shock ring out */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s)
 {
-    int bw = (w - 3 * 8) / 16, top = h - 12;
-    float pos = s < 16u ? (float)s + dv_step_phase() : -9.0f, kick = s < 16u ? dv_clampf(v.kick_env, 0.0f, 1.0f) : 0.0f;
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    float kick = s < 16u ? dv_clampf(v.kick_env, 0.0f, 1.0f) : 0.0f;
+    float rumble = s < 16u ? dv_clampf(v.burst_env * 1.6f, 0.0f, 1.0f) : 0.0f;
+    float pos = s < 16u ? (float)s + dv_step_phase() : 0.0f, px = (float)x, py = cy;
+    for (int i = 1; i <= 48; i++) {
+        float f = (float)i / 48.0f, xx = (float)x + f * (float)w;
+        float n = dv_hash((uint32_t)i, (uint32_t)(t * 24.0f)) - 0.5f;
+        float yy = cy + n * rumble * 70.0f * dv_sin(f * 0.5f) + dv_sin(f * 3.0f + t * 0.2f) * 1.5f;
+        dv_line_glow(fb, px, py, xx, yy, 1.2f, DV_C_DEEP, 0.35f + rumble * 0.5f);
+        px = xx; py = yy;
+    }
     for (int i = 0; i < 16; i++) {
-        int bx = x + i * bw + (i / 4) * 8;
-        int now = i == (int)(s & 15u);
-        float behind = pos - (float)i;                                         /* steps since this bar played */
+        float a = (float)i / 16.0f, sa = dv_sin(a), ca = dv_sin(a + 0.25f);
+        float behind = pos - (float)i;
         if (behind < 0.0f) behind += 16.0f;
         float trail = s < 16u && behind < 3.0f ? 1.0f - behind / 3.0f : 0.0f;
-        int bh = 4 + LEVEL(i) * (top - 4) / 255;
-        if (now) bh += (int)(kick * (float)(top - bh) * 0.6f);                 /* the kick pushes it up */
-        uint16_t c = LEVEL(i) > 200 ? DV_C_LIME : DV_C_DEEP;
-        dv_rrect(fb, bx, y, bw - 3, top, 3, dv_mix565(DV_C_BASE, DV_C_LINE, trail * 0.6f));   /* the slot */
-        dv_rrect(fb, bx, y + top - bh, bw - 3, bh, 3, dv_mix565(c, DV_C_TEXT, now ? 1.0f : trail));
+        float r0 = 27.0f, r1 = r0 + 5.0f + (float)LEVEL(i) * (28.0f / 255.0f) + trail * 6.0f;
+        uint16_t c = dv_mix565(LEVEL(i) > 200 ? DV_C_LIME : DV_C_DEEP, DV_C_TEXT, trail);
+        dv_line(fb, cx + r0 * sa, cy - r0 * ca, cx + r1 * sa, cy - r1 * ca, 3.0f, c);
+        if (trail > 0.05f) dv_glow(fb, cx + r1 * sa, cy - r1 * ca, 10.0f, DV_C_LIME, trail * 0.9f);
         if (values[S_STEP + i] & KICK_BIT)
-            dv_disc(fb, (float)bx + (float)(bw - 3) * 0.5f, (float)(y + top) + 7.5f, 2.5f + (now ? kick * 1.5f : 0.0f),
-                    now ? DV_C_TEXT : DV_C_LIME);
+            dv_disc(fb, cx + 20.0f * sa, cy - 20.0f * ca, 2.0f, trail > 0.5f ? DV_C_TEXT : DV_C_LIME);
     }
+    if (kick > 0.03f)
+        dv_arc(fb, cx, cy, 22.0f + (1.0f - kick) * 44.0f, 2.0f, 0.0f, 1.0f, dv_mix565(DV_C_BASE, DV_C_LIME, kick));
+    dv_glow(fb, cx, cy, 14.0f + kick * 18.0f, DV_C_LIME, 0.25f + kick * 0.9f);
+    dv_disc(fb, cx, cy, 5.0f + kick * 5.0f, dv_mix565(DV_C_DEEP, DV_C_TEXT, kick));
 }
 
 static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};

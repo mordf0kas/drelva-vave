@@ -149,21 +149,29 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the three loops: a row of cells each (lit: a hit), the cell coming round framed; a lane flashes as it plays */
+/* the picture: the three loops as rings of bits turning in the dark, METAL outside (cyan), BREAK
+   (amber), DRONE inside (lime): each ring has as many cells as its loop is long, a set bit lit, and
+   it turns one cell each time its lane steps; a hit flashes the ring. FREEZE: the rings lock, white. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int row = h / NLANE;
+    const uint16_t col[NLANE] = {DV_C_K2, DV_C_K4, DV_C_LIME};
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f;
     for (int l = 0; l < NLANE; l++) {
-        int len = values[M_LEN + 4 * l], cell = (w - 4) / 16, cy = y + l * row + 2;
-        uint16_t r = reg[l];
+        int len = values[M_LEN + 4 * l];
+        float r = 60.0f - (float)l * 17.0f, turn = (float)pos[l] / (float)len, flash = hit[l] > 5 ? (float)(hit[l] - 5) * 0.33f : 0.0f;
+        uint16_t r16 = reg[l];
         for (int b = 0; b < len; b++) {
-            int cx = x + b * cell, on = (r >> (len - 1 - b)) & 1;
-            uint16_t c = on ? (hit[l] ? DV_C_TEXT : DV_C_LIME) : DV_C_LINE;
-            dv_rrect(fb, cx, cy, cell - 2, row - 5, 2, c);
+            int on = (r16 >> (len - 1 - b)) & 1;
+            float a0 = (float)b / (float)len - turn, a1 = a0 + 0.8f / (float)len;
+            if (a0 < 0.0f) { a0 += 1.0f; a1 += 1.0f; }
+            uint16_t c = on ? dv_mix565(col[l], DV_C_TEXT, freeze ? 0.8f : flash) : DV_C_PANEL;
+            dv_arc(fb, cx, cy, r, on ? 7.0f : 3.0f, a0, a1, c);
         }
-        if (freeze) dv_fill(fb, x + w - 3, cy, 2, row - 5, DV_C_TEXT);
+        if (flash > 0.05f) dv_glow(fb, cx + r * dv_sin(0.0f), cy - r, 16.0f, col[l], flash * 1.4f);   /* the head */
+        dv_disc(fb, cx, cy - r, 1.5f, DV_C_TEXT);
     }
+    dv_glow(fb, cx, cy, 16.0f, freeze ? DV_C_TEXT : DV_C_LIME, freeze ? 0.6f : 0.15f);
 }
 
 const dv_machine_t DV_FABRICA = {

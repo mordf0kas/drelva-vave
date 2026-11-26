@@ -133,6 +133,7 @@ float dv_ui_dt(void);                      /* seconds the last dv_ui_tick() cove
 float dv_ui_time(void);                    /* seconds of UI time, for slow motion in pictures */
 float dv_ease(float now, float target, float tau);   /* one UI step of a smooth follow, tau in s */
 float dv_meter(unsigned track);            /* recent peak of a track, 0..1 */
+float dv_level_of(const void *machine);    /* the eased level of the track holding a machine, 0..1 (pictures) */
 float dv_meter_out(unsigned channel);      /* recent peak of the mix, left / right */
 
 /* master effects (dv_fx.c): sends in, stereo mix in and out */

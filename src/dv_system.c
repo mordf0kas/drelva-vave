@@ -84,12 +84,10 @@ static char *put_number(char *p, unsigned n)
     return p;
 }
 
-/* what the instrument is doing right now, in four lines: the last is the audio load the
- * device measures (how much of each audio block the render takes; LATE counts blocks that
- * missed their deadline) */
+/* the picture: the four states, a lamp each (lit: on, following, measured clean), and under them the
+   clock's pulse, a line that beats with the tempo it runs at (or follows) */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    (void)s16; (void)h;
     static const char *const names[4] = {"CLOCK", "USB", "BLUETOOTH", "AUDIO"};
     const char *state[4];
     char load[40], *p = load;
@@ -99,7 +97,7 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
         if (load_peak >= 0) { p = put(p, "/"); p = put_number(p, (unsigned)load_peak); }
         p = put(p, "%  LATE "); p = put_number(p, load_late > 9999u ? 9999u : load_late);
     }
-    /* every other 2 s: where the time goes, the six tracks and the master (FX), in percent */
+    /* every other 2 s: where the time goes, the four tracks and the master (FX), in percent */
     if (dv_part_load(0) >= 0 && ((int)(dv_ui_time() * 0.5f) & 1)) {
         p = load;
         for (unsigned i = 0; i <= DV_LIVE; i++) {      /* tracks 1 to 4, then FX */
@@ -121,18 +119,28 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     }
     *q = 0;
     state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? clock : "INTERNAL, LISTENING";
-    /* full-speed USB carries at most 1023 bytes a millisecond: 8 channels fit at 16 bits
-       (720 B), at 24 bits only the 6 tracks do (810 B), so the mix is left out there */
     state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : "TRACKS 1-4";   /* Melodee's descriptor: 2 or 4 inputs */
     state[2] = bt_status ? bt_status : values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
     for (int i = 0; i < 4; i++) {
         int lit = i == 0 ? dv_clock_is_external() : i == 1 ? values[DV_SET_USB_AUDIO] : i == 2 ? (bt_status ? bt_connected : values[DV_SET_BLUETOOTH])
                 : load_cpu >= 0 && load_late == 0u;
         uint16_t ink = i == 3 && load_cpu >= 80 ? DV_C_LIME : DV_C_TEXT;
-        dv_disc(fb, (float)x + 4.0f, (float)(y + 6 + i * 14), 3.0f, lit ? DV_C_LIME : DV_C_LINE);
-        dv_text(fb, DV_FONT_SMALL, x + 14, y + i * 14, 0, names[i], DV_C_DIM);
-        dv_text(fb, DV_FONT_SMALL, x + w, y + i * 14, 2, state[i], ink);
+        float ly = (float)(y + 9 + i * 20);
+        if (lit) dv_glow(fb, (float)x + 5.0f, ly, 8.0f, DV_C_LIME, 0.8f);
+        dv_disc(fb, (float)x + 5.0f, ly, 3.0f, lit ? DV_C_LIME : DV_C_LINE);
+        dv_text(fb, DV_FONT_SMALL, x + 16, y + 2 + i * 20, 0, names[i], DV_C_DIM);
+        dv_text(fb, DV_FONT_SMALL, x + w, y + 2 + i * 20, 2, state[i], ink);
     }
+    /* the pulse: a line across with a heartbeat on each beat of the bar; the part of the bar played lit */
+    float pos = s16 < 16u ? ((float)s16 + dv_step_phase()) / 16.0f : -1.0f, base = (float)(y + h - 22), lx = (float)x, ly = base;
+    for (int i = 1; i <= 64; i++) {
+        float u = (float)i / 64.0f, b = u * 4.0f - (float)(int)(u * 4.0f);
+        float py = base - (b < 0.1f ? dv_sin(b * 5.0f) * 16.0f : 0.0f);
+        float px = (float)x + u * (float)w;
+        dv_line_glow(fb, lx, ly, px, py, 1.5f, u <= pos ? DV_C_LIME : DV_C_LINE, u <= pos ? 0.9f : 0.5f);
+        lx = px; ly = py;
+    }
+    if (pos >= 0.0f) dv_glow(fb, (float)x + pos * (float)w, base, 10.0f, DV_C_TEXT, 0.8f);
 }
 
 const dv_machine_t DV_SYSTEM = {

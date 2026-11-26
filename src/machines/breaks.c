@@ -224,29 +224,39 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the two bars: a cell per slice, its drums as a stack of dots (kick at the bottom); the slice playing
-   in white, and when it was chopped, a line from where it came */
+/* the picture: the two-bar break as two rows of slices, each a column of lights, one per drum (KICK at
+   the bottom in lime, SNARE cyan, the hats and ride violet, ACCENT a white cap). A scan line runs over
+   the slice playing; a chopped slice draws an arc back to where it was taken from. The drum and bar the
+   keys edit stay lit (amber). */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    int cell = w / 16, half = h / 2, edit = 1;   /* the keys edit on every page: always show what they edit */
+    const uint16_t col[6] = {DV_C_LIME, DV_C_K2, DV_C_DEEP, DV_C_K3, DV_C_K3, DV_C_K3};
+    float cell = (float)w / 16.0f, half = (float)h / 2.0f;
     for (int i = 0; i < NSLICE; i++) {
-        int cx = x + (i % 16) * cell, cy = y + (i / 16) * half;
+        float cx = (float)x + ((float)(i % 16) + 0.5f) * cell, base = (float)y + (float)(i / 16) * half + half - 10.0f;
         uint8_t s = PAT(i);
-        int now = i == playing_slice && dv_is_playing();
-        dv_rrect(fb, cx, cy, cell - 2, half - 3, 2, now ? DV_C_LINE : DV_C_BASE);
-        for (int d = 0; d < 6; d++)
+        int now = i == playing_slice && dv_is_playing(), bar = i / 16 == values[EBAR];
+        if (now) { dv_fill_glow(fb, (int)(cx - cell * 0.5f), (int)(base - half + 12.0f), (int)cell, (int)half - 4, DV_C_LIME, 0.18f);
+                   dv_glow(fb, cx, base, 14.0f, DV_C_LIME, 0.8f); }
+        for (int d = 0; d < 6; d++) {
+            float py = base - (float)d * 7.0f;
+            int lit = bar && d == values[INST];
             if (s & (1 << d)) {
-                int lit = edit && d == values[INST] && i / 16 == values[EBAR];
-                dv_fill(fb, cx + 3, cy + half - 7 - d * 3, cell - 8, 2,
-                        now || lit ? DV_C_TEXT : d < 2 ? DV_C_LIME : DV_C_DEEP);
+                if (now) dv_glow(fb, cx, py, 6.0f, col[d], 0.9f);
+                dv_disc(fb, cx, py, d < 2 ? 2.8f : 2.0f, now ? DV_C_TEXT : lit ? DV_C_K4 : col[d]);
+            } else {
+                dv_disc(fb, cx, py, 0.7f, lit ? DV_C_K4 : DV_C_PANEL);
             }
-        if (s & ACCENT) dv_fill(fb, cx + 3, cy + 2, cell - 8, 1, edit && values[INST] == 6 ? DV_C_TEXT : DV_C_DIM);
+        }
+        if (s & ACCENT) dv_fill(fb, (int)(cx - 3.0f), (int)(base - 46.0f), 6, 2, values[INST] == 6 && bar ? DV_C_K4 : DV_C_TEXT);
     }
-    if (edit) dv_fill(fb, x, y + values[EBAR] * half + half - 3, w - 2, 1, DV_C_LIME);   /* the bar the keys edit */
+    dv_fill(fb, x, (int)((float)y + (float)values[EBAR] * half + half - 3.0f), w, 1, DV_C_K4);   /* the bar the keys edit */
     if (chopped && dv_is_playing()) {
-        int fx = x + (played_from % 16) * cell + cell / 2, fy = y + (played_from / 16) * half + 2;
-        dv_fill(fb, fx - 2, fy, 4, 2, DV_C_TEXT);
+        float fx = (float)x + ((float)(played_from % 16) + 0.5f) * cell, fy = (float)y + (float)(played_from / 16) * half + 4.0f;
+        float tx = (float)x + ((float)(playing_slice % 16) + 0.5f) * cell, ty = (float)y + (float)(playing_slice / 16) * half + 4.0f;
+        dv_line_glow(fb, fx, fy, (fx + tx) * 0.5f, fy - 8.0f, 1.5f, DV_C_TEXT, 0.9f);
+        dv_line_glow(fb, (fx + tx) * 0.5f, fy - 8.0f, tx, ty, 1.5f, DV_C_TEXT, 0.9f);
     }
 }
 

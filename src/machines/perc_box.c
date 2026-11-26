@@ -175,32 +175,42 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* three rows of sixteen steps: hat, clap, perc */
+/* the picture: the three Euclidean rings, HAT outside (cyan), CLAP (violet), PERC inside (amber); a dot
+   per step, the steps a voice plays bright; a hand sweeps round with the bar, and each hit flashes its
+   dot white and lights its ring. The ring the keys edit is drawn whole. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    static const char *const rows[3] = {"H", "C", "P"};
-    int cell = (w - 18 - 9) / 16, rh = h / 3;
+    static const float radius[3] = {62.0f, 46.0f, 30.0f};
+    const uint16_t col[3] = {DV_C_K2, DV_C_K3, DV_C_K4};
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f;
     float pos = s16 < 16u ? (float)s16 + dv_step_phase() : -9.0f;
     float env[3] = {v.hat_env, v.clap_env, v.perc_env};
     for (int r = 0; r < 3; r++) {
-        int ry = y + r * rh;
-        if (r == voice) dv_fill(fb, x, ry + rh / 2 + 7, 10, 2, DV_C_TEXT);   /* the voice the keys edit */
-        dv_text(fb, DV_FONT_SMALL, x, ry + rh / 2 - 6, 0, rows[r], dv_mix565(DV_C_DIM, DV_C_LIME, s16 < 16u ? dv_clampf(env[r] * 1.5f, 0.0f, 1.0f) : 0.0f));
+        float e = s16 < 16u ? dv_clampf(env[r] * 1.3f, 0.0f, 1.0f) : 0.0f;
+        dv_arc(fb, cx, cy, radius[r], r == voice ? 1.5f : 1.0f, 0.0f, 1.0f, dv_mix565(DV_C_PANEL, col[r], r == voice ? 0.6f : 0.2f + e * 0.5f));
         for (int i = 0; i < 16; i++) {
+            float a = (float)i / 16.0f, px = cx + radius[r] * dv_sin(a), py = cy - radius[r] * dv_sin(a + 0.25f);
             int on = (values[S_STEP + i] >> r) & 1;
-            int bx = x + 18 + i * cell + (i / 4) * 3;
             float behind = pos - (float)i;
             if (behind < 0.0f) behind += 16.0f;
-            float flash = s16 < 16u && behind < 2.0f ? 1.0f - behind * 0.5f : 0.0f;   /* white, fading over two steps */
-            uint16_t c = on ? dv_mix565((i & 3) == 2 ? DV_C_LIME : DV_C_DEEP, DV_C_TEXT, flash)
-                            : dv_mix565(DV_C_BASE, DV_C_LINE, flash);
-            dv_rrect(fb, bx, ry + 2, cell - 2, rh - 5, 3, c);
+            float flash = s16 < 16u && on && behind < 1.5f ? 1.0f - behind / 1.5f : 0.0f;
+            if (on) {
+                if (flash > 0.05f) dv_glow(fb, px, py, 12.0f, col[r], flash);
+                dv_disc(fb, px, py, 3.2f, dv_mix565(col[r], DV_C_TEXT, flash));
+            } else {
+                dv_disc(fb, px, py, 1.2f, DV_C_LINE);
+            }
         }
     }
-    if (s16 < 16u) {                                   /* the playhead, between the cells */
-        float px = (float)(x + 18) + pos * (float)cell + (float)((int)pos / 4 * 3) - 1.5f;
-        dv_rrect(fb, (int)(px + 0.5f), y, 2, h - 3, 1, DV_C_DIM);
+    if (s16 < 16u) {
+        float a = pos / 16.0f, sa = dv_sin(a), ca = dv_sin(a + 0.25f);
+        dv_line_glow(fb, cx, cy, cx + 68.0f * sa, cy - 68.0f * ca, 1.5f, DV_C_TEXT, 0.35f);
+        for (int k = 1; k <= 4; k++) {                     /* a fading wake behind the hand */
+            float b = a - (float)k * 0.012f, sb = dv_sin(b), cb = dv_sin(b + 0.25f);
+            dv_line_glow(fb, cx + 16.0f * sb, cy - 16.0f * cb, cx + 68.0f * sb, cy - 68.0f * cb, 1.5f, DV_C_LIME, 0.25f - (float)k * 0.05f);
+        }
     }
+    dv_disc(fb, cx, cy, 3.0f, DV_C_DIM);
 }
 
 static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};

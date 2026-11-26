@@ -618,11 +618,30 @@ static char *put_number(char *p, int value)
     return p;
 }
 
-/* the next transition, the last shot, the count inside the phrase, and the phrase as a bar */
+/* the picture: a radar. The sweep goes round once per phrase (its lead, before the line, shaded), leaving
+   a fading wake; each shot that fires bursts as a ring where the sweep is, the BOOM swelling the middle.
+   What the next line brings is written over it (UP, HIT, ZAP...), the last shot under it, the step of
+   the phrase large at the right. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     char text[48], *p = text;
     int len = PHRASE_LEN[values[PHRASE]], s = step_now == NO_STEP || s16 >= 16u ? 0 : step_now, lead = lead_now(len);
+    float cx = (float)x + 70.0f, cy = (float)y + (float)h * 0.55f, R = 56.0f;
+    float done = s16 < 16u ? ((float)s + dv_step_phase()) / (float)len : 0.0f, boom = dv_clampf(v.boom_env, 0.0f, 1.0f);
+    for (int r = 1; r <= 3; r++) dv_arc(fb, cx, cy, R * (float)r / 3.0f, 1.0f, 0.0f, 1.0f, DV_C_PANEL);
+    float la = (float)(len - lead) / (float)len;            /* the lead: the last part of the circle */
+    dv_arc(fb, cx, cy, R, 3.0f, la, 1.0f, DV_C_LINE);
+    for (int k2 = 0; k2 < 10; k2++) {                       /* the sweep and its wake */
+        float a = done - (float)k2 * 0.012f, sa = dv_sin(a), ca = dv_sin(a + 0.25f);
+        dv_line_glow(fb, cx, cy, cx + R * sa, cy - R * ca, 2.0f, done >= la ? DV_C_K4 : DV_C_LIME, (1.0f - (float)k2 * 0.1f) * 0.6f);
+    }
+    unsigned shot = last_shot;
+    if (shot < NSHOT && sounding(shot)) {
+        float a = done, bx = cx + R * 0.7f * dv_sin(a), by = cy - R * 0.7f * dv_sin(a + 0.25f);
+        dv_glow(fb, bx, by, 20.0f, DV_C_K2, 1.0f);
+        dv_arc(fb, bx, by, 10.0f, 1.5f, 0.0f, 1.0f, DV_C_TEXT);
+    }
+    dv_glow(fb, cx, cy, 10.0f + boom * 30.0f, DV_C_LIME, 0.3f + boom);
     uint16_t m = next;
     if (m & F_RISE) p = put(p, "UP ");
     if (m & F_ROLL) p = put(p, "ROLL ");
@@ -636,24 +655,13 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     if (m & F_DOWN) p = put(p, "DOWN ");
     if (m & F_SUB) p = put(p, "SUB ");
     *p = 0;
-    dv_text(fb, DV_FONT_SMALL, x, y, 0, text, v.boom_env > 0.3f ? DV_C_TEXT : DV_C_LIME);
-    p = put_number(text, s + 1); p = put(p, " / "); p = put_number(p, len); *p = 0;
-    dv_text(fb, DV_FONT_MEDIUM, x + w, y + 14, 2, text, DV_C_TEXT);
-    unsigned shot = last_shot;
-    if (shot < NSHOT)
-        dv_text(fb, DV_FONT_SMALL, x, y + 18, 0, SHOT_NAMES[shot], sounding(shot) ? DV_C_LIME : DV_C_FAINT);
-    else
-        dv_text(fb, DV_FONT_SMALL, x, y + 18, 0, "STEP", DV_C_FAINT);
-
-    int by = y + h - 16, lx = x + (len - lead) * w / len;
-    dv_rrect(fb, x, by, w, 10, 4, DV_C_BASE);
-    dv_rrect(fb, lx, by, x + w - lx, 10, 4, DV_C_LINE);                    /* the lead before the line */
-    if (s16 < 16u) {
-        float done = ((float)s + dv_step_phase()) / (float)len;
-        uint16_t c = s >= len - lead ? dv_mix565(DV_C_LIME, DV_C_TEXT, 0.5f + 0.5f * dv_sin(dv_ui_time() * 1.2f)) : DV_C_LIME;
-        dv_rrect(fb, x, by, 6 + (int)(done * (float)(w - 6)), 10, 4, c);   /* past the line it breathes */
-    }
-    dv_fill(fb, lx, by - 3, 2, 16, DV_C_DIM);
+    dv_text(fb, DV_FONT_SMALL, x, y, 0, text, boom > 0.3f ? DV_C_TEXT : DV_C_LIME);
+    p = put_number(text, s + 1); *p = 0;
+    dv_text(fb, DV_FONT_LARGE, x + w - 2, y + (int)((float)h * 0.3f), 2, text, DV_C_TEXT);
+    p = put(text, "OF "); p = put_number(p, len); *p = 0;
+    dv_text(fb, DV_FONT_SMALL, x + w - 2, y + (int)((float)h * 0.3f) + 30, 2, text, DV_C_DIM);
+    dv_text(fb, DV_FONT_SMALL, x + w - 2, y + h - 16, 2, shot < NSHOT ? SHOT_NAMES[shot] : "STEP",
+            shot < NSHOT && sounding(shot) ? DV_C_K2 : DV_C_FAINT);
 }
 
 const dv_machine_t DV_PHRASE_BOX = {

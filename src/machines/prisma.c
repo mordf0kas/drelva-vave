@@ -315,30 +315,32 @@ static void render(float *out, unsigned n)
     shown_gate = v.gate;
 }
 
-/* the sound as it is now (a short trace of the output) and the line */
+/* the picture: the sound as it is, wrapped round a circle (a polar scope: the wave pushes the ring out and
+   in), glowing while the gate is open, the model's name inside; the line around it as sixteen points,
+   each as far out as its note is high, the step playing white */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int ww = 96, mid = y + h / 2 + 6, last = mid, start = (int)((v.sw >> 2) % SCOPE);
-    dv_rrect(fb, x, y, ww, h, 4, DV_C_BASE);
-    dv_text(fb, DV_FONT_SMALL, x + 4, y + 2, 0, MODEL_NAMES[values[MODEL]], DV_C_DIM);
-    uint16_t ink = dv_mix565(DV_C_DEEP, DV_C_TEXT, dv_clampf(shown_gate, 0.0f, 1.0f));
-    float peak = 0.02f;                       /* the trace fills the box however loud the sound is */
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, gate = dv_clampf(shown_gate, 0.0f, 1.0f);
+    int start = (int)((v.sw >> 2) % SCOPE);
+    float peak = 0.02f;
     for (int c = 0; c < SCOPE; c++) { float a = scope[c] < 0.0f ? -scope[c] : scope[c]; if (a > peak) peak = a; }
-    for (int c = 0; c < ww - 4 && c < SCOPE; c++) {
-        float sv = scope[(start + c) % SCOPE] / peak;
-        int py = mid - (int)(dv_clampf(sv, -1.0f, 1.0f) * (float)(h / 2 - 9));
-        int top = py < last ? py : last, bot = py < last ? last : py;
-        dv_fill(fb, x + 2 + c, top, 1, bot - top + 1, ink);
-        last = py;
+    float lx = 0.0f, ly = 0.0f;
+    for (int c = 0; c <= SCOPE; c++) {
+        float sv = dv_clampf(scope[(start + c) % SCOPE] / peak, -1.0f, 1.0f), a = (float)c / (float)SCOPE;
+        float r = 34.0f + sv * (8.0f + gate * 14.0f), px = cx + r * dv_sin(a), py = cy - r * dv_sin(a + 0.25f);
+        if (c) dv_line_glow(fb, lx, ly, px, py, 1.5f, DV_C_K2, 0.35f + gate * 0.65f);
+        lx = px; ly = py;
     }
-    int len = values[LENGTH], sx = x + ww + 8, cell = (w - ww - 8) / 16, notes = 7 * (values[RANGE] + 1);
+    dv_glow(fb, cx, cy, 30.0f, DV_C_K3, 0.15f + gate * 0.4f);
+    dv_text(fb, DV_FONT_SMALL, (int)cx, (int)cy - 7, 1, MODEL_NAMES[values[MODEL]], DV_C_TEXT);
+    int len = values[LENGTH], notes = 7 * (values[RANGE] + 1);
     for (int i = 0; i < 16; i++) {
-        int bx = sx + i * cell;
-        if (i >= len) { dv_fill(fb, bx + 1, y + h - 2, cell - 3, 1, DV_C_LINE); continue; }
+        float a = (float)i / 16.0f, r = 54.0f + (float)degree[i] * 12.0f / (float)notes;
+        float px = cx + r * dv_sin(a), py = cy - r * dv_sin(a + 0.25f);
         int now = s16 < 16u && i == pos_step;
-        int bh = 6 + degree[i] * (h - 10) / notes;
-        if (hit[i]) dv_rrect(fb, bx, y + h - bh, cell - 2, bh, 2, now ? dv_mix565(DV_C_LIME, DV_C_TEXT, 1.0f - dv_step_phase()) : DV_C_LIME);
-        else dv_rrect(fb, bx, y + h - 6, cell - 2, 6, 2, now ? DV_C_DIM : DV_C_LINE);
+        if (i >= len) { dv_disc(fb, px, py, 0.8f, DV_C_LINE); continue; }
+        if (now && hit[i]) dv_glow(fb, px, py, 12.0f, DV_C_LIME, 1.0f - dv_step_phase() * 0.5f);
+        dv_disc(fb, px, py, hit[i] ? 2.8f : 1.2f, now ? DV_C_TEXT : hit[i] ? DV_C_LIME : DV_C_LINE);
     }
 }
 

@@ -383,39 +383,41 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the eight stages as on the hardware: a pitch slider and a column of eight pulse lamps each.
- * Lamps: lit for the stage's pulses (bright where a note starts, joined for HOLD, hollow for
- * REST). A line under a stage: SLIDE. A white slider cap: ACCENT. Greyed: SKIP or beyond
- * LAST. Framed: the stage being edited. White lamp: playing now. */
+/* the picture: the pattern as a star. Each stage is a point around the middle, as far out as its pitch is
+   high; the line joins them in playing order, the stage playing burns white, an accent is a white point,
+   a slide a doubled line, a skipped stage dark. Its pulses are beads beyond the point (HOLD joined, REST
+   hollow). On the STAGE pages the stage being edited is ringed. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    int col = w / NSTAGE, page = dv_machine_page(&DV_MINI_ATLANTIS);
-    int editing = page == PAGE_STAGE || page == PAGE_STAGE2, lamp = (h - 8) / 8;
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    int page = dv_machine_page(&DV_MINI_ATLANTIS), editing = page == PAGE_STAGE || page == PAGE_STAGE2;
+    int last = values[LAST], now_i = s16 < 16u && running ? stage_now : -1;
+    float px[NSTAGE], py[NSTAGE], ux[NSTAGE], uy[NSTAGE];
     for (int i = 0; i < NSTAGE; i++) {
-        int cx = x + i * col + 1, live = i < values[LAST] && !values[S_SKIP + i];
-        int now = s16 < 16u && running && i == stage_now;
-        int mode = values[S_GATE + i], pulses = values[S_PULSES + i];
-        if (editing && i == values[STAGE] - 1) dv_rframe(fb, cx - 3, y - 4, col - 1, h + 7, 4, DV_C_LIME, DV_C_PANEL);
-
-        /* pitch slider: -12 at the bottom, +24 at the top */
-        int travel = h - 14;
-        int cap = y + travel - (values[S_PITCH + i] + 12) * travel / 36;
-        dv_rrect(fb, cx + 3, y, 3, travel + 6, 1, DV_C_LINE);
-        dv_rrect(fb, cx, cap, 9, 6, 2, !live ? DV_C_FAINT : now || values[S_ACCENT + i] ? DV_C_TEXT : DV_C_LIME);
-
-        /* pulse lamps, the first at the bottom */
-        for (int p = 0; p < 8; p++) {
-            int ly = y + h - 6 - (p + 1) * lamp, used = p < pulses;
-            int sounding = mode == MULTI || mode == HOLD || (mode == SINGLE && p == 0);
-            int tall = lamp - 2 + (mode == HOLD && p + 1 < pulses ? 2 : 0);    /* HOLD joins its lamps */
-            uint16_t c = !live ? DV_C_LINE : now && p == pulse_now ? DV_C_TEXT : !sounding ? DV_C_LINE
-                       : (mode == MULTI || p == 0) ? DV_C_LIME : DV_C_DEEP;
-            if (!used) dv_fill(fb, cx + 15, ly + (lamp - 2) / 2, 3, 1, DV_C_LINE);
-            else if (mode == REST) dv_rframe(fb, cx + 12, ly, 9, lamp - 2, 1, DV_C_LINE, DV_C_PANEL);
-            else dv_rrect(fb, cx + 12, ly - (tall - (lamp - 2)), 9, tall, 1, c);
-        }
-        if (values[S_SLIDE + i]) dv_rrect(fb, cx, y + h - 3, 21, 2, 1, live ? DV_C_TEXT : DV_C_LINE);
+        float a = (float)i / (float)NSTAGE + t * 0.004f;
+        ux[i] = dv_sin(a); uy[i] = -dv_sin(a + 0.25f);
+        float r = 24.0f + (float)(values[S_PITCH + i] + 12) * 1.15f;
+        px[i] = cx + r * ux[i]; py[i] = cy + r * uy[i];
     }
+    for (int i = 0; i < last; i++) {                       /* the outline, in order */
+        int j = (i + 1) % last;
+        uint16_t c = values[S_SKIP + i] || values[S_SKIP + j] ? DV_C_LINE : DV_C_DEEP;
+        dv_line(fb, px[i], py[i], px[j], py[j], values[S_SLIDE + i] ? 2.5f : 1.2f, c);
+    }
+    for (int i = 0; i < NSTAGE; i++) {
+        int live = i < last && !values[S_SKIP + i], now = i == now_i, mode = values[S_GATE + i];
+        uint16_t c = !live ? DV_C_LINE : now || values[S_ACCENT + i] ? DV_C_TEXT : DV_C_LIME;
+        if (now) { dv_glow(fb, px[i], py[i], 18.0f, DV_C_LIME, 1.0f); dv_line_glow(fb, cx, cy, px[i], py[i], 1.5f, DV_C_LIME, 0.6f); }
+        dv_disc(fb, px[i], py[i], now ? 4.5f : 3.0f, c);
+        for (int p = 0; p < values[S_PULSES + i] && live; p++) {
+            float r = 7.0f + (float)p * 4.0f, bx = px[i] - ux[i] * r, by = py[i] - uy[i] * r;   /* inward */
+            int lit = now && p == pulse_now;
+            if (mode == REST) dv_arc(fb, bx, by, 1.6f, 0.8f, 0.0f, 1.0f, DV_C_LINE);
+            else dv_disc(fb, bx, by, mode == HOLD ? 2.0f : 1.5f, lit ? DV_C_TEXT : (mode == MULTI || p == 0) ? DV_C_K2 : DV_C_DEEP);
+        }
+        if (editing && i == values[STAGE] - 1) dv_arc(fb, px[i], py[i], 9.0f, 1.5f, 0.0f, 1.0f, DV_C_K4);
+    }
+    dv_disc(fb, cx, cy, 2.0f, DV_C_DIM);
 }
 
 const dv_machine_t DV_MINI_ATLANTIS = {

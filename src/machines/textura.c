@@ -117,20 +117,27 @@ static void render(float *out, unsigned n)
     shown_duck = v.duck * k.pump;
 }
 
-/* the four voices of the chord, low to high: a column each, as tall as it is loud, narrower as TONE
-   sings; all of them pushed down with the pump */
+/* the picture: the haze as four clouds of light drifting slowly on their own paths, each as large and
+   bright as its voice is loud (the root lime, the others cyan, violet, white), all pushed down and dimmed
+   on each beat; dust glints over it with CRACKLE */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
-    (void)s16;
-    float open = 1.0f - shown_duck, sing = (float)values[TONE] * 0.01f;
-    int col = w / NVOICE, bw = (int)((float)(col - 8) * (1.0f - 0.6f * sing)) + 6;
+    const uint16_t col[NVOICE] = {DV_C_LIME, DV_C_K2, DV_C_K3, DV_C_TEXT};
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f, t = dv_ui_time();
+    float duck = s16 < 16u ? dv_clampf(shown_duck, 0.0f, 1.0f) : 0.0f;
     for (int i = 0; i < NVOICE; i++) {
-        float shimmer = 1.0f + 0.06f * dv_sin(dv_ui_time() * (0.23f + 0.05f * (float)i) + (float)i * 0.4f);
-        int bh = 4 + (int)(shown_amp[i] * open * shimmer * (float)(h - 8));
-        if (bh > h) bh = h;
-        int cx = x + i * col + (col - bw) / 2;
-        dv_rrect(fb, cx, y + h - bh, bw, bh, 4, dv_mix565(DV_C_DEEP, DV_C_LIME, shown_amp[i] * open));
-        dv_fill(fb, cx, y + h - bh, bw, 2, DV_C_TEXT);
+        float a = dv_clampf(shown_amp[i], 0.0f, 1.2f);
+        float px = cx + (float)w * 0.32f * dv_sin(t * (0.021f + 0.007f * (float)i) + (float)i * 0.31f);
+        float py = cy + (float)h * 0.22f * dv_sin(t * (0.017f + 0.005f * (float)i) + (float)i * 0.17f + 0.25f) + duck * 12.0f;
+        dv_glow(fb, px, py, 24.0f + a * 30.0f, col[i], (0.15f + a * 0.45f) * (1.0f - duck * 0.5f));
+        dv_disc(fb, px, py, 1.5f + a * 2.0f, col[i]);
+    }
+    int dust = 6 + values[CRACKLE] / 3;
+    for (int d = 0; d < dust; d++) {                       /* glints: each lives a moment, then moves */
+        uint32_t epoch = (uint32_t)(t * 3.0f + dv_hash((uint32_t)d, 7u) * 3.0f);
+        float px = (float)x + dv_hash((uint32_t)d, epoch) * (float)w, py = (float)y + dv_hash((uint32_t)d + 99u, epoch) * (float)h;
+        float life = t * 3.0f + dv_hash((uint32_t)d, 7u) * 3.0f - (float)epoch;
+        dv_glow(fb, px, py, 3.0f, DV_C_TEXT, (1.0f - life) * 0.7f);
     }
 }
 

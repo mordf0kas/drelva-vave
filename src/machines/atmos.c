@@ -77,16 +77,28 @@ static void render(float *out, unsigned n)
     }
 }
 
-/* the chord as four slow lines, brighter as the filter opens */
+/* the picture: an aurora. The four notes of the chord are four curtains of light, each at the height of
+   its interval, rippling slowly; they brighten as the filter swings open (MOVE) and with the pad's
+   level. The chord of the progression playing is marked at the top. */
 static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 {
     (void)s16;
-    float open = 0.5f + 0.5f * dv_sin(v.lfo);
+    const uint16_t col[4] = {DV_C_LIME, DV_C_K2, DV_C_K3, DV_C_K2};
+    float open = 0.5f + 0.5f * dv_sin(v.lfo), t = dv_ui_time(), e = dv_clampf(v.env, 0.0f, 1.0f);
     for (int i = 0; i < 4; i++) {
-        int ly = y + h - 8 - SHAPES[values[CHORD]][i] * (h - 16) / 20;
-        dv_fill(fb, x, ly, w, 2, dv_mix565(DV_C_LINE, DV_C_LIME, 0.3f + 0.7f * open * v.env));
+        float base = (float)(y + h - 14) - (float)SHAPES[values[CHORD]][i] * (float)(h - 34) / 20.0f, lx = 0.0f, ly = 0.0f;
+        for (int k2 = 0; k2 <= 40; k2++) {
+            float u = (float)k2 / 40.0f, px = (float)x + u * (float)w;
+            float py = base + 6.0f * dv_sin(u * 1.5f + t * (0.05f + 0.01f * (float)i) + (float)i * 0.2f);
+            if (k2) {
+                dv_line_glow(fb, lx, ly, px, py, 2.0f, col[i], (0.2f + 0.6f * open) * (0.3f + 0.7f * e));
+                dv_line_glow(fb, lx, ly - 5.0f, px, py - 5.0f, 4.0f, col[i], (0.05f + 0.12f * open) * (0.3f + 0.7f * e));
+            }
+            lx = px; ly = py;
+        }
     }
-    dv_fill(fb, x + (int)((float)chord_at * (float)w / 4.0f), y, w / 4 - 4, 3, DV_C_TEXT);
+    for (int c = 0; c < 4; c++)
+        dv_disc(fb, (float)x + (float)w * (0.35f + 0.1f * (float)c), (float)y + 6.0f, c == chord_at ? 3.0f : 1.5f, c == chord_at ? DV_C_TEXT : DV_C_LINE);
 }
 
 const dv_machine_t DV_ATMOS = {
