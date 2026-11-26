@@ -267,18 +267,18 @@ static void drelva_leds(void)
  * scanned by hand. ---- */
 static uint32_t drelva_ticks(void) { return fm1_ticks(); }   /* for the core's per-track timing */
 
-static void drelva_os_screen(unsigned at, uint32_t left_ms)
+/* the menu as the core draws it (dv_boot_band, the house font and look), band by band as drelva_screen;
+   left_ms < 0: chosen, starting */
+static void drelva_os_screen(unsigned at, int32_t left_ms)
 {
-    lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 24, 240, TY_TX, "CHOOSE THE OS", T_MID, 1);
-    for (unsigned i = 0; i < dv_os_count(); i++) {
-        uint32_t y = 70u + i * 44u;
-        if (i == at) { lcd_fill(14, y + 4, 6, 14, T_THEME); lcd_fill(220, y + 4, 6, 14, T_THEME); }   /* marks */
-        draw_text_box(0, (int)y, 240, TY_TX, dv_os_name(i), i == at ? T_THEME : T_MID, 1);
+    uint32_t top, k = 0, i;
+    for (top = 0; top < 240u; top += BAND_ROWS, k ^= 1u) {
+        uint16_t *band = drelva_band[k];
+        lcd_sync();                              /* the other buffer may still be going out */
+        dv_boot_band(band, (int)top, (int)BAND_ROWS, at, left_ms < 0 ? -1.0f : (float)left_ms / 3000.0f);
+        for (i = 0; i < BAND_ROWS * 240u; i++) band[i] = (uint16_t)(band[i] << 8 | band[i] >> 8);   /* the panel's byte order */
+        lcd_blit(0, top, 240, BAND_ROWS, band);
     }
-    char s[24] = "PLAY: START   ";
-    s[14] = (char)('0' + (left_ms + 999u) / 1000u); s[15] = 'S'; s[16] = 0;
-    draw_text_box(0, 206, 240, TY_LB, s, T_MID, 1);
     lcd_sync();
 }
 static void drelva_choose_os(void)
@@ -287,7 +287,7 @@ static void drelva_choose_os(void)
     unsigned at = 0, shown = 0xFFu;
     if (flash_ok && st_exists(DRELVA_OS_OBJ) && st_load(DRELVA_OS_OBJ, &saved, 1) == 1 && saved < dv_os_count()) at = saved;
     if (dv_os_count() > 1u) {
-        uint32_t t0 = fm1_ticks(), last_input = t0, buttons = 0, idle_ms = 0, shown_s = 0xFFFFFFFFu;
+        uint32_t t0 = fm1_ticks(), last_input = t0, buttons = 0, idle_ms = 0, shown_s = 0xFFFFFFFFu;   /* shown_s: in 1/4 s */
         fm1_input_init();
         for (;;) {
             uint32_t now = fm1_ticks();
@@ -304,16 +304,14 @@ static void drelva_choose_os(void)
             if (pressed & (1u << DV_BTN_PLAY)) break;
             idle_ms = (now - last_input) / (1000u * FM1_TICKS_PER_US);
             if (idle_ms >= 3000u) break;
-            uint32_t left_s = (3000u - idle_ms + 999u) / 1000u;
-            if (at != shown || left_s != shown_s) { drelva_os_screen(at, 3000u - idle_ms); shown = at; shown_s = left_s; }
+            uint32_t left_q = (3000u - idle_ms + 249u) / 250u;   /* the ring empties in quarter seconds */
+            if (at != shown || left_q != shown_s) { drelva_os_screen(at, (int32_t)(3000u - idle_ms)); shown = at; shown_s = left_q; }
             while (fm1_ticks() - now < 100u * FM1_TICKS_PER_US) { }   /* the 10 kHz scan TIMER5 does later */
         }
     }
     dv_set_os(at);
     if (flash_ok && at != saved) { uint8_t b = (uint8_t)at; (void)st_save(DRELVA_OS_OBJ, &b, 1); }
-    lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 100, 240, TY_HR, dv_os_name(at), T_THEME, 1);
-    lcd_sync();
+    drelva_os_screen(at, -1);                    /* chosen: STARTING */
 }
 
 static void fm1_main(void)

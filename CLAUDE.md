@@ -65,7 +65,10 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   (emulator: browser storage; device: flash, not written yet).
 - Drelvarom times given to `CoefForMs` mean "settles to -40 dB in ms": use `dv_settle_ms`.
 - Pictures (`visual`) only read state: the device draws them once per band.
-- OSes in one image, chosen at power-on by a boot menu (platform `drelva_choose_os`, core `dv_set_os`):
+- Look (Diogo 2026-11-26: "abstracto mas bonito e futurista"): dot field (`backdrop`), corner brackets (`brackets`),
+  segmented rings (`dv_ticks`) for values, nodes for tracks. New screens follow it; shapes clip to the band (`row_from`).
+- OSes in one image, chosen at power-on by the DRELVA OS menu (platform `drelva_choose_os` shows the core's `dv_boot_band`; core `dv_set_os`;
+  Diogo 2026-11-26: the choices are named VAVE OS and BREAKS OS):
   0 Drelva Vave, 1 Breaks (86 BPM; its own machines only, Diogo: none shared between OSes: Breaks 13,
   Reese 14, Atmos 15, Hoover 16, Keys 17, FX 18). Diogo wants Breaks dark, not light: "dark" is the mood (sub, Reese, minor); his reference drums
   are a deep sub kick and a bright snare with no body, not muffled drums.

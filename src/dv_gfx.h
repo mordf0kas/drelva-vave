@@ -30,6 +30,9 @@ void dv_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c);
 void dv_rframe(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t line, uint16_t inside);
 void dv_disc(uint16_t *fb, float cx, float cy, float r, uint16_t c);
 void dv_arc(uint16_t *fb, float cx, float cy, float r, float thick, float a0, float a1, uint16_t c);
+/* a ring of n ticks (a segmented gauge): lo..hi of the sweep in on, the tick at tip_pos in tip, the rest off */
+void dv_ticks(uint16_t *fb, float cx, float cy, float r, float thick, float a0, float sweep, int n, float duty,
+              float lo, float hi, float tip_pos, uint16_t on, uint16_t tip, uint16_t off);
 int dv_text_width(const dv_font_t *f, const char *s);
 /* align: 0 left of x, 1 centred on x, 2 right edge at x; returns the width drawn */
 int dv_text(uint16_t *fb, const dv_font_t *f, int x, int y, int align, const char *s, uint16_t c);

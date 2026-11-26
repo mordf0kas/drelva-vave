@@ -58,6 +58,8 @@ typedef struct {
 unsigned dv_os_count(void);
 const char *dv_os_name(unsigned which);
 void dv_set_os(unsigned which);
+/* the power-on menu, a band of it (as dv_draw_band); at: the OS marked; left: 0..1 of the wait to go, < 0 chosen */
+void dv_boot_band(uint16_t *fb, int top, int rows, unsigned at, float left);
 unsigned dv_os(void);
 void dv_init(void);
 void dv_buttons(uint32_t held);            /* current mask; the core finds the edges */

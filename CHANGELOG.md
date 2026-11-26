@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A new look (Diogo: the screens were "boring"; he wanted something "abstract but beautiful and
+  futuristic"). Every label and value stays where it was; what changed is how they are drawn: a faint
+  dot field behind everything; the beat lamps became a ruler of sixteen ticks with the step playing
+  as a lime bead; the four track boxes became nodes on a line, each a ring that fills with its level
+  (peak as a white dot) and a lime core that slides to the selected track; the machine's picture sits
+  in corner brackets instead of a box; the knobs are rings of 21 ticks, lit up to the value with the
+  value's tick white; the MIXER's faders are stacks of segments with a white cap. Rings and arcs now
+  skip the rows outside the band being drawn (the device draws six bands a frame) and skip the square
+  root away from the ring, so the new screen costs no more than the old.
+- The power-on menu is DRELVA OS, its choices VAVE OS and BREAKS OS (Diogo hated the lettering and
+  "DRELVA VAVE" did not fit). It is drawn by the core in the house font: the chosen OS large inside a
+  ring of ticks, a lime arc that empties as the 3 s run out with a white rider at its end, the two
+  choices as pills below, STARTING once chosen.
 - Umbra, a new synth machine (id 19), in place of Mini Axiom (removed: Diogo found it too close to
   Prisma; id 9 is never reused, a preset that holds it keeps the track's machine). Diogo asked for a
   synth "more my style, dark and not so stab": two saws, the second detuned, driven into a 24 dB

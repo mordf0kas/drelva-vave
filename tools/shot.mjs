@@ -9,6 +9,7 @@
 //           k<N>      press and release key N (0..26)
 //           r<S>      render S seconds
 //           v<B>:<P>  the device's battery: B bars (0..3, -1 none), P 1 on USB power
+//           o<A>:<MS> the power-on menu instead: OS A marked, MS of its 3 s left (-1: chosen); last action
 // The screen is 240 x 240 RGB565 in the panel's byte order (big-endian words).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +24,7 @@ const { instance } = await WebAssembly.instantiate(readFileSync((process.env.DV_
 const ex = instance.exports;
 ex._initialize();
 ex.web_boot(1023);
+let boot = null;
 const render = (s) => { for (let n = Math.round(s * 44100 / 128); n > 0; n--) ex.web_render(128); };
 for (const a of actions) {
   let m;
@@ -32,7 +34,8 @@ for (const a of actions) {
   else if ((m = /^k(\d+)$/.exec(a))) { ex.web_keys(1 << m[1]); ex.web_keys(0); }
   else if ((m = /^r([\d.]+)$/.exec(a))) render(+m[1]);
   else if ((m = /^v(-?\d+):(\d)$/.exec(a))) ex.web_battery(+m[1], +m[2]);
+  else if ((m = /^o(\d+):(-?\d+)$/.exec(a))) boot = [+m[1], +m[2]];
   else throw new Error("unknown action " + a);
 }
-render(0.05);
+if (boot) ex.web_boot_screen(boot[0], boot[1]); else render(0.05);
 writeFileSync(out, Buffer.from(new Uint8Array(ex.memory.buffer, ex.web_fb(), 240 * 240 * 2).slice()));

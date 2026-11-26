@@ -72,9 +72,13 @@ static void plot(uint16_t *fb, int x, int y, uint16_t c, float cover)
     *p = a == 15u ? c : blend(*p, c, a);
 }
 
+/* the rows of y0..y1 inside the band being drawn (shapes skip the rest: the device draws six bands) */
+static int row_from(int y0) { return y0 < band_top ? band_top : y0; }
+static int row_to(int y1) { return y1 >= band_end ? band_end - 1 : y1; }
+
 void dv_disc(uint16_t *fb, float cx, float cy, float r, uint16_t c)
 {
-    for (int y = (int)(cy - r - 1.0f); y <= (int)(cy + r + 1.0f); y++)
+    for (int y = row_from((int)(cy - r - 1.0f)); y <= row_to((int)(cy + r + 1.0f)); y++)
         for (int x = (int)(cx - r - 1.0f); x <= (int)(cx + r + 1.0f); x++) {
             float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
             plot(fb, x, y, c, r + 0.5f - dv_sqrt(dx * dx + dy * dy));
@@ -109,10 +113,14 @@ void dv_arc(uint16_t *fb, float cx, float cy, float r, float thick, float a0, fl
 {
     float half = thick * 0.5f, span = a1 - a0;
     if (span <= 0.0f) return;
-    for (int y = (int)(cy - r - half - 1.0f); y <= (int)(cy + r + half + 1.0f); y++)
+    float in = r - half - 1.0f, out = r + half + 1.0f;
+    in = in > 0.0f ? in * in : 0.0f;
+    out *= out;
+    for (int y = row_from((int)(cy - r - half - 1.0f)); y <= row_to((int)(cy + r + half + 1.0f)); y++)
         for (int x = (int)(cx - r - half - 1.0f); x <= (int)(cx + r + half + 1.0f); x++) {
-            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
-            float d = dv_sqrt(dx * dx + dy * dy) - r;
+            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, d2 = dx * dx + dy * dy;
+            if (d2 < in || d2 > out) continue;            /* far from the ring: no square root */
+            float d = dv_sqrt(d2) - r;
             float cover = half + 0.5f - (d < 0.0f ? -d : d);
             if (cover <= 0.0f) continue;
             float a = dv_angle(dx, dy) - a0;
@@ -125,6 +133,39 @@ void dv_arc(uint16_t *fb, float cx, float cy, float r, float thick, float a0, fl
     float e1x = cx + r * dv_sin(a1), e1y = cy - r * dv_sin(a1 + 0.25f);
     dv_disc(fb, e0x, e0y, half - 0.5f, c);
     dv_disc(fb, e1x, e1y, half - 0.5f, c);
+}
+
+/* a ring of n ticks from a0 over `sweep` turns, clockwise, each `duty` of its share: those from lo to hi
+   (0..1 along the sweep) in `on`, the one holding tip_pos in `tip` (none if below 0), the rest in `off`.
+   One pass over the ring. */
+void dv_ticks(uint16_t *fb, float cx, float cy, float r, float thick, float a0, float sweep, int n, float duty,
+              float lo, float hi, float tip_pos, uint16_t on, uint16_t tip, uint16_t off)
+{
+    float half = thick * 0.5f, in = r - half - 1.0f, out = r + half + 1.0f;
+    float slot_px = 6.2831853f * r * sweep / (float)n;            /* the arc one tick and its gap take */
+    int tip_at = tip_pos < 0.0f ? -1 : tip_pos >= 1.0f ? n - 1 : (int)(tip_pos * (float)n);
+    in = in > 0.0f ? in * in : 0.0f;
+    out *= out;
+    for (int y = row_from((int)(cy - r - half - 1.0f)); y <= row_to((int)(cy + r + half + 1.0f)); y++) {
+        for (int x = (int)(cx - r - half - 1.0f); x <= (int)(cx + r + half + 1.0f); x++) {
+            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, d2 = dx * dx + dy * dy;
+            if (d2 < in || d2 > out) continue;
+            float d = dv_sqrt(d2) - r, cover = half + 0.5f - (d < 0.0f ? -d : d);
+            if (cover <= 0.0f) continue;
+            float a = dv_angle(dx, dy) - a0;
+            a -= (float)(int)a;
+            if (a < 0.0f) a += 1.0f;
+            if (a > sweep) continue;
+            float pos = a / sweep * (float)n;
+            int i = (int)pos;
+            if (i >= n) i = n - 1;
+            float f = pos - (float)i, edge = (f < duty - f ? f : duty - f) * slot_px + 0.5f;
+            if (edge <= 0.0f) continue;
+            float mid = ((float)i + 0.5f) / (float)n;
+            uint16_t c = i == tip_at ? tip : mid >= lo && mid <= hi ? on : off;
+            plot(fb, x, y, c, cover < edge ? cover : edge);
+        }
+    }
 }
 
 int dv_text(uint16_t *fb, const dv_font_t *f, int x, int y, int align, const char *s, uint16_t c)

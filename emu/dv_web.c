@@ -89,6 +89,11 @@ EXPORT(web_midi_in) void web_midi_in(uint32_t st, uint32_t d1, uint32_t d2)
 }
 EXPORT(web_midi_late) void web_midi_late(uint32_t st, uint32_t samples_ago) { dv_midi_realtime_late((uint8_t)st, samples_ago); }
 EXPORT(web_os) void web_os(uint32_t which) { dv_set_os(which); }   /* before web_boot */
+EXPORT(web_boot_screen) void web_boot_screen(uint32_t at, int32_t left_ms)   /* tests: the power-on menu */
+{
+    dv_boot_band(frame, 0, (int)DV_LCD, at, left_ms < 0 ? -1.0f : (float)left_ms / 3000.0f);
+    for (uint32_t i = 0; i < DV_LCD * DV_LCD; i++) panel[i] = (uint16_t)(frame[i] << 8 | frame[i] >> 8);
+}
 EXPORT(web_clock_skip) void web_clock_skip(uint32_t lost) { dv_clock_skip(lost); samples += lost; }   /* tools/clock_test.mjs: an overrun */
 EXPORT(web_last_step) uint32_t web_last_step(void) { return dv_last_step_sample(); }
 EXPORT(web_render_block) void web_render_block(void)  /* one core block, no ring (tools/clock_test.mjs) */

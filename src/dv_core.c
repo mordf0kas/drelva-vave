@@ -54,7 +54,9 @@ static unsigned os = DV_DEFAULT_OS;
 static const dv_machine_t *const *MACHINES = MACHINES_DV;
 static unsigned NMACHINE = sizeof MACHINES_DV / sizeof MACHINES_DV[0];
 #define PUMP_EXEMPT (os == 0u ? &DV_SISMO_BOX : &DV_BREAKS)   /* the track with the kick is not ducked */
-static const char *const OS_NAMES[] = {"DRELVA VAVE", "BREAKS"};
+/* Diogo 2026-11-26: the menu is DRELVA OS, the choices VAVE OS and BREAKS OS ("DRELVA VAVE" did not fit) */
+static const char *const OS_NAMES[] = {"VAVE OS", "BREAKS OS"};
+static const char *const OS_WORDS[] = {"VAVE", "BREAKS"};
 unsigned dv_os_count(void) { return sizeof OS_NAMES / sizeof OS_NAMES[0]; }
 const char *dv_os_name(unsigned which) { return OS_NAMES[which < dv_os_count() ? which : 0u]; }
 unsigned dv_os(void) { return os; }
@@ -813,7 +815,7 @@ static const char *number(int v, char *buf)
 /* ---- UI animation: advanced once per frame by dv_ui_tick(), only read by dv_draw() ---- */
 static uint32_t ui_now;
 static float ui_dt, ui_time;
-static float anim_pill_x = 8.0f;                 /* the selected track's lime pill, sliding */
+static float anim_pill_x = 36.0f;                /* the selected track's lime node, sliding (its centre) */
 static float anim_lamp[4];                       /* beat lamps: glow after each beat */
 static uint8_t anim_last_beat = 0xFFu;
 static float anim_meter[DV_TRACKS], anim_peak[DV_TRACKS], anim_hold[DV_TRACKS];
@@ -844,7 +846,7 @@ void dv_ui_tick(void)
     if (target_list_left > 0.0f) target_list_left -= ui_dt;
     if (nudged && !playing) { nudged = 0; dv_system_save(); }
 
-    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 8.0f + (float)selected * 57.0f, 0.045f);
+    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 36.0f + (float)selected * 56.0f, 0.045f);
 
     uint8_t beat = playing ? (uint8_t)(step16 >> 2) : 0xFFu;
     if (beat != anim_last_beat && beat < 4u) anim_lamp[beat] = 1.0f;
@@ -868,17 +870,32 @@ void dv_ui_tick(void)
     anim_knob_key = key;
 }
 
-/* a parameter as a house knob: a 270 degree track, the value in lime with a bright tip;
- * parameters that go below zero grow from the top */
+/* a parameter as a segmented ring (Diogo 2026-11-26: "abstracto mas bonito e futurista"): 21 ticks over
+ * 270 degrees, the value lit in lime and its tick white; parameters that go below zero grow from the
+ * top. A dot in the middle, lit while the value is off its rest. */
 static void knob(uint16_t *fb, float cx, float cy, const dv_param_t *d, float pos)
 {
-    const float lo = 0.625f, sweep = 0.75f, r = 15.0f;
     float zero = d->min < 0 ? (float)(0 - d->min) / (float)(d->max - d->min) : 0.0f;
-    float a = lo + sweep * (pos < zero ? pos : zero), b = lo + sweep * (pos < zero ? zero : pos);
-    dv_arc(fb, cx, cy, r, 4.0f, lo, lo + sweep, DV_C_LINE);
-    if (b - a > 0.004f) dv_arc(fb, cx, cy, r, 4.0f, a, b, DV_C_LIME);
-    float tip = lo + sweep * pos;
-    dv_disc(fb, cx + r * dv_sin(tip), cy - r * dv_sin(tip + 0.25f), 2.6f, DV_C_TEXT);
+    float lo = pos < zero ? pos : zero, hi = pos < zero ? zero : pos;
+    dv_ticks(fb, cx, cy, 15.0f, 6.0f, 0.625f, 0.75f, 21, 0.62f, lo, hi, pos, DV_C_LIME, DV_C_TEXT, DV_C_LINE);
+    dv_disc(fb, cx, cy, 2.2f, hi - lo > 0.02f ? DV_C_DEEP : DV_C_LINE);
+}
+
+/* the house frame (HUD): corner brackets only */
+static void brackets(uint16_t *fb, int x, int y, int w, int h, int len, uint16_t c)
+{
+    dv_fill(fb, x, y, len, 1, c);              dv_fill(fb, x, y, 1, len, c);
+    dv_fill(fb, x + w - len, y, len, 1, c);    dv_fill(fb, x + w - 1, y, 1, len, c);
+    dv_fill(fb, x, y + h - 1, len, 1, c);      dv_fill(fb, x, y + h - len, 1, len, c);
+    dv_fill(fb, x + w - len, y + h - 1, len, 1, c); dv_fill(fb, x + w - 1, y + h - len, 1, len, c);
+}
+
+/* the backdrop: the base and a faint dot field, as the power-on menu */
+static void backdrop(uint16_t *fb, int y0, int y1)
+{
+    dv_fill(fb, 0, y0, (int)DV_LCD, y1 - y0, DV_C_BASE);
+    for (int y = y0 + 6; y < y1; y += 12)
+        for (int x = 6; x < (int)DV_LCD; x += 12) dv_fill(fb, x, y, 1, 1, DV_C_PANEL);
 }
 
 static void draw_presets(uint16_t *fb)
@@ -896,6 +913,59 @@ static void draw_presets(uint16_t *fb)
     dv_text(fb, DV_FONT_SMALL, 120, 225, 1, "SAVE STORE  OCT+ LOAD", DV_C_DIM);
 }
 
+/* text with extra room between the letters, centred on x */
+static void spaced(uint16_t *fb, const dv_font_t *f, int x, int y, const char *s, int gap, uint16_t c)
+{
+    char one[2] = {0, 0};
+    int w = 0, n = 0;
+    for (const char *q = s; *q; q++, n++) { one[0] = *q; w += dv_text_width(f, one); }
+    x -= (w + gap * (n - 1)) / 2;
+    for (const char *q = s; *q; q++) { one[0] = *q; x += dv_text(fb, f, x, y, 0, one, c) + gap; }
+}
+
+/* the power-on menu, DRELVA OS (the platform draws it before dv_init; it reads only its arguments):
+   a dot field, the chosen OS large inside a ring that empties as the 3 s run out, a dot riding the ring,
+   the choices below. left: 0..1 of the time still to go; below 0: chosen, starting. */
+void dv_boot_band(uint16_t *fb, int top, int rows, unsigned at, float left)
+{
+    dv_gfx_band(top, rows);
+    if (at >= dv_os_count()) at = 0;
+    const float cx = 120.0f, cy = 104.0f, r = 58.0f;
+    dv_fill(fb, 0, 0, (int)DV_LCD, (int)DV_LCD, DV_C_BASE);
+    for (int y = 6; y < (int)DV_LCD; y += 12)                    /* the field */
+        for (int x = 6; x < (int)DV_LCD; x += 12) {
+            float dx = (float)x - cx, dy = (float)y - cy, d2 = dx * dx + dy * dy;
+            if (d2 > (r + 14.0f) * (r + 14.0f)) dv_fill(fb, x, y, 1, 1, DV_C_PANEL);
+        }
+    spaced(fb, DV_FONT_SMALL, 120, 10, "DRELVA OS", 4, DV_C_DIM);
+    dv_fill(fb, 108, 29, 24, 2, DV_C_LIME);
+    /* the ring: 48 ticks around it, a thin track, the time left in lime and the rider at its end */
+    for (int i = 0; i < 48; i++) {
+        float a = (float)i / 48.0f, s = dv_sin(a), c = dv_sin(a + 0.25f), l = (i % 4) ? 3.0f : 6.0f;
+        for (float k = 0.0f; k < l; k += 1.0f)
+            dv_disc(fb, cx + (r + 8.0f + k) * s, cy - (r + 8.0f + k) * c, 0.6f, i % 4 ? DV_C_LINE : DV_C_FAINT);
+    }
+    dv_arc(fb, cx, cy, r, 1.5f, 0.0f, 1.0f, DV_C_LINE);
+    dv_arc(fb, cx, cy, r - 12.0f, 1.0f, 0.0f, 1.0f, DV_C_PANEL);
+    float t = left < 0.0f ? 1.0f : dv_clampf(left, 0.0f, 1.0f);
+    if (t > 0.003f) dv_arc(fb, cx, cy, r, 4.0f, 0.0f, t, DV_C_LIME);
+    dv_disc(fb, cx + r * dv_sin(t), cy - r * dv_sin(t + 0.25f), 5.0f, DV_C_TEXT);
+    int big = dv_text_width(DV_FONT_LARGE, OS_WORDS[at]) <= (int)(2.0f * r) - 30;   /* else it touches the ring */
+    dv_text(fb, big ? DV_FONT_LARGE : DV_FONT_MEDIUM, 120, big ? 82 : 87, 1, OS_WORDS[at], DV_C_TEXT);
+    spaced(fb, DV_FONT_SMALL, 120, 114, "OS", 6, DV_C_LIME);
+    /* the choices */
+    unsigned n = dv_os_count();
+    int pill = 104, gap = 8, x0 = 120 - ((int)n * pill + ((int)n - 1) * gap) / 2;
+    for (unsigned i = 0; i < n; i++) {
+        int x = x0 + (int)i * (pill + gap);
+        if (i == at) dv_rrect(fb, x, 182, pill, 22, 11, DV_C_LIME);
+        else dv_rframe(fb, x, 182, pill, 22, 11, DV_C_LINE, DV_C_BASE);
+        dv_text(fb, DV_FONT_SMALL, x + pill / 2, 186, 1, OS_NAMES[i], i == at ? DV_C_BASE : DV_C_DIM);
+    }
+    spaced(fb, DV_FONT_SMALL, 120, 218, left < 0.0f ? "STARTING" : "PLAY STARTS", 2, left < 0.0f ? DV_C_LIME : DV_C_FAINT);
+    dv_gfx_band(0, (int)DV_LCD);
+}
+
 void dv_draw_band(uint16_t *fb, int top, int rows)
 {
     dv_gfx_band(top, rows);
@@ -903,25 +973,27 @@ void dv_draw_band(uint16_t *fb, int top, int rows)
     dv_gfx_band(0, (int)DV_LCD);
 }
 
-/* the MIXER (GLO), under the track strip: a column per track, its machine, a fader with the level
-   in lime and the meter beside it, the level below; a muted track grey with M */
+/* the MIXER (GLO), under the track nodes: a column per track in corner brackets (lime on the selected),
+   its machine, the level as a stack of segments in lime with a white cap, the meter as a thin stack
+   beside it with its peak, the level below; a muted track grey with M */
 static void draw_mixer(uint16_t *fb)
 {
     char buf[12];
-    dv_fill(fb, 0, 66, (int)DV_LCD, (int)DV_LCD - 66, DV_C_BASE);
+    backdrop(fb, 66, (int)DV_LCD);
+    const int top = 92, segs = 26, seg = 4;                 /* 26 segments of 4 rows (3 lit, 1 gap) */
     for (unsigned k = 0; k < DV_LIVE; k++) {
         const track_t *tr = &tracks[k];
-        int x = 8 + (int)k * 57, top = 92, h = 104, mute = tr->mute || !tr->machine;
-        dv_rframe(fb, x, 68, 53, 160, 8, k == selected ? DV_C_LIME : DV_C_LINE, DV_C_PANEL);
+        int x = 8 + (int)k * 57, mute = tr->mute || !tr->machine;
+        brackets(fb, x, 68, 53, 160, 7, k == selected ? DV_C_LIME : DV_C_FAINT);
         dv_text(fb, DV_FONT_SMALL, x + 26, 73, 1, tr->machine ? tr->machine->short_name : "-", mute ? DV_C_FAINT : DV_C_DIM);
-        int fill = tr->mix[MIX_LEVEL] * h / 100;
-        dv_rrect(fb, x + 14, top, 10, h, 3, DV_C_LINE);
-        if (fill > 2) dv_rrect(fb, x + 14, top + h - fill, 10, fill, 3, mute ? DV_C_FAINT : DV_C_LIME);
-        dv_fill(fb, x + 10, top + h - fill - 1, 18, 3, mute ? DV_C_DIM : DV_C_TEXT);   /* the fader's cap */
-        int level = (int)(anim_meter[k] * (float)h), peak = (int)(anim_peak[k] * (float)h);
-        dv_rrect(fb, x + 33, top, 5, h, 2, DV_C_BASE);
-        if (level > 1) dv_rrect(fb, x + 33, top + h - level, 5, level, 2, mute ? DV_C_LINE : DV_C_DEEP);
-        if (peak > 2) dv_fill(fb, x + 32, top + h - peak, 7, 1, DV_C_TEXT);
+        int lit = (tr->mix[MIX_LEVEL] * segs + 50) / 100;
+        int level = (int)(anim_meter[k] * (float)segs + 0.5f), peak = (int)(anim_peak[k] * (float)segs + 0.5f);
+        for (int g = 0; g < segs; g++) {
+            int y = top + (segs - 1 - g) * seg;
+            dv_fill(fb, x + 13, y, 14, seg - 1, g < lit ? (mute ? DV_C_FAINT : DV_C_LIME) : DV_C_PANEL);
+            dv_fill(fb, x + 32, y, 5, seg - 1, g < level && !mute ? DV_C_DEEP : g == peak - 1 && !mute ? DV_C_TEXT : DV_C_PANEL);
+        }
+        if (lit > 0) dv_fill(fb, x + 10, top + (segs - lit) * seg - 2, 20, 2, mute ? DV_C_DIM : DV_C_TEXT);   /* the cap */
         dv_text(fb, DV_FONT_MEDIUM, x + 26, 201, 1, tr->mute ? "M" : number(tr->mix[MIX_LEVEL], buf),
                 mute ? DV_C_FAINT : DV_C_TEXT);
     }
@@ -932,7 +1004,7 @@ static void draw_main(uint16_t *fb)
     char buf[12];
     track_t *t = &tracks[selected];
     const dv_machine_t *m = t->machine;
-    dv_fill(fb, 0, 0, (int)DV_LCD, (int)DV_LCD, DV_C_BASE);
+    backdrop(fb, 0, (int)DV_LCD);
 
     /* header: machine name (or a message); tempo with its source; four beat lamps */
     int ext_locked = dv_clock_is_external(), shown = ext_locked ? dv_clock_ext_bpm() : bpm;
@@ -952,38 +1024,43 @@ static void draw_main(uint16_t *fb)
     }
     if (name_w < label_x - 50)
         dv_text(fb, DV_FONT_SMALL, label_x, 9, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
-    /* the lamp of the beat playing fills as the beat goes; each lights up when its beat starts */
-    for (unsigned b = 0; b < 4u; b++) {
-        int x = 8 + (int)b * 57, on = playing && (unsigned)(step16 >> 2) == b;
-        dv_rrect(fb, x, 27, 53, 3, 1, dv_mix565(DV_C_LINE, DV_C_TEXT, anim_lamp[b] * 0.8f));
-        if (on) {
-            int fill = (int)(((float)(step16 & 3u) + dv_step_phase()) * 0.25f * 53.0f + 0.5f);
-            if (fill > 2) dv_rrect(fb, x, 27, fill, 3, 1, dv_mix565(DV_C_LIME, DV_C_TEXT, anim_lamp[b]));
-        }
+    /* the bar as a ruler of sixteen ticks, the beats taller and flashing as they start; the ticks of
+       the bar so far lit, the one playing a lime bead */
+    for (unsigned s16 = 0; s16 < 16u; s16++) {
+        int x = 12 + (int)s16 * 14 + (int)(s16 >> 2), beat = (s16 & 3u) == 0u, h = beat ? 5 : 3;
+        int done = playing && s16 < step16, now = playing && s16 == step16;
+        uint16_t c = beat ? dv_mix565(DV_C_FAINT, DV_C_TEXT, anim_lamp[s16 >> 2]) : done ? DV_C_DEEP : DV_C_LINE;
+        if (done && beat) c = dv_mix565(DV_C_DEEP, DV_C_TEXT, anim_lamp[s16 >> 2]);
+        if (now) dv_rrect(fb, x - 2, 26, 6, 6, 3, DV_C_LIME);
+        else dv_fill(fb, x, 31 - h, 2, h, c);
     }
 
-    /* track strip: number, and a meter along the bottom; the master shows as all six framed */
-    /* the lime pill slides to the selected track; what it covers is drawn dark on lime */
-    for (unsigned k = 0; k < DV_LIVE; k++) {
-        int x = 8 + (int)k * 57;
-        dv_rframe(fb, x, 36, 53, 26, 6, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, tracks[k].machine ? DV_C_PANEL : DV_C_BASE);
-    }
+    /* the tracks as four nodes on a line: each a ring that fills with the track's level as it plays
+       (its peak a white tick), the number inside; the selected one a lime core that slides along the line.
+       Muted: grey, M. KEYS: a K beside it (R while recording). The master and SYSTEM: every ring deep. */
+    dv_fill(fb, 10, 49, 220, 1, DV_C_LINE);
     int pill = (int)(anim_pill_x + 0.5f);
-    if (selected < DV_LIVE) dv_rrect(fb, pill, 36, 53, 26, 6, DV_C_LIME);
     for (unsigned k = 0; k < DV_LIVE; k++) {
-        int x = 8 + (int)k * 57, d = x - pill, sel = selected < DV_LIVE && d > -28 && d < 28;
+        float cx = 36.0f + (float)k * 56.0f, cy = 49.5f;
+        int mute = tracks[k].mute || !tracks[k].machine;
+        dv_disc(fb, cx, cy, 14.0f, DV_C_BASE);
+        dv_arc(fb, cx, cy, 12.0f, 1.0f, 0.0f, 1.0f, selected >= MASTER ? DV_C_DEEP : DV_C_LINE);
+        if (!mute && anim_meter[k] > 0.01f) dv_arc(fb, cx, cy, 12.0f, 3.0f, 0.0f, anim_meter[k], DV_C_LIME);
+        if (!mute && anim_peak[k] > 0.02f)
+            dv_disc(fb, cx + 12.0f * dv_sin(anim_peak[k]), cy - 12.0f * dv_sin(anim_peak[k] + 0.25f), 1.6f, DV_C_TEXT);
+    }
+    if (selected < DV_LIVE) dv_disc(fb, (float)pill, 49.5f, 8.5f, DV_C_LIME);
+    for (unsigned k = 0; k < DV_LIVE; k++) {
+        int x = 36 + (int)k * 56, d = x - pill, sel = selected < DV_LIVE && d > -7 && d < 7;
         uint16_t ink = sel ? DV_C_BASE : tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT;
         buf[0] = (char)('1' + k); buf[1] = 0;
-        if (has_keys(&tracks[k])) { buf[1] = rec && k == selected ? 'R' : 'K'; buf[2] = 0; }   /* KEYS, recording */
-        dv_text(fb, DV_FONT_SMALL, x + 26, 40, 1, tracks[k].mute ? "M" : buf, ink);
-        int level = (int)(anim_meter[k] * 37.0f), peak = (int)(anim_peak[k] * 37.0f);
-        dv_rrect(fb, x + 8, 55, 37, 3, 1, sel ? DV_C_DEEP : DV_C_LINE);
-        if (level > 1) dv_rrect(fb, x + 8, 55, level, 3, 1, sel ? DV_C_BASE : DV_C_LIME);
-        if (peak > 2) dv_fill(fb, x + 7 + peak, 54, 1, 5, sel ? DV_C_BASE : DV_C_TEXT);
+        dv_text(fb, DV_FONT_SMALL, x, 42, 1, tracks[k].mute ? "M" : buf, ink);
+        if (has_keys(&tracks[k]))                  /* KEYS, recording */
+            dv_text(fb, DV_FONT_SMALL, x + 17, 34, 0, rec && k == selected ? "R" : "K", rec && k == selected ? DV_C_TEXT : DV_C_LIME);
     }
 
-    /* the machine's picture */
-    dv_rframe(fb, 8, 68, 224, 72, 8, DV_C_LINE, DV_C_PANEL);
+    /* the machine's picture, in corner brackets over the dot field */
+    brackets(fb, 8, 68, 224, 72, 9, DV_C_FAINT);
     if (load_cursor >= 0 && !menu_open) {        /* the LOAD list: the choice in the middle, its free neighbours */
         for (int d = -2; d <= 2; d++) {
             int n = load_cursor, steps = d < 0 ? -d : d, dir = d < 0 ? -1 : 1, ok = 1;
@@ -1011,9 +1088,11 @@ static void draw_main(uint16_t *fb)
     unsigned pages = page_count(t);
     dv_text(fb, DV_FONT_SMALL, 10, 147, 0, is_mix_page(t) ? "MIX" : is_filter_page(t) ? "FILTER" : m->page_names[t->page], DV_C_LIME);
     int pitch = pages > 9 ? 7 : pages > 5 ? 9 : 14;   /* many pages: smaller marks, clear of the level */
-    for (unsigned p = 0; p < pages; p++)
-        dv_rrect(fb, 120 - (int)pages * pitch / 2 + (int)p * pitch, 151, pitch - 4, 4, 2,
-                 p == t->page ? DV_C_LIME : DV_C_LINE);
+    for (unsigned p = 0; p < pages; p++) {
+        int x = 120 - (int)pages * pitch / 2 + (int)p * pitch;
+        if (p == t->page) dv_rrect(fb, x, 150, pitch - 4, 5, 2, DV_C_LIME);
+        else dv_fill(fb, x, 152, pitch - 4, 1, DV_C_FAINT);
+    }
     if (selected < MASTER) {
         dv_text(fb, DV_FONT_SMALL, 230, 147, 2, number(t->mix[MIX_LEVEL], buf), DV_C_DIM);
         dv_text(fb, DV_FONT_SMALL, 230 - 30, 147, 2, "LVL", DV_C_FAINT);
@@ -1025,7 +1104,8 @@ static void draw_main(uint16_t *fb)
         int16_t *value = 0;
         const dv_param_t *d = knob_param(t, kn, &value);
         if (!d) {
-            dv_arc(fb, (float)cx, 184.0f, 15.0f, 4.0f, 0.625f, 1.375f, DV_C_PANEL);
+            dv_ticks(fb, (float)cx, 184.0f, 15.0f, 6.0f, 0.625f, 0.75f, 21, 0.62f, 0.0f, -1.0f, -1.0f,
+                     DV_C_PANEL, DV_C_PANEL, DV_C_PANEL);
             continue;
         }
         knob(fb, (float)cx, 184.0f, d, anim_knob[kn]);

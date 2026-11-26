@@ -128,5 +128,6 @@ static uint8_t drelva_ota_scratch[4096] __attribute__((aligned(4)));
 
 /* ------------------------------------------------- the Drelva glue --- */
 #include "../../../src/dv.h"
+#include "../../../src/dv_clock.h"           /* dv_clock_skip: lost audio halves */
 #include "drelva_audio.c"
 #include "drelva_main.c"

@@ -224,11 +224,11 @@ def build():
     add(p("Tracks when you switch on: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine. Elastico, Fabrica, "
           "Mini Atlantis, Perc Box, Phrase Box, Prisma, Stab Box and Umbra are not on a track at first; load them where you want them "
           "(section 5)."))
-    add(p("<b>Two OSes.</b> At power-on a menu asks which to start: <b>DRELVA VAVE</b> (all of this manual) or "
-          "<b>BREAKS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts after "
-          "3 s; the choice is kept, and each OS has its own presets, settings and machines. BREAKS starts at 86 "
+    add(p("<b>Two OSes.</b> At power-on the <b>DRELVA OS</b> menu asks which to start: <b>VAVE OS</b> (all of this "
+          "manual) or <b>BREAKS OS</b>. OCT- and OCT+ or SELECT choose, PLAY starts at once, else the one marked starts "
+          "when the green ring around its name has run out (3 s); the choice is kept, and each OS has its own presets, settings and machines. BREAKS starts at 86 "
           "BPM with its own six machines: 1 Breaks, 2 Reese, 3 Atmos, 4 Hoover; Keys and FX load from REC (section 7). "
-          "None of them is shared with DRELVA VAVE."))
+          "None of them is shared with VAVE OS."))
     add(p("The switch-on settings are tuned to work together as techno at 134 BPM: everything sits in G (the kick "
           "at G1, the bleeps on G, the haze and the swarm on G minor), the kick is the loudest thing, "
           "and the Master ducks the other tracks on every beat. Load Phrase Box on a track to mark "
@@ -245,7 +245,7 @@ def build():
         ["PLAY", "Start and stop. Starting always begins every pattern from its first step.", "the same"],
         ["FX SCL ENV LFO", "Select track 1 to 4. With HOME held: mute or unmute that track. (Four tracks play, so the clock and the sound never stutter.)", "-"],
         ["EDIT", "KEYS on a synth track (Bleeps, Elastico, Mini Atlantis, Prisma, Stab Box, Umbra): its sequencer stops and the keys play it; the track's recorded lane plays back. Again: back to the sequencer. On other machines the top line says NO KEYS. See section 4.", "-"],
-        ["GLO", "Opens the MIXER: the four tracks side by side, a fader with its level meter each. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
+        ["GLO", "Opens the MIXER: the four tracks side by side, each a column of green segments (its level, a white cap on top) and its meter beside it. KNOB 1 to 4 set the levels of tracks 1 to 4; HOME + a track button mutes it (grey, M). GLO again, REC, SAVE or ARP closes it.", "-"],
         ["ARP", "Master section. Again: System. Again: back to the track you were on.", "-"],
         ["SELECT", "Previous / next page of what is selected.", "Pick the slot, 1 to 8"],
         ["OCT- / OCT+", "Previous / next track: 1 to 4, then Master and System.", "OCT- closes; OCT+ loads the slot"],
@@ -269,14 +269,15 @@ def build():
                      "means it is following an outside clock and the number is the measured tempo. Left of it the battery: three bars; full and green on USB power; the last bar blinks when it runs low. After a preset is "
                      "stored or loaded the name is replaced for a moment by SAVED, LOADED or EMPTY; EDIT and SEQ in KEYS show "
                      "KEYS, SEQUENCER, REC, REC OFF or LANE CLEARED."],
-        ["Four bars", "The beat. The lit bar is the current quarter of the bar."],
-        ["1 to 4", "The tracks. Filled: selected. The small bar is its level meter. <b>M</b>: muted. All four outlined "
-                   "in green: Master or System is selected. <b>K</b> after the number: the track plays from the keys "
-                   "(KEYS); <b>R</b>: and REC is on."],
-        ["Picture", "The machine's own display: its pattern and where it is playing."],
+        ["Ruler", "The bar as sixteen ticks, the four beats taller (each flashes as it starts). The ticks played so far are lit, the step playing is a green bead."],
+        ["1 to 4", "The tracks, four nodes on a line. The green core slides to the selected one. Each ring fills "
+                   "with the track's level as it plays, its peak a white dot. <b>M</b>: muted. All four rings green: "
+                   "Master or System is selected. <b>K</b> beside it: the track plays from the keys (KEYS); <b>R</b>: and REC is on."],
+        ["Picture", "The machine's own display, in corner brackets: its pattern and where it is playing."],
         ["Page line", "Page name, one mark per page (the lit one is where you are), and the track's level."],
-        ["Four dials", "The parameters of KNOB 1 to 4: value in the middle, name below. A dial that goes below zero "
-                       "grows from the top. A dark dial has no parameter."],
+        ["Four rings", "The parameters of KNOB 1 to 4, each a ring of 21 ticks: lit up to the value, the white "
+                       "tick is where it is; value and name below. A ring that goes below zero grows from the top. A dark "
+                       "ring has no parameter."],
     ], [22, 80], header=True)]], colWidths=[66 * mm, 104 * mm], style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")])))
 
     # ---- 4
@@ -576,11 +577,11 @@ def build():
     add(PageBreak())
 
     # ---- 7
-    add(Paragraph("7. The Breaks OS", S["h1"]))
-    add(p("Choose <b>BREAKS</b> in the power-on menu. It starts at 86 BPM (half-time drum and bass: the break plays "
+    add(Paragraph("7. Breaks OS", S["h1"]))
+    add(p("Choose <b>BREAKS OS</b> in the power-on menu. It starts at 86 BPM (half-time drum and bass: the break plays "
           "at x2, 172) with six machines of its own, dark by default: a deep sub kick and a bright snare, a "
           "Reese wub, a pad, a rave stab, keys and FX. The panel, FILTER, MIX, Master, presets and System work as "
-          "in DRELVA VAVE; its presets and settings are its own."))
+          "in VAVE OS; its presets and settings are its own."))
     add(machine("Breaks", "brk_breaks", PLAY + ["b2", "r3.3"],
                 "A synthesized breakbeat (kick, snare, ghosts, hats, ride; no samples) on a two-bar pattern of 32 "
                 "slices, cut up and re-sequenced as it plays, the way jungle and drum and bass edit theirs.",
