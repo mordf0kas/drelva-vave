@@ -364,7 +364,7 @@ def build():
                  "the stage playing bright. Every note fires a spark that drifts out along a spiral with its echoes. <b>SEQ:</b> a new pattern. "
                  "<b>Keys</b>, on every page: the first eight white keys pick the stage (shown on STEP); the black keys set its gate (REST, SINGLE, MULTI, HOLD) and the fifth switches its ACCENT. The white keys light the stages that sound, the stage playing blinks through; the black keys light the chosen stage's gate and accent. ROOT moves the key. With EDIT (KEYS, section 4) the keys play it instead."]))
 
-    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-7", "b13", "r3.25"],
+    add(machine("Elastico", "elastico", PLAY + ["b4", "b13", "e0:-8", "b13", "r3.25"],
                 "The elastic voice of Parkoid without its click, for hypnotic lines. An FM pair into a filter, "
                 "bent by a spring: every note plucks the spring, and its swing stretches the pitch and, with "
                 "FLEX, the brightness, then snaps back and settles. The spring starts from rest and is pushed, "
@@ -396,7 +396,7 @@ def build():
              "3 or 7 for a darker turn.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["r3.3"],
+    add(machine("Fabrica", "fabrica", PLAY + ["b4", "b13", "e0:-7", "b13"] + ["r3.3"],
                 "Experimental techno from three Turing-machine lanes. Each lane is a loop of LENGTH steps; when "
                 "a step comes round, LOCK decides whether it stays (100: the loop repeats for ever) or is drawn "
                 "again (DENSITY: how likely a hit), so a pattern holds, drifts or melts. A hit plays the lane's "
@@ -415,7 +415,7 @@ def build():
                  "<b>SEQ:</b> REGEN, every loop drawn again. <b>Keys:</b> while a key is held every loop is "
                  "frozen (LOCK 100); the key also moves the root."]))
 
-    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["k4", "r3.3"],
+    add(machine("Mini Atlantis", "atlantis", PLAY + ["b4", "b13", "e0:-6", "b13"] + ["k4", "r3.3"],
                 "A mono synth in the SH-101 mould (saw, pulse, sub and noise into a 12 dB low-pass, one envelope, "
                 "one LFO) played by an eight-stage sequencer in the manner of the ML-185. Each stage has a pitch, "
                 "a number of clock pulses it lasts (1 to 8) and a gate mode, so the rhythm comes from pulse counts "
@@ -447,7 +447,7 @@ def build():
              "hollow for REST. Dark: skipped or beyond LAST. An amber ring marks the stage being edited.", PAPER_LIME))
     add(Spacer(1, 8))
 
-    add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["r3.3"],
+    add(machine("Perc Box", "perc", PLAY + ["b4", "b13", "e0:-5", "b13"] + ["r3.3"],
                 "Hat, clap and a metallic FM perc in one track. Each has its own Euclidean pattern: HITS are spread "
                 "as evenly as 16 steps allow, and ROTATE turns the pattern round the bar.",
                 [["HAT", "HITS 0 to 16", "ROTATE 0 to 15", "DECAY", "OPEN how long the off-beat hats ring"],
@@ -461,7 +461,7 @@ def build():
                  "Useful starts: hat 4 hits rotated 2 is the off-beat; 16 hits is straight sixteenths. Clap 2 hits "
                  "rotated 4 falls on beats 2 and 4. SEQ and the keys do nothing here."]))
 
-    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["k4", "r6.3"],
+    add(machine("Phrase Box", "phrase", PLAY + ["b4", "b13", "e0:-4", "b13"] + ["k4", "r6.3"],
                 "An FX box. It counts phrases and plays a transition at every phrase line (a build before it, a hit "
                 "on it, a fall after it), and between the lines it drops cinematic shots on the off-beats: metal, "
                 "whoosh, braam, glitch, drop. Every shot is also a pad on the keys. Everything rings in a room of "
@@ -497,7 +497,7 @@ def build():
                  "<b>SEQ:</b> switches GROOVE to GEN and rolls the next one.",
                  "<b>Keys:</b> the step editor, on every page. The sixteen white keys, F3 to G5, are the steps; the first black key chooses KICK, the second RUMBLE, the third CLEARs the chosen one. A white key switches the kick on that step, or the rumble burst (strong, or a hole). The keys light the steps, the step playing blinks through. GROOVE and SEED write the rumble again when they change; the kicks stay. Presets keep the steps."]))
 
-    add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
+    add(machine("Prisma", "prisma", PLAY + ["b4", "b13", "e0:-3", "b13"] + ["r3.3"],
                 "A macro oscillator: one voice, eight ways to make it, all played with the same three knobs, and a "
                 "low-pass gate after it that each note opens and that closes by itself. It plays its own generative "
                 "line. Not on a track at switch-on; load it with REC (the MACHINE menu).",
@@ -515,6 +515,19 @@ def build():
                  "<b>Picture:</b> the sound wrapped round a circle (a polar scope), glowing while the gate is open, the model's name "
                  "inside; the line around it as sixteen points, as far out as their note. <b>SEQ:</b> a new seed. "
                  "<b>Keys:</b> move the root. With EDIT (KEYS, section 4) the keys play it instead."]))
+
+    add(machine("Pum", "pum", PLAY + ["b4", "b13", "e0:-2", "b13"] + ["r3.3"],
+                "A fart machine, for fun: a lip buzz (a rasping saw, low-passed) whose pitch wobbles and bends, "
+                "whose level flutters as the cheeks flap and sputters out at the end, with a wet band of noise on "
+                "top. It plays its own pattern of farts over two bars. Not on a track at switch-on; load it with REC.",
+                [["PUM", "SIZE the bigger, the lower (170 Hz to 40 Hz)", "WET the noise on top", "FLAP how fast and deep the flutter",
+                  "LENGTH 80 ms to 2.5 s"],
+                 ["SEQ", "SEED which pattern", "AMOUNT farts in the two bars (0 to 8)", "BEND down (sad) or up over each one",
+                  "SQUEAK how far the end squeaks up"]],
+                ["<b>Keys:</b> every key fires one at once, its pitch from the key (the G in the middle as set), with the "
+                 "transport stopped too. <b>SEQ:</b> the next pattern. With EDIT (KEYS, section 4) the keys and the lane play it.",
+                 "<b>Picture:</b> two cheeks at the bottom that shake while it sounds, a green cloud rising from between "
+                 "them, a puff per fart; the pattern as 32 dots along the top, the one playing white."]))
 
     add(machine("Stab Box", "stab", PLAY + ["b4", "b13", "e0:-1", "b13"] + ["r3.3"],
                 "Dub techno chord stabs: four saws on a chord, a resonant filter that pings open on each stab. "
