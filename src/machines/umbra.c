@@ -205,9 +205,9 @@ static void render(float *out, unsigned n)
         /* the drone: a low line that never stops while playing */
         v.droneamp += (drone_target - v.droneamp) * 0.0004f;
         v.denv *= k.decay;
-        if ((i & 15u) == 0u) dv_svf2_set(&v.dlp, 150.0f * dv_exp2(v.denv * 2.5f), 60.0f);   /* each hit opens it */
+        if ((i & 15u) == 0u) dv_svf2_set(&v.dlp, 140.0f * dv_exp2(v.denv * 2.0f), 18.0f);   /* each hit opens it, gently */
         v.pd += di; if (v.pd >= 1.0f) v.pd -= 1.0f;
-        float dr = dv_svf2_lp(&v.dlp, dv_sin(v.pd) * 0.8f + dv_saw_blep(v.pd, di) * 0.45f) * v.droneamp * (0.6f + 0.4f * v.denv);
+        float dr = dv_svf2_lp(&v.dlp, dv_sin(v.pd) * 0.7f + dv_saw_blep(v.pd, di) * 0.15f) * v.droneamp * (0.6f + 0.3f * v.denv);
         float y = voice * (1.0f - 0.5f * k.space) + wet * k.space * 1.2f + dr;
         out[i] = dv_softclip(y * 0.9f);
         open = v.hit;

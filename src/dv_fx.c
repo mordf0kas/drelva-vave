@@ -35,7 +35,7 @@ static const char *target_names[4][TARGETS_MAX + 1];    /* every entry: the LFO'
 static dv_param_t PARAMS[NPARAM] = {   /* (TARGET's range follows the tracks: dv_fx_mod_target_max) */
     {"TIME", 0, 5, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
     {"SIZE", 0, 100, 68, 0},   {"DAMP", 0, 100, 50, 0},   {"RETURN", 0, 100, 60, 0},
-    {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 12, 0}, {"PUMP", 0, 100, 35, 0},
+    {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 0, 0}, {"PUMP", 0, 100, 35, 0},
     {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"RETURN", 0, 100, 70, 0},
     {"NOTE", 0, 11, 9, NOTES},  {"DECAY", 0, 100, 55, 0}, {"BRIGHT", 0, 100, 40, 0}, {"MIX", 0, 100, 0, 0},
     {"AMOUNT", 0, 100, 40, 0},  {"RELEASE", 0, 100, 35, 0}, {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},

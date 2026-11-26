@@ -9,6 +9,10 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- Less distortion on the drones (Diogo: "the drones have too much distortion"). The master's DRIVE now
+  starts at 0 (was 12): at 12 it squashed about a tenth of the mix in its soft clip, now about 1 %.
+  Umbra's drone is cleaner: less resonance and saw, so its filter no longer saturates (its harmonics
+  above 300 Hz are 25 dB lower), at the same level.
 - The whole UI redrawn (Diogo: the screens, the machines' animations and the controls were boring;
   "abstract, futuristic, out of the box"). Every machine now has its own animated picture over most
   of the screen, drawn from what it plays: Sismo Box a core that swells with the kick and sends shock
