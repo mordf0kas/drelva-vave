@@ -267,3 +267,73 @@ void dv_remote_tick(float dt)
         rm_end();
     }
 }
+
+/* ------------------------------------------------------------------ mirror --- */
+/* The app's mirror (DRELVAAPP runs this core silently beside the device to draw the device's screens):
+   dv_remote_mirror() takes a STATE body as the device sends it (the bytes after the command) and makes
+   this core match, changing only what differs so the machines' running state (envelopes, voices, the
+   visuals' motion) carries on; dv_remote_mirror_step() keeps its 1/16 near the device's (from METERS).
+   The firmware never calls them. */
+static uint8_t mirror_buf[DV_PRESET_BYTES + 8u];
+
+int dv_remote_mirror(const uint8_t *body, unsigned n)
+{
+    if (n < 2u) return 0;
+    unsigned size = (unsigned)(rm_get(body, 0) + 8192), at = 2u, got = 0;
+    if (size > sizeof mirror_buf) return 0;
+    while (got < size && at < n) {                       /* rm_put_block: a byte of high bits, then 7 */
+        unsigned hi = body[at++], k = size - got < 7u ? size - got : 7u;
+        for (unsigned i = 0; i < k && at < n; i++) mirror_buf[got++] = (uint8_t)(body[at++] | ((hi >> i) & 1u) << 7);
+    }
+    const uint8_t *p = mirror_buf;
+    if (got < size || size < 14u || p[8] != 'D' || p[9] != 'V' || p[10] != PRESET_VERSION) return 0;
+    if ((p[0] != 0) != (dv_is_playing() != 0)) dv_clock_toggle();
+    selected = p[1] <= SYSTEM ? p[1] : 0;
+    mixer_open = p[4];
+    mixer_base = p[5] <= DV_LIVE - 4u ? p[5] : 0;
+    unsigned q = 14u;                                   /* after the 8 bytes, DV, version, 0, the tempo */
+    int v = get16(p + 8u, 4u);
+    if (v >= 60 && v <= 200) bpm = (int16_t)v;
+    for (unsigned t = 0; t <= DV_TRACKS && q + 3u + 2u * NMIX <= size; t++) {
+        unsigned id = p[q++], count = p[q++];
+        if (t < DV_TRACKS) {
+            const dv_machine_t *want = 0;
+            for (unsigned i = 0; i < NMACHINE; i++)
+                if (MACHINES[i]->id == id) want = MACHINES[i];
+            if (want != tracks[t].machine) {
+                for (unsigned o = 0; want && o < DV_TRACKS; o++)
+                    if (o != t && tracks[o].machine == want) tracks[o].machine = 0;
+                tracks[t].machine = want;
+                if (want && want->reset) want->reset();
+            }
+        }
+        const dv_machine_t *m = tracks[t].machine;
+        tracks[t].mute = p[q++] & 1u;
+        for (unsigned i = 0; i < NMIX; i++, q += 2u) tracks[t].mix[i] = (int16_t)get16(p, q);
+        if (q + 2u * count > size) return 0;
+        int changed = 0;
+        for (unsigned i = 0; m && i < count && i < m->nparams; i++) {
+            int16_t *value = dv_mod_value(m, (int)i, &m->values[i]), want = (int16_t)get16(p, q + 2u * i);
+            if (*value != want) { *value = want; changed = 1; }
+        }
+        if (changed) m->update();
+        q += 2u * count;
+    }
+    if (p[1] <= SYSTEM) tracks[p[1]].page = p[2];
+    if (q + 2u + DV_LIVE * (1u + 2u * LANE) <= size && p[q] == 'K' && p[q + 1u] == LANE) {
+        q += 2u;
+        for (unsigned t = 0; t < DV_LIVE; t++) {
+            tracks[t].keys = p[q++] & 1u;
+            for (unsigned i = 0; i < LANE; i++) tracks[t].lane[i] = (int8_t)p[q++];
+            for (unsigned i = 0; i < LANE; i++) tracks[t].lane_gate[i] = p[q++];
+        }
+    }
+    return 1;
+}
+
+void dv_remote_mirror_step(unsigned s)
+{
+    if (s > 15u || !dv_is_playing()) return;
+    unsigned d = (s - step16) & 15u;
+    if (d >= 2u && d <= 14u) step16 = (uint8_t)s;        /* one either way is only the link's lag */
+}

@@ -9,6 +9,10 @@
   four bars, a small dark room of its own (6 KB of lines), and a G2 drone that swells with each hit.
   Same id (19); its old presets load with new meanings for the same knobs.
 - Pum removed (id 20; never reuse it).
+- The app's mirror: `dv_remote_mirror()` makes a core match a STATE from the device, changing only what
+  differs, and `dv_remote_mirror_step()` keeps its 1/16 near the device's. `emu/dv_mirror.c` builds the core
+  as a native library for the app, which runs it silently to draw the device's screens and machine
+  pictures. The firmware never calls them. Test: `node tools/mirror_test.mjs`.
 - The Drelva app's protocol (docs/REMOTE.md): SysEx F0 7D 44 56 over USB MIDI, handled in the main loop
   (never in the audio path). HELLO, STATE (a preset plus what is playing and selected), the machines'
   pages and parameters described by the device itself (so new machines need no app update), WATCH

@@ -53,6 +53,8 @@ EXPORT(web_remote_out) uint32_t web_remote_out(void) { const uint8_t *f; return 
 EXPORT(web_remote_frame) const uint8_t *web_remote_frame(void) { const uint8_t *f; dv_remote_out(&f); return f; }
 EXPORT(web_remote_sent) void web_remote_sent(void) { dv_remote_sent(); }
 EXPORT(web_remote_tick) void web_remote_tick(uint32_t ms) { dv_remote_tick((float)ms * 0.001f); }
+EXPORT(web_remote_mirror) uint32_t web_remote_mirror(uint32_t n) { return (uint32_t)dv_remote_mirror(remote_buf, n < sizeof remote_buf ? n : sizeof remote_buf); }
+EXPORT(web_remote_mirror_step) void web_remote_mirror_step(uint32_t s) { dv_remote_mirror_step(s); }
 EXPORT(web_store_size) uint32_t web_store_size(void) { return sizeof store; }
 EXPORT(web_store_gen) uint32_t web_store_gen(void) { return store_gen; }
 

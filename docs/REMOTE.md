@@ -56,3 +56,13 @@ notes and the 16 gates.
 
 The params are the knobs' own values (an LFO's movement is not in them). Machine ids are fixed (see each
 `dv_machine_t`); the app learns names, pages and ranges from MACHINE and PARAMS, never from a list of its own.
+
+## The app's mirror
+
+The app does not receive pictures. It runs this core itself, silently, beside the device
+(`emu/dv_mirror.c`, built as a native library: `dvm_boot`, `dvm_state`, `dvm_step`, `dvm_run`,
+`dvm_draw`) and gives it every STATE body the device pushes (`dv_remote_mirror`) and the 1/16 from each
+METERS (`dv_remote_mirror_step`). The mirror then draws the device's screen at the app's frame rate.
+What STATE does not carry (keys held, chord shift, the song step past the bar) is not mirrored, and the
+random sparkle of the pictures differs. Test: `node tools/mirror_test.mjs` (two cores, one following the
+other).
