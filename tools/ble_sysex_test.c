@@ -3,7 +3,7 @@
 /* The Drelva app's SysEx over Bluetooth MIDI, through the firmware's own code: drelva_ble_sx.h (frames in,
  * packets out) and the stack's BLE-MIDI encoder and decoder (ble/ble_midi.c).
  *   device -> app: a 1.2 KB STATE frame cut into packets with clock (F8) between them, encoded into
- *                  20-octet BLE-MIDI packets (MTU 23) the way ble_att.c fills notifications, decoded again;
+ *                  BLE-MIDI packets of 20 and 244 octets (MTU 23 and 247) the way ble_att.c fills notifications, decoded again;
  *                  every byte and every clock must come back.
  *   app -> device: frames as a phone writes them, decoded and gathered by dvsx_in: ours are kept, the
  *                  updater's are not, a frame too long is dropped, a full ring drops the rest.
@@ -30,7 +30,7 @@ static void to_app(void *ctx, uint32_t pkt, uint16_t ts)
     }
 }
 
-static void device_to_app(void)
+static void device_to_app(unsigned cap)
 {
     static uint8_t f[1205];
     unsigned n = sizeof f, i, at = 0, k, sent_clocks = 0, packets = 0;
@@ -47,12 +47,12 @@ static void device_to_app(void)
     }
     struct ble_midi_enc e;
     struct ble_midi_dec d;
-    uint8_t buf[20];
+    uint8_t buf[244];
     ble_midi_enc_reset(&e);
     ble_midi_dec_reset(&d);
     got_n = clocks = 0;
     for (uint32_t r = 0; r < qn;) {
-        ble_midi_enc_begin(&e, buf, sizeof buf);
+        ble_midi_enc_begin(&e, buf, (uint16_t)cap);
         while (r < qn) {
             int a = ble_midi_enc_add(&e, q[r], t);
             if (!a) break;
@@ -61,14 +61,14 @@ static void device_to_app(void)
             t += (r % 5u) == 0u;                 /* time moves on, now and then over the 7-bit edge */
         }
         uint16_t len = ble_midi_enc_len(&e);
-        CHECK(len > 0 && len <= sizeof buf, "packet length %u", len);
+        CHECK(len > 0 && len <= cap, "packet length %u", len);
         if (!len) break;
         ble_midi_dec(&d, buf, len, to_app, 0);
         packets++;
     }
     CHECK(got_n == n && !memcmp(got, f, n), "STATE frame came back with %u of %u bytes", got_n, n);
     CHECK(clocks == sent_clocks, "clocks %u of %u", clocks, sent_clocks);
-    printf("device -> app: %u bytes, %u clocks in %u BLE packets (%.1f bytes each)\n", n, sent_clocks, packets,
+    printf("device -> app, MTU %u: %u bytes, %u clocks in %u BLE packets (%.1f bytes each)\n", cap + 3u, n, sent_clocks, packets,
            (double)n / packets);
 }
 
@@ -125,7 +125,8 @@ static void app_to_device(void)
 
 int main(void)
 {
-    device_to_app();
+    device_to_app(20);                           /* MTU 23 */
+    device_to_app(244);                          /* MTU 247, as phones ask (L2CAP fragments it) */
     app_to_device();
     printf(fails ? "%d FAILED\n" : "ble_sysex_test: all passed\n", fails);
     return fails != 0;
