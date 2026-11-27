@@ -504,8 +504,13 @@ def check(img, syms, dis, rt):
         minimum = sym("_resource_minimum")
         notes.append(f"audio working arena {arena} B available on demand (minimum {minimum})")
         if arena < minimum: errors.append("audio working arena below worst-case budget")
-        if DRELVA and arena < 200848:   # src/dv_fx.c dv_fx_mem_size(): the master FX lines live in the arena
-            errors.append("Drelva's master FX memory (200848 B) no longer fits the arena")
+        if DRELVA and arena < 184464:   # src/dv_fx.c dv_fx_mem_size(): the delay and reverb lines live in the arena
+            errors.append("Drelva's master FX memory (184464 B) no longer fits the arena")
+    if DRELVA:   # drelva_main.c: MOD's lines (16 KB) in the RAM tail after .bss, the roll's slice in the low tail
+        if 0x01C08000 + 96 * 1024 - sym("_bss_end") < 16384 + 4:
+            errors.append("Drelva's MOD lines (16384 B) no longer fit the RAM tail after .bss")
+        if 0x01C07F00 - sym("_dt_end") < 20000:
+            errors.append("the roll's slice (about 20 KB at least) no longer fits the low SRAM tail")
     if bss > 96 * 1024:
         errors.append("RAM region overflow")
     tails = 0

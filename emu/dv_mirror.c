@@ -30,6 +30,7 @@ DVM_EXPORT int dvm_boot(void)
     if (booted) return 1;
     if (dv_fx_mem_size() > sizeof fx_mem) return 0;
     dv_fx_attach(fx_mem);
+    { static float mod_mem[2u * 2048u]; if (dv_fx_mod_mem_size() <= sizeof mod_mem) dv_fx_attach_mod(mod_mem); }
     dv_init();
     booted = 1;
     return 1;

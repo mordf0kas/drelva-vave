@@ -21,6 +21,13 @@ static void drelva_fx_memory(void)
         dv_fx_attach((void *)at);                /* else the master passes the dry mix */
     /* the roll (LFO held) records a slice of the mix into the low SRAM tail after the DSP tables (app.ld:
        _resource_low_start .. 0x01C07F00, about 29 KB): Melodee's resource banks, which Drelva does not use */
+    /* MOD's two lines (16 KB) in the RAM tail after .bss (app.ld: _resource_data_start .. the end of RAM,
+       about 28 KB, Melodee's resource bank too, unused here): the arena above has no room left for them */
+    {
+        extern uint8_t _resource_data_start[], _resource_data_end[];
+        uintptr_t lo = ((uintptr_t)_resource_data_start + 3u) & ~(uintptr_t)3u, hi = (uintptr_t)_resource_data_end;
+        if (hi > lo && hi - lo >= dv_fx_mod_mem_size()) dv_fx_attach_mod((void *)lo);
+    }
     {
         extern uint8_t _resource_low_start[], _resource_low_end[];
         uintptr_t lo = ((uintptr_t)_resource_low_start + 3u) & ~(uintptr_t)3u, hi = (uintptr_t)_resource_low_end;

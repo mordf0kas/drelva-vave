@@ -166,10 +166,18 @@ static void init(void)
 
 /* (the device keeps these lines in its resource arena: platform/tools/build.py checks they fit; update its
    number with this one) */
+/* the lines in two blocks: the delay and the reverb (dv_fx_mem_size), and MOD's two lines (16 KB,
+   dv_fx_mod_mem_size), which the device keeps in another bank (its RAM tail) */
 unsigned dv_fx_mem_size(void)
 {
-    return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float)
-         + 2u * MOD_LEN * sizeof(float);
+    return DELAY_LEN * sizeof(int16_t) + 2u * NCOMB * COMB_MAX * sizeof(float) + 2u * 2u * AP_MAX * sizeof(float);
+}
+unsigned dv_fx_mod_mem_size(void) { return 2u * MOD_LEN * sizeof(float); }
+void dv_fx_attach_mod(void *mem)
+{
+    float *m = (float *)mem;
+    for (unsigned i = 0; i < 2u * MOD_LEN; i++) m[i] = 0.0f;
+    mod_line = (float (*)[MOD_LEN])mem;
 }
 
 void dv_fx_attach(void *mem)
@@ -180,8 +188,6 @@ void dv_fx_attach(void *mem)
     m += 2u * NCOMB * COMB_MAX * sizeof(float);
     ap_buf = (float (*)[2][AP_MAX])m;
     m += 2u * 2u * AP_MAX * sizeof(float);
-    mod_line = (float (*)[MOD_LEN])m;
-    m += 2u * MOD_LEN * sizeof(float);
     delay_line = (int16_t *)m;
 }
 
@@ -316,7 +322,7 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
     for (unsigned i = 0; i < DV_BLOCK; i++)
         if (to_mod[i] != 0.0f) { mod_tail = 2u * MOD_LEN; break; }
     if (mod_tail) mod_tail = mod_tail > DV_BLOCK ? mod_tail - DV_BLOCK : 0u;
-    int mod_on = values[M_MIX] > 0 && mod_tail, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
+    int mod_on = values[M_MIX] > 0 && mod_tail && mod_line, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
     if (!glue_on) glue_gr_db = 0.0f;
     for (unsigned i = 0; i < DV_BLOCK; i++) {
         /* delay: the repeats lose highs (TONE) and a little low end each time round */

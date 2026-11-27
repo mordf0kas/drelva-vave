@@ -137,7 +137,9 @@ float dv_meter_out(unsigned channel);      /* recent peak of the mix, left / rig
 
 /* master effects (dv_fx.c): sends in, stereo mix in and out */
 unsigned dv_fx_mem_size(void);             /* bytes of delay/reverb memory the platform must provide */
-void dv_fx_attach(void *mem);              /* once, before audio starts; 4-byte aligned; no FX until then */
+void dv_fx_attach(void *mem);
+unsigned dv_fx_mod_mem_size(void);         /* MOD's lines, a second block (16 KB); without it MOD is silent */
+void dv_fx_attach_mod(void *mem);              /* once, before audio starts; 4-byte aligned; no FX until then */
 float dv_fx_pump(void);                    /* 0..1: how far each beat ducks the tracks without the kick */
 void dv_fx_sweep(float amount);            /* ENV held: 0 none .. 1 a high-pass swept up to about 3 kHz (audio) */
 /* the platform's memory for the roll (LFO held: the mix repeats a 1/16 or 1/32), any size, 4-byte aligned;

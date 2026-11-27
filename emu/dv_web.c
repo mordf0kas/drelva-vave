@@ -83,6 +83,7 @@ EXPORT(web_boot) void web_boot(uint32_t master)
 {
     if (dv_fx_mem_size() <= sizeof fx_mem) dv_fx_attach(fx_mem);
     dv_roll_attach(roll_mem, sizeof roll_mem);
+    { static float mod_mem[2u * 2048u]; if (dv_fx_mod_mem_size() <= sizeof mod_mem) dv_fx_attach_mod(mod_mem); }
     dv_init();
     master_q12 = (master * master) >> 8;
     draw();
