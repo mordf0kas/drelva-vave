@@ -154,6 +154,22 @@ let after = 0;
 for (let i = 0; i < 60; i++) { ex.web_remote_tick(16); if (take()) after++; }
 check(after === 0, "WATCH: silent 3 s after the last message");
 
+// Bluetooth (dv_remote_slow): meters 5 a second, the state at most once a second, no echo of a knob
+ex.web_remote_slow(1);
+check(ask(4, 1)[0] === 1, "WATCH on (slow link)");
+let slowPushes = 0, slowMeters = 0;
+for (let i = 0; i < 120; i++) {            // two seconds; a knob turned 15 times a second
+  if (i % 4 === 0) { send([...HDR, 16, 0, 0, ...v14(10 + i)]); }
+  run(1 / 60); ex.web_remote_tick(16);
+  const f = take();
+  if (f && f[4] === 2) slowPushes++;
+  if (f && f[4] === 5) slowMeters++;
+}
+check(slowMeters >= 8 && slowMeters <= 12 && slowPushes <= 3,
+  `slow link: ${slowMeters} meter frames and ${slowPushes} state push(es) in 2 s with a knob turning`);
+ex.web_remote_slow(0);
+ask(4, 0);
+
 // foreign and broken frames: no reply, no change
 const before = JSON.stringify(state());
 const foreign = [[0x22, 0x24, 0x35, 0x7f], [0x22, 0x24, 0x35, 0x7d], [0x7d, 0x46, 0x4c, 1], [0x7d, 0x44, 0x56, 99], [0x7d, 0x44], [0x7d, 0x44, 0x56, 16, 0, 0, 0x80, 0]];

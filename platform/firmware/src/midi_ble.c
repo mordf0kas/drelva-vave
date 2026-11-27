@@ -31,6 +31,16 @@ static struct {
 } mb __attribute__((section(".pool")));
 static volatile uint8_t midi_ble_lost;
 
+/* The Drelva app over Bluetooth (docs/REMOTE.md): its SysEx frames (F0 7D 44 56 ..) arrive as USB-MIDI
+ * SysEx packets (CIN 4..7) from the BLE IRQ and are gathered here into a ring of whole frames for the main
+ * loop (drelva_remote); nothing else in SysEx is taken (the updater and the editor stay USB). The answers
+ * go out through the TX ring (mel_ble_sx_send) a few packets at a time, never blocking the main loop. */
+#define DVSX_PUBLISH() RING_PUBLISH()
+#include "drelva_ble_sx.h"
+static dvsx_ring_t mbsx __attribute__((section(".pool")));
+static int mel_ble_sx_get(const uint8_t **p, uint32_t *n) { return dvsx_get(&mbsx, p, n); }
+static void mel_ble_sx_done(void) { dvsx_done(&mbsx); }
+
 static void mb_dirty(void) { mb_saved.magic = MEL_BLE_MAGIC; mb_revision++; }
 /* TIMER5 may enter while foreground holds this lock. Keep its unlock from
  * re-enabling BLE underneath a foreground mutation. The depth itself is atomic. */
@@ -70,6 +80,10 @@ BLE_API void ble_app_midi_pop(void)                 /* (the one peeked: a pulse 
 BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last)
 {
     uint32_t status = (pkt >> 8) & 255u;
+    if (mb.on && !mb.closing && dvsx_is_sysex(pkt)) {
+        dvsx_in(&mbsx, pkt);                    /* SysEx: the Drelva app's frames only (drelva_ble_sx.h) */
+        return;
+    }
     /* Route performance messages and clock only. OTA/editor framing stays USB. */
     if (!mb.on || mb.closing || !((status >= 0x80u && status < 0xF0u) ||
         status == 0xF2u || status == 0xF8u || status == 0xFAu || status == 0xFBu || status == 0xFCu)) return;
@@ -126,6 +140,23 @@ static int mel_ble_emit(uint32_t pkt)
     if (mb.tw - mb.tr >= MBQ) return 0;
     mb.tx[mb.tw % MBQ] = pkt; mb.ms[mb.tw % MBQ] = fm1_ms;
     RING_PUBLISH(); mb.tw++;
+    return 1;
+}
+
+/* Main loop: one F0..F7 frame from p[*at] on, as USB-MIDI SysEx packets into the TX ring while it has room
+ * (IRQs masked per packet, as midi_track_emit: the ring has one producer at a time). 1: all of it is queued
+ * (or the link went away and the rest is dropped), 0: call again with the same frame. */
+static int mel_ble_sx_send(const uint8_t *p, uint32_t n, uint32_t *at)
+{
+    while (*at < n) {
+        uint32_t k, ok, pkt = dvsx_pkt(p, n, *at, &k);
+        uint32_t ie = fm1_icfg(); fm1_irq_off();
+        if (!mb.ready || !mb.on) { fm1_icfg_set(ie); *at = n; return 1; }
+        ok = (uint32_t)mel_ble_emit(pkt);
+        fm1_icfg_set(ie);
+        if (!ok) return 0;
+        *at += k;
+    }
     return 1;
 }
 

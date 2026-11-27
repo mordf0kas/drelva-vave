@@ -8,8 +8,13 @@ The Drelva app (Windows, macOS, Android, iOS) controls the FM-1 over MIDI SysEx.
 
 - USB MIDI (class compliant). Frames arrive through Melodee's SysEx frame slot (`usb.c`, at most 640 bytes
   between F0 and F7) and are handled in the main loop, never in the audio interrupt.
-- Bluetooth MIDI carries notes and clock only for now (`midi_ble.c` drops SysEx); SysEx over BLE is the next
-  step.
+- Bluetooth MIDI carries the same frames (SYSTEM > BT MIDI on; the FM-1 is visible as "Drelva XXXX" and the
+  radio starts only while stopped). `midi_ble.c` gathers the app's frames (F0 7D 44 56 only; the updater and
+  the editor stay USB) and answers on the link the app spoke on last. Bluetooth carries about 1 to 2 KB a
+  second, so there: the state is pushed at most once a second and not after a PARAM or MIX the app sent,
+  meters come 5 times a second, and the plain "ok" answers to PARAM, MIX, SELECT, MUTE, PLAY, TEMPO and
+  ACTION are not sent (the app never waits for them). The Bluetooth link is one: a phone and the OXI (or a
+  computer) cannot both be connected. Test: `sh tools/ble_sysex_test.sh`.
 
 ## Frames
 

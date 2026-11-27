@@ -186,26 +186,57 @@ static void drelva_flash_boot(void)
 
 #if MELODEE_OTA
 /* the Drelva app (src/dv_remote.inc, docs/REMOTE.md): its SysEx frames come in through the same frame slot
- * as the updater's (usb.c); ours start 7D 44 56 and are taken here, the rest is left to ota_service. The
- * answers and the pushes while the app watches go out as SysEx over USB. Main loop only. */
+ * as the updater's (usb.c); ours start 7D 44 56 and are taken here, the rest is left to ota_service. Over
+ * Bluetooth they come from midi_ble.c's frame ring. The answers and the pushes while the app watches go back
+ * on the link the app spoke on last: over USB at once, over Bluetooth a few packets per pass (the frame stays
+ * in the core's buffer, and nothing new is taken, until all of it is queued). Over Bluetooth the core pushes
+ * less often (dv_remote_slow), and the answers the app never waits for (a knob, a mute) are not sent at all.
+ * Main loop only. */
 static void drelva_remote(void)
 {
     static uint32_t last_ms;
+    static uint8_t via_ble;
     const uint8_t *p;
     uint32_t n;
+#if MELODEE_BLE
+    static uint32_t ble_at;                      /* how much of the frame in the core's buffer is queued */
+    n = dv_remote_out(&p);
+    if (n && via_ble) {
+        if (!mel_ble_sx_send(p, n, &ble_at)) return;
+        ble_at = 0;
+        dv_remote_sent();
+    }
+#endif
     if (ota_frame_get(&p, &n)) {
         if (n >= 4u && p[0] == 0x7Du && p[1] == 0x44u && p[2] == 0x56u) {
+            via_ble = 0;
+            dv_remote_slow(0);
             dv_remote_in(p, n);
             ota_frame_done();
         }
     }
+#if MELODEE_BLE
+    else if (mel_ble_sx_get(&p, &n)) {
+        via_ble = 1;
+        dv_remote_slow(1);
+        dv_remote_in(p, n);
+        mel_ble_sx_done();
+    }
+#endif
     dv_remote_tick((float)(fm1_ms - last_ms) * 0.001f);
     last_ms = fm1_ms;
     n = dv_remote_out(&p);
-    if (n) {
-        if (usb.config && !usb.suspended) (void)ota_wire_send(p, n);
-        dv_remote_sent();
+    if (!n) return;
+#if MELODEE_BLE
+    if (via_ble) {
+        uint32_t c = p[4];                       /* an "ok" to PARAM MIX SELECT MUTE PLAY TEMPO ACTION: not sent */
+        if (n == 7u && (c == 16u || c == 17u || (c >= 19u && c <= 22u) || c == 24u)) { dv_remote_sent(); return; }
+        if (mel_ble_sx_send(p, n, &ble_at)) { ble_at = 0; dv_remote_sent(); }
+        return;
     }
+#endif
+    if (usb.config && !usb.suspended) (void)ota_wire_send(p, n);
+    dv_remote_sent();
 }
 #endif
 

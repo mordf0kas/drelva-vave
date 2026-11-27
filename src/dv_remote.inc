@@ -18,6 +18,7 @@ static unsigned rm_n;                            /* bytes waiting in rm_out (one
 static uint8_t rm_state[DV_PRESET_BYTES + 16u], rm_last[DV_PRESET_BYTES + 16u];
 static unsigned rm_state_n, rm_last_n;
 static float rm_watch_left, rm_push_wait, rm_meter_wait;
+static int rm_slow;                              /* the app is on Bluetooth: state at most once a second, meters 5 */
 
 static void rm_begin(unsigned cmd)
 {
@@ -235,7 +236,9 @@ void dv_remote_in(const uint8_t *p, unsigned n)
     rm_begin(cmd);
     rm_byte(ok ? 1u : 0u);
     rm_end();
-    rm_push_wait = 0.0f;                         /* the change goes out with the next tick */
+    /* the change goes out with the next tick; on Bluetooth only what the app did not do itself (a knob it
+       turned needs no echo, and a state is a kilobyte there) */
+    if (!rm_slow || cmd == RM_LOAD || cmd == RM_PRESET || cmd == RM_SELECT || cmd == RM_PLAY) rm_push_wait = 0.0f;
 }
 
 unsigned dv_remote_out(const uint8_t **frame)
@@ -244,22 +247,24 @@ unsigned dv_remote_out(const uint8_t **frame)
     return rm_n;
 }
 void dv_remote_sent(void) { rm_n = 0; }
+void dv_remote_slow(int on) { rm_slow = on != 0; }
 
 void dv_remote_tick(float dt)
 {
-    if (rm_watch_left <= 0.0f || rm_n) return;
-    rm_watch_left -= dt;
+    if (rm_watch_left <= 0.0f) return;
+    rm_watch_left -= dt;                         /* (time runs on while a frame waits to go out) */
     rm_push_wait -= dt;
     rm_meter_wait -= dt;
+    if (rm_n) return;
     if (rm_push_wait <= 0.0f) {
-        rm_push_wait = 0.125f;
+        rm_push_wait = rm_slow ? 1.0f : 0.125f;
         rm_state_n = rm_pack_state(rm_state);
         int same = rm_state_n == rm_last_n;
         for (unsigned i = 0; same && i < rm_state_n; i++) same = rm_state[i] == rm_last[i];
         if (!same) { rm_send_state(); return; }
     }
     if (rm_meter_wait <= 0.0f) {
-        rm_meter_wait = 1.0f / 15.0f;
+        rm_meter_wait = rm_slow ? 0.2f : 1.0f / 15.0f;
         rm_begin(RM_METERS);
         rm_byte(dv_is_playing() ? step16 : 127u);
         for (unsigned t = 0; t < DV_LIVE; t++) rm_byte((unsigned)(dv_clampf(meter[t] * 1.4f, 0.0f, 1.0f) * 127.0f));

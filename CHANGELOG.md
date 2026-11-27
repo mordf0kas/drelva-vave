@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Drelva app over Bluetooth: the remote protocol's SysEx frames now pass over Bluetooth MIDI in both
+  directions (before, Bluetooth dropped all SysEx). Answers go back on the link the app used; on
+  Bluetooth the state is pushed at most once a second, meters 5 times a second, and the bare "ok"
+  answers to knob moves are skipped, to fit the radio's 1 to 2 KB a second. Over USB nothing changes,
+  except that the push timers keep running while a frame waits to go out.
 - Umbra rebuilt twice the same day. Diogo rejected the legato first version and then a clean saw line
   ("my synths have futuristic, dark sound design"). From the spectra of his own synth bounces (Powders
   II and VII, P33): grainy, metallic, full up to 8 kHz, a low line that never stops, space between the

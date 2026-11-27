@@ -147,6 +147,7 @@ void dv_remote_in(const uint8_t *body, unsigned n);  /* one received frame: the 
 unsigned dv_remote_out(const uint8_t **frame);       /* a whole F0..F7 frame to send (its length), 0: none */
 void dv_remote_sent(void);                           /* it went out */
 void dv_remote_tick(float dt);                       /* pushes the state and meters while an app watches */
+void dv_remote_slow(int on);                          /* 1: the app is on a slow link (Bluetooth): fewer pushes */
 int dv_remote_mirror(const uint8_t *state, unsigned n);  /* the app's mirror: match a STATE body */
 void dv_remote_mirror_step(unsigned step16);          /* the app's mirror: the device's 1/16 (METERS) */
 
