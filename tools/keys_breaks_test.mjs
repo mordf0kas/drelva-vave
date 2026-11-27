@@ -12,6 +12,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu-breaks/drelva-vave.wasm"));
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { FX: 2, SCL: 3, ENV: 4, LFO: 5, EDIT: 6, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100, KEY_G = 14;
+// HOME + the first six white keys choose tracks 1..6, the first six black keys mute them (dv_core.c)
+const TRACK_KEY = [0, 2, 4, 6, 7, 9], MUTE_KEY = [1, 3, 5, 8, 10, 13];
+const homeKey = (ex, key) => { ex.web_buttons(1 << 8); ex.web_keys(1 << key); ex.web_keys(0); ex.web_buttons(0); };
 
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
@@ -105,11 +108,11 @@ function measureCase(c, keys) {
   render(1.5);
   check(back > 2e-3, `${c.name}: the sequencer plays again after EDIT (rms ${back.toExponential(1)})`);
 }
-for (const c of cases) { press(c.btn); measureCase(c); }
+for (const c of cases) { homeKey(ex, TRACK_KEY[c.track]); measureCase(c); }
 
 // Keys: load it on track 4. The MACHINE menu passes over the machines other tracks hold, so the next one
 // after Hoover (Atmos, Breaks and Reese are on tracks 3, 1, 2; FX before it) is Keys
-press(BTN.LFO);
+homeKey(ex, TRACK_KEY[3]);
 press(BTN.REC); ex.web_encoder(ENC_SELECT, 1); press(BTN.REC);
 render(0.2);
 measureCase({ name: "KEYS", btn: BTN.LFO, track: 3, band: [185, 210], win: [0.05, 0.3], want: null }, true);   // MIN 9 over E: its lowest note is G3

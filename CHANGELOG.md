@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New panel mapping (Diogo: no direct buttons for tracks 1-4 only). HOME held: the first six white keys
+  choose tracks 1 to 6 and the first six black keys mute them; they light while HOME is held. FX, SCL,
+  ENV and LFO became throws while held, never stored: FX the selected track into the delay, SCL into
+  the reverb (every track from MASTER or SYSTEM), ENV a high-pass sweep on the mix over a bar, LFO a roll
+  of the next 1/16 (a 1/32 below about 91 BPM) that tightens to a 1/32 after a bar. The roll records
+  into the low SRAM tail and acts on the mix only. Test: `node tools/throws_test.mjs`.
 - BREAKS OS: Atmos, Hoover, Keys and Reese play from the keys with EDIT (KEYS), like the VAVE synths. Reese
   holds while a key is down and glides between held keys; Atmos swells the chord on the key while it is
   held; Keys plays its chord and lets it ring; Hoover fires a stab. Their sequencers rest meanwhile.

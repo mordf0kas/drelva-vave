@@ -4,7 +4,14 @@
  *
  * Panel:
  *   PLAY            start / stop (the patterns restart)
- *   FX SCL ENV LFO  tracks 1..4 (six tracks play: DV_LIVE; 5 and 6 through OCT+); with HOME held: mute
+ *   HOME + keys     the tracks (Diogo 2026-11-27): while HOME is held the first six white keys (F3 G3 A3 B3 C4
+ *                   D4) choose track 1..6 and the first six black keys (F#3 G#3 A#3 C#4 D#4 F#4) mute it;
+ *                   they light (white: the tracks, black: the muted ones); a key pressed with HOME does
+ *                   nothing else until it is let go
+ *   FX SCL ENV LFO  throws, while held, never stored (Diogo 2026-11-27): FX the selected track to the delay,
+ *                   SCL to the reverb (every track from MASTER or SYSTEM), ENV a high-pass sweep on the mix
+ *                   rising over a bar, LFO a roll: the mix repeats from the next 1/16 (a 1/32 when slower
+ *                   than the memory allows), down to 1/32 after a bar. Let go: back, the tails ring on
  *   ARP             the master section (delay, reverb, output); again: SYSTEM (clock, links, panel)
  *   SELECT          page (or the preset slot while PRESETS is open); after a track's own pages come
  *                   FILTER (TYPE off, low-pass, high-pass, band-pass, notch; CUTOFF; RESO) and MIX:
@@ -95,6 +102,12 @@ typedef struct {
 static track_t tracks[DV_TRACKS + 2u];
 static uint8_t last_track;
 static uint32_t held_buttons, held_keys;
+static uint32_t home_keys;                       /* keys pressed while HOME was held: ignored until let go */
+/* the throws (FX SCL ENV LFO held): bit 0 delay, 1 reverb, 2 sweep, 3 roll; temporary, never in a preset */
+static volatile uint8_t throws;
+static float throw_d[DV_TRACKS], throw_r[DV_TRACKS], sweep_amt;
+/* HOME + keys: the first six white keys choose the tracks, the first six black keys mute them */
+static const uint8_t TRACK_KEY[6] = {0, 2, 4, 6, 7, 9}, MUTE_KEY[6] = {1, 3, 5, 8, 10, 13};
 static uint8_t selected;
 static int16_t bpm = 134;
 static volatile uint8_t step16;
@@ -537,11 +550,7 @@ void dv_buttons(uint32_t held)
         if (pressed & (1u << DV_BTN_OCT_DN)) preset_open = 0;
         return;
     }
-    for (unsigned k = 0; k < DV_LIVE && k < 4u; k++) {   /* four track buttons; 5 and 6 through OCT+ */
-        if (!(pressed & (1u << (DV_BTN_FX + k)))) continue;
-        if (held & (1u << DV_BTN_HOME)) tracks[k].mute = !tracks[k].mute;
-        else select(k);
-    }
+    throws = (uint8_t)((held >> DV_BTN_FX) & 15u);   /* FX SCL ENV LFO: held, a throw (dv_render) */
     if (pressed & (1u << DV_BTN_ARP)) select(selected < MASTER ? MASTER : selected == MASTER ? SYSTEM : last_track);
     track_t *t = &tracks[selected];
     /* OCT- / OCT+ walk the tracks (Diogo: SELECT for the pages, the OCT keys for the tracks) */
@@ -567,9 +576,21 @@ void dv_buttons(uint32_t held)
 void dv_keys(uint32_t held)
 {
     uint32_t pressed = held & ~held_keys;
-    const dv_machine_t *m = tracks[selected].machine;
-    int released = held_keys && !held;
     held_keys = held;
+    if (held_buttons & (1u << DV_BTN_HOME)) {     /* HOME + keys: the tracks */
+        for (unsigned k = 0; k < 6u && k < DV_LIVE; k++) {
+            if (pressed & (1u << TRACK_KEY[k])) select(k);
+            if (pressed & (1u << MUTE_KEY[k])) tracks[k].mute = !tracks[k].mute;
+        }
+        home_keys |= pressed;
+    }
+    home_keys &= held;                           /* (a key let go is free again) */
+    pressed &= ~home_keys;
+    held &= ~home_keys;
+    const dv_machine_t *m = tracks[selected].machine;
+    static uint32_t played;                      /* the keys the machine has seen down */
+    int released = played && !held;
+    played = held;
     if (selected < DV_LIVE && has_keys(&tracks[selected]) && !menu_open && !preset_open) { keys_play(held, pressed); return; }
     if (live_key >= 0 && !held) live_release();
     if (!m || !m->key) return;
@@ -670,6 +691,65 @@ float dv_song_cycle(unsigned steps)
 }
 int dv_part_load(unsigned part) { return ticker && part <= DV_TRACKS ? (int)(part_load[part] + 0.5f) : -1; }
 
+/* ---- the roll (LFO held): the mix from the next 1/16 on is recorded and repeated; after a bar of it the
+   slice halves to a 1/32. Each repeat is faded in and out over a millisecond, and the roll comes in and
+   goes back to the live mix over a few: no clicks. It acts on the mix only (the USB stems stay dry). */
+enum { ROLL_IDLE, ROLL_ARMED, ROLL_CAPTURE, ROLL_LOOP };
+static int16_t *roll_buf;
+static unsigned roll_cap;                        /* frames */
+static uint8_t roll_state;
+static unsigned roll_len, roll_at, roll_played;
+static float roll_g;
+void dv_roll_attach(void *mem, unsigned bytes)
+{
+    roll_buf = (int16_t *)mem;
+    roll_cap = bytes / 4u;
+    for (unsigned i = 0; i < roll_cap * 2u; i++) roll_buf[i] = 0;
+}
+static void roll(float *left, float *right, int boundary)
+{
+    int held = (throws & 8u) != 0;
+    if (!roll_buf) return;
+    if (held && roll_state == ROLL_IDLE) roll_state = ROLL_ARMED;
+    if (!held && roll_state != ROLL_LOOP) roll_state = ROLL_IDLE;   /* let go before it looped: nothing */
+    if (roll_state == ROLL_IDLE) return;
+    unsigned i = 0;
+    if (roll_state == ROLL_ARMED) {
+        if (boundary < 0) return;
+        unsigned len = (unsigned)dv_clock_step_len();
+        if (len > roll_cap) len /= 2u;           /* slower than the memory holds: a 1/32 */
+        if (len > roll_cap || len < 64u) { roll_state = ROLL_IDLE; return; }
+        roll_len = len; roll_at = 0; roll_played = 0;
+        roll_state = ROLL_CAPTURE;
+        i = (unsigned)boundary;
+    }
+    const float fade = 1.0f / 44.0f, in = 1.0f / (0.004f * (float)DV_FS), out = 1.0f / (0.010f * (float)DV_FS);
+    for (; i < DV_BLOCK; i++) {
+        if (roll_state == ROLL_CAPTURE) {
+            roll_buf[2u * roll_at] = (int16_t)(dv_clampf(left[i], -1.99f, 1.99f) * 16383.0f);
+            roll_buf[2u * roll_at + 1u] = (int16_t)(dv_clampf(right[i], -1.99f, 1.99f) * 16383.0f);
+            if (++roll_at >= roll_len) { roll_state = ROLL_LOOP; roll_at = 0; roll_g = 0.0f; }
+            continue;
+        }
+        /* ROLL_LOOP */
+        roll_g += held ? in : -out;
+        if (roll_g > 1.0f) roll_g = 1.0f;
+        if (roll_g <= 0.0f) { roll_g = 0.0f; roll_state = ROLL_IDLE; return; }
+        float w = dv_clampf((float)roll_at * fade, 0.0f, 1.0f) * dv_clampf((float)(roll_len - roll_at) * fade, 0.0f, 1.0f);
+        float l = (float)roll_buf[2u * roll_at] * (1.0f / 16383.0f) * w, r = (float)roll_buf[2u * roll_at + 1u] * (1.0f / 16383.0f) * w;
+        left[i] += (l - left[i]) * roll_g;
+        right[i] += (r - right[i]) * roll_g;
+        if (++roll_at >= roll_len) {
+            roll_at = 0;
+            roll_played += roll_len;
+            /* after a bar of repeats a 1/16 becomes a 1/32 (the first half of the slice) */
+            if (roll_played >= 16u * (unsigned)dv_clock_step_len() && roll_len >= (unsigned)dv_clock_step_len() * 3u / 4u) {
+                roll_len /= 2u; roll_played = 0;
+            }
+        }
+    }
+}
+
 void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
 {
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
@@ -695,9 +775,11 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     } else {
         idle_frac = 0.0f;
     }
+    int boundary = -1;                           /* where in this block a 1/16 began (the roll starts there) */
     while (done < DV_BLOCK) {
         int step;
         unsigned n = dv_clock_chunk(DV_BLOCK - done, &step);
+        if (step > 0 && boundary < 0) boundary = (int)done;
         while (step-- > 0) advance_step();
         for (unsigned t = 0; t < DV_TRACKS; t++) {
             /* a muted track is rendered all the same: whatever a machine moves sample by sample (an
@@ -743,12 +825,24 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
         tracks[t].gain_now = target;
         float delay = (float)tracks[t].mix[MIX_DELAY] * 0.01f, reverb = (float)tracks[t].mix[MIX_REVERB] * 0.01f;
         float mod = (float)tracks[t].mix[MIX_MOD] * 0.01f;
+        /* FX / SCL held: this track (every one from MASTER or SYSTEM) all the way into the delay / reverb,
+           in and out over about 15 ms; what was sent rings on */
+        int mine = t < DV_LIVE && (selected == t || selected >= MASTER);
+        float td = throw_d[t], tr = throw_r[t], ramp = (float)DV_BLOCK / (0.015f * (float)DV_FS);
+        throw_d[t] = dv_clampf(td + ((throws & 1u) && mine ? ramp : -ramp), 0.0f, 1.0f);
+        throw_r[t] = dv_clampf(tr + ((throws & 2u) && mine ? ramp : -ramp), 0.0f, 1.0f);
+        /* (a reverb throw goes past the knob's top, to 2.5: the room swells over the rest of the mix) */
+        float delay_step = (1.0f - delay) * (throw_d[t] - td) / (float)DV_BLOCK, reverb_step = (2.5f - reverb) * (throw_r[t] - tr) / (float)DV_BLOCK;
+        delay += (1.0f - delay) * td;
+        reverb += (2.5f - reverb) * tr;
         float peak = meter[t] * 0.985f;
         for (unsigned i = 0; i < DV_BLOCK; i++) {
             gain += gain_step;
             float x = stems[t][i] *= gain;         /* the track's own output: level and mute only */
             float mixed = tracks[t].machine == PUMP_EXEMPT ? x : x * duck;
             left[i] += mixed;
+            delay += delay_step;
+            reverb += reverb_step;
             to_delay[i] += mixed * delay;
             to_reverb[i] += mixed * reverb;
             to_mod[i] += mixed * mod;
@@ -759,7 +853,12 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     }
     for (unsigned i = 0; i < DV_BLOCK; i++) right[i] = left[i];
     uint32_t f0 = ticker ? ticker() : 0u;
+    /* ENV held: the sweep rises over a bar; let go, it falls back in a quarter second */
+    sweep_amt = dv_clampf(sweep_amt + ((throws & 4u) ? (float)DV_BLOCK / (16.0f * dv_clock_step_len())
+                                                      : -(float)DV_BLOCK / (0.25f * (float)DV_FS)), 0.0f, 1.0f);
+    dv_fx_sweep(sweep_amt * sweep_amt);
     dv_fx_process(to_delay, to_reverb, to_mod, left, right, dv_clock_step_len());
+    roll(left, right, boundary);
     if (ticker) {
         part_ticks[DV_TRACKS] += ticker() - f0;
         for (unsigned i = 0; i <= DV_TRACKS; i++) {             /* smoothed over about 30 blocks */
@@ -782,11 +881,19 @@ uint32_t dv_led_buttons(void)
 {
     int keys = selected < DV_LIVE && has_keys(&tracks[selected]);
     return (playing ? 1u << DV_BTN_PLAY : 0u) | (preset_open ? 1u << DV_BTN_SAVE : 0u)
-         | (selected >= MASTER ? 1u << DV_BTN_ARP : selected < 4u ? 1u << (DV_BTN_FX + selected) : 0u)
+         | (selected >= MASTER ? 1u << DV_BTN_ARP : 0u) | (uint32_t)throws << DV_BTN_FX
          | (keys ? 1u << DV_BTN_EDIT : 0u) | (keys && rec ? 1u << DV_BTN_SEQ : 0u) | (mixer_open ? 1u << DV_BTN_GLO : 0u);
 }
 uint32_t dv_led_keys(void)
 {
+    if (held_buttons & (1u << DV_BTN_HOME)) {     /* HOME: the six track keys, and the mute keys of the muted */
+        uint32_t lit = 0;
+        for (unsigned k = 0; k < 6u && k < DV_LIVE; k++) {
+            if (k != selected || (steps_run & 2u)) lit |= 1u << TRACK_KEY[k];   /* the selected one blinks */
+            if (tracks[k].mute) lit |= 1u << MUTE_KEY[k];
+        }
+        return lit;
+    }
     const dv_machine_t *m = selected < MASTER && !menu_open && !preset_open ? tracks[selected].machine : 0;
     if (m && selected < DV_LIVE && has_keys(&tracks[selected])) {   /* KEYS: the key held, or the lane's note */
         const track_t *t = &tracks[selected];

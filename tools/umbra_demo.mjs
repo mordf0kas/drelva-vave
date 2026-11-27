@@ -9,12 +9,15 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"));
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { SCL: 3, PLAY: 12, REC: 13 }, FS = 44100;
+// HOME + the first six white keys choose tracks 1..6, the first six black keys mute them (dv_core.c)
+const TRACK_KEY = [0, 2, 4, 6, 7, 9], MUTE_KEY = [1, 3, 5, 8, 10, 13];
+const homeKey = (ex, key) => { ex.web_buttons(1 << 8); ex.web_keys(1 << key); ex.web_keys(0); ex.web_buttons(0); };
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
 ex._initialize();
 ex.web_boot(1023);
 const press = (b) => { ex.web_buttons(1 << b); ex.web_buttons(0); };
-press(BTN.SCL);                                            // track 2
+homeKey(ex, TRACK_KEY[1]);                                 // track 2
 press(BTN.REC); for (let i = 0; i < Number(process.argv[4] || 12); i++) ex.web_encoder(0, 1); press(BTN.REC);   // Bleeps -> Umbra (or argv[4])
 press(BTN.PLAY);
 const total = Math.round(Number(process.argv[3] || 16) * FS);

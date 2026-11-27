@@ -26,8 +26,7 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   recovery). Its UI and engines are not used; Diogo found Melodee's navigation confusing and
   chose a Drelva-only interface. Not yet wired to the core. Firmware builds on Windows with
   `python tools/build-fw.py` (vave-venv; see docs/PORT.md, Toolchain).
-- Six tracks play (`DV_LIVE` = 6, Diogo 2026-11-26; four from 11-24 to 11-26). Track buttons FX SCL ENV LFO are 1-4 only;
-  5 and 6 through OCT+. Default tracks: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine, 5 Umbra, 6 Liga;
+- Six tracks play (`DV_LIVE` = 6, Diogo 2026-11-26; four from 11-24 to 11-26). Default tracks: 1 Sismo Box, 2 Bleeps, 3 Textura, 4 Swarm Engine, 5 Umbra, 6 Liga;
   Elastico, Mini Atlantis, Perc Box, Phrase Box, Prisma, Pulsar and Stab Box loadable (Diogo asked to keep Mini Atlantis, 2026-11-11;
   Prisma id 10 Bleeps id 11 and Fabrica id 12 added 2026-11-23; Diogo disliked Ecossistema). Diogo wants no more kick or sub machines (2026-11-23).
   Mini Axiom (id 9) was removed 2026-11-26 (Diogo: too close to Prisma); never reuse id 9. Umbra (id 19, 2026-11-26) is the
@@ -44,7 +43,10 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
 - Swarm Engine (rebuilt 2026-11-25, Diogo: "sempre o mesmo som"): must keep moving, in beats; its PATHs stay diatonic over a root kick.
 - Phrase Box (2026-11-25, Diogo likes FX, "Bluezone" = the SFX sample house): an FX box; shots on keys and DENSITY. He found the first shots weak and cheap (sine chirps, pings): keep them layered, noise-based, saturated, in its own room.
 - Harmony: Swarm Engine owns the chord (`dv_swarm_chord`); `dv_chord_shift()` gives the others its offset (0 with no swarm on a live track); Textura follows it.
-- Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-4, MASTER, SYSTEM.
+- Navigation (Diogo 2026-11-24): SELECT turns pages, OCT- / OCT+ step through tracks 1-6, MASTER, SYSTEM.
+  Tracks (Diogo 2026-11-27, no more direct buttons for 1-4 only): HOME + the first six white keys choose tracks 1-6,
+  HOME + the first six black keys mute them. FX SCL ENV LFO are throws while held (delay, reverb, high-pass sweep,
+  roll), never stored; the roll's buffer is the low SRAM tail (`dv_roll_attach`). Test: `node tools/throws_test.mjs`.
   GLO opens the MIXER (Diogo 2026-11-25): KNOB 1-4 = levels of tracks 1-4, with meters.
 - KEYS (Diogo 2026-11-25: "desligar o seq e gravar eu nas teclas"): EDIT on a synth track rests its sequencer and the keys
   play the machine's `play` (key 14, G4, = its home note); SEQ (in KEYS) records a one-bar lane per track in the core (`dv_core.c`),

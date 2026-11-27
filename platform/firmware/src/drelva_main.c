@@ -19,6 +19,13 @@ static void drelva_fx_memory(void)
     uintptr_t at = ((uintptr_t)_resource_start + 3u) & ~(uintptr_t)3u;
     if ((uintptr_t)_resource_end > at && (uintptr_t)_resource_end - at >= dv_fx_mem_size())
         dv_fx_attach((void *)at);                /* else the master passes the dry mix */
+    /* the roll (LFO held) records a slice of the mix into the low SRAM tail after the DSP tables (app.ld:
+       _resource_low_start .. 0x01C07F00, about 29 KB): Melodee's resource banks, which Drelva does not use */
+    {
+        extern uint8_t _resource_low_start[], _resource_low_end[];
+        uintptr_t lo = ((uintptr_t)_resource_low_start + 3u) & ~(uintptr_t)3u, hi = (uintptr_t)_resource_low_end;
+        if (hi > lo + 1024u) dv_roll_attach((void *)lo, (unsigned)(hi - lo));
+    }
 }
 #define BAND_ROWS 40u
 static uint16_t drelva_band[2][BAND_ROWS * 240u] __attribute__((section(".pool"), aligned(4)));

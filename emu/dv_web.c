@@ -76,10 +76,13 @@ static void draw(void)
 
 /* the device takes this from its SRAM pool; here a static block stands in */
 static float fx_mem[200848u / sizeof(float)];
+/* the roll's memory: as on the device (its low SRAM tail, 29184 B), so a slice fits the same */
+static int16_t roll_mem[29184u / sizeof(int16_t)];
 
 EXPORT(web_boot) void web_boot(uint32_t master)
 {
     if (dv_fx_mem_size() <= sizeof fx_mem) dv_fx_attach(fx_mem);
+    dv_roll_attach(roll_mem, sizeof roll_mem);
     dv_init();
     master_q12 = (master * master) >> 8;
     draw();

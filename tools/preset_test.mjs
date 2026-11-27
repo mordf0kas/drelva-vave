@@ -11,6 +11,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = readFileSync((process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm")));
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { OCT_DN: 0, OCT_UP: 1, FX: 2, SCL: 3, SAVE: 9, PLAY: 12 }, ENC = { SELECT: 0, ALGORITHM: 1, KNOB1: 2, KNOB3: 4 };
+// HOME + the first six white keys choose tracks 1..6, the first six black keys mute them (dv_core.c)
+const TRACK_KEY = [0, 2, 4, 6, 7, 9], MUTE_KEY = [1, 3, 5, 8, 10, 13];
+const homeKey = (ex, key) => { ex.web_buttons(1 << 8); ex.web_keys(1 << key); ex.web_keys(0); ex.web_buttons(0); };
 
 async function boot(store) {
   const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
@@ -44,7 +47,7 @@ const SLOT = 2 + 1024;   // emu/dv_web.c: 2 bytes of length, then DV_PRESET_BYTE
 const used = stored[2 * SLOT] | stored[2 * SLOT + 1] << 8;
 
 ex.web_encoder(ENC.KNOB1, -3); ex.web_encoder(ENC.KNOB3, 3);    // Sismo Box: rumble, weight
-press(ex, BTN.SCL);
+homeKey(ex, TRACK_KEY[1]);                 // track 2
 ex.web_encoder(ENC.KNOB1, 3);              // Elastico: stretch
 ex.web_encoder(ENC.ALGORITHM, -3);         // tempo
 press(ex, BTN.PLAY);

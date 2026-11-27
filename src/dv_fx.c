@@ -100,6 +100,9 @@ static unsigned glue_tick;
 static float glue_gr_db;                       /* for the picture */
 
 static dv_svf_t out_filter[2];
+static dv_svf_t sweep_filter[2];                 /* ENV held (dv_fx_sweep): a high-pass after the FILTER */
+static float sweep;
+void dv_fx_sweep(float amount) { sweep = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
 static struct {
     float fb, tone, d_return, room, damp, r_return, drive, makeup, f_hz; int f_mode;
     float m_rate, m_depth, m_mix, c_mix, g_amount, g_chaos, g_mix, g_release_ms, g_attack, g_thr, g_slope, g_makeup;
@@ -299,6 +302,15 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
         out_filter[1].f = out_filter[0].f;
         out_filter[1].q = out_filter[0].q;
     }
+    /* the sweep: 20 Hz (nothing heard) up to about 3 kHz, a little resonant so the rise is heard */
+    int sweep_on = sweep > 0.0005f;
+    if (sweep_on) {
+        dv_svf_set(&sweep_filter[0], 20.0f * dv_exp2(sweep * 7.3f), 0.7f);
+        sweep_filter[1].f = sweep_filter[0].f;
+        sweep_filter[1].q = sweep_filter[0].q;
+    } else {
+        sweep_filter[0].low = sweep_filter[0].band = sweep_filter[1].low = sweep_filter[1].band = 0.0f;
+    }
     /* MOD runs only while some track sends to it, and a little after (its line and feedback empty out) */
     static uint32_t mod_tail;
     for (unsigned i = 0; i < DV_BLOCK; i++)
@@ -341,6 +353,11 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
             float ll = dv_svf_lp(&out_filter[0], l), rl = dv_svf_lp(&out_filter[1], r);
             l = k.f_mode < 0 ? ll : l - ll - out_filter[0].q * out_filter[0].band;
             r = k.f_mode < 0 ? rl : r - rl - out_filter[1].q * out_filter[1].band;
+        }
+        if (sweep_on) {
+            float sl = dv_svf_lp(&sweep_filter[0], l), sr = dv_svf_lp(&sweep_filter[1], r);
+            l = l - sl - sweep_filter[0].q * sweep_filter[0].band;
+            r = r - sr - sweep_filter[1].q * sweep_filter[1].band;
         }
         left[i] = dv_softclip(l * k.drive) * k.makeup;
         right[i] = dv_softclip(r * k.drive) * k.makeup;

@@ -7,6 +7,7 @@
 //           e<N>:<D>  turn encoder N by D detents, one at a time (0 SELECT, 1 ALGORITHM,
 //                     2..5 KNOB 1..4, 6 PRESETS)
 //           k<N>      press and release key N (0..26)
+//           t<N>      choose track N (1..6): HOME held, its white key (F3 G3 A3 B3 C4 D4)
 //           r<S>      render S seconds
 //           v<B>:<P>  the device's battery: B bars (0..3, -1 none), P 1 on USB power
 //           o<A>:<MS> the power-on menu instead: OS A marked, MS of its 3 s left (-1: chosen); last action
@@ -32,6 +33,7 @@ for (const a of actions) {
   else if ((m = /^b(\d+)$/.exec(a))) { ex.web_buttons(1 << m[1]); ex.web_buttons(0); }
   else if ((m = /^e(\d+):(-?\d+)$/.exec(a))) { for (let i = Math.abs(m[2]); i > 0; i--) ex.web_encoder(+m[1], Math.sign(m[2])); }
   else if ((m = /^k(\d+)$/.exec(a))) { ex.web_keys(1 << m[1]); ex.web_keys(0); }
+  else if ((m = /^t([1-6])$/.exec(a))) { ex.web_buttons(1 << 8); ex.web_keys(1 << [0, 2, 4, 6, 7, 9][m[1] - 1]); ex.web_keys(0); ex.web_buttons(0); }
   else if ((m = /^r([\d.]+)$/.exec(a))) render(+m[1]);
   else if ((m = /^v(-?\d+):(\d)$/.exec(a))) ex.web_battery(+m[1], +m[2]);
   else if ((m = /^o(\d+):(-?\d+)$/.exec(a))) boot = [+m[1], +m[2]];

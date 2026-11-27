@@ -17,6 +17,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu/drelva-vave.wasm"));
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { FX: 2, HOME: 8, SEQ: 11, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100;
+// HOME + the first six white keys choose tracks 1..6, the first six black keys mute them (dv_core.c)
+const TRACK_KEY = [0, 2, 4, 6, 7, 9], MUTE_KEY = [1, 3, 5, 8, 10, 13];
+const homeKey = (ex, key) => { ex.web_buttons(1 << 8); ex.web_keys(1 << key); ex.web_keys(0); ex.web_buttons(0); };
 
 async function boot(machine, track) {
   const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
@@ -24,7 +27,7 @@ async function boot(machine, track) {
   ex._initialize();
   ex.web_boot(1023);
   const press = (b) => { ex.web_buttons(1 << b); ex.web_buttons(0); };
-  press(BTN.FX + track);
+  homeKey(ex, TRACK_KEY[track]);
   if (machine) { press(BTN.REC); for (let i = 0; i < machine; i++) ex.web_encoder(ENC_SELECT, 1); press(BTN.REC); }
   let at = 0;
   const run = {
@@ -112,9 +115,9 @@ for (const [m, track] of cases) {
   if (only.length && !(track === 1 && only.includes(m))) continue;
   const a = await boot(m, track), b = await boot(m, track);
   a.to(2.0); b.to(2.0);
-  b.ex.web_buttons(1 << BTN.HOME); b.ex.web_buttons(1 << BTN.HOME | 1 << (BTN.FX + track)); b.ex.web_buttons(0);   // mute
+  homeKey(b.ex, MUTE_KEY[track]);   // mute
   a.to(3.37); b.to(3.37);
-  b.ex.web_buttons(1 << BTN.HOME); b.ex.web_buttons(1 << BTN.HOME | 1 << (BTN.FX + track)); b.ex.web_buttons(0);   // unmute
+  homeKey(b.ex, MUTE_KEY[track]);   // unmute
   a.to(5); b.to(5);
   const mute = lag(a.to(15, true), b.to(15, true));
   const c = await boot(m, track), d = await boot(m, track);

@@ -15,6 +15,9 @@ const wasm = readFileSync(process.env.DV_WASM || join(root, "build/emu/drelva-va
 const stub = new Proxy({}, { get: () => () => 0 });
 const BTN = { OCT_UP: 1, SCL: 3, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, SEQ: 11, PLAY: 12, REC: 13 }, ENC_SELECT = 0, FS = 44100;
 const KEY_G = 14;
+// HOME + the first six white keys choose tracks 1..6, the first six black keys mute them (dv_core.c)
+const TRACK_KEY = [0, 2, 4, 6, 7, 9], MUTE_KEY = [1, 3, 5, 8, 10, 13];
+const homeKey = (ex, key) => { ex.web_buttons(1 << 8); ex.web_keys(1 << key); ex.web_keys(0); ex.web_buttons(0); };
 
 const { instance } = await WebAssembly.instantiate(wasm, { env: stub, wasi_snapshot_preview1: stub });
 const ex = instance.exports;
@@ -75,14 +78,14 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${text}`); if (!ok) failed++; };
 
 // tracks 5 and 6 (Umbra, Liga at switch-on) emptied first, so the walk below meets every synth on track 2
-ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2
+homeKey(ex, TRACK_KEY[1]);                                     // track 2
 for (let t = 0; t < 3; t++) { ex.web_buttons(1 << BTN.OCT_UP); ex.web_buttons(0); }   // track 5
 for (let t = 0; t < 2; t++) {
   ex.web_buttons(1 << BTN.REC); ex.web_buttons(0); for (let i = 0; i < 20; i++) ex.web_encoder(ENC_SELECT, -1);   // one step a detent: down to EMPTY
   ex.web_buttons(1 << BTN.REC); ex.web_buttons(0);
   ex.web_buttons(1 << BTN.OCT_UP); ex.web_buttons(0);          // then track 6
 }
-ex.web_buttons(1 << BTN.SCL); ex.web_buttons(0);               // track 2 (Bleeps)
+homeKey(ex, TRACK_KEY[1]);                                     // track 2 (Bleeps)
 // one turn of the MACHINE menu from Bleeps walks: Elastico, Liga, Mini Atlantis, Perc Box, Phrase Box,
 // Prisma, Pulsar, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
 const order = ["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "PULSAR", "STAB BOX", "UMBRA"];
