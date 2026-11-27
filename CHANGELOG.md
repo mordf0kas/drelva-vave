@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Liga is now a sequence, not a ring (Diogo: synths that sequence, not long notes). Notes last 25 to
+  800 ms, the haze between hits is gone and its knob became LENGTH (3 to 16 sixteenths, so the line can
+  turn against the bar; places still come from the song position). SPREAD walks the line through G minor
+  from any step, the tuned shape is a plain harmonic series, and the defaults are short, in key and
+  busier (11 of 13 steps).
 - The LFOs reach every track's FILTER: after all the machines' knobs, TARGET lists T1..T6 F.CUTOFF and
   F.RESO (at the end, so the LFO targets presets already hold stay the same). The knob keeps its own
   value, which presets save; the track filter now glides its cutoff (about 6 ms), so an LFO's steps do not

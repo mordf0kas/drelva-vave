@@ -458,16 +458,17 @@ def build():
     add(Spacer(1, 8))
 
     add(machine("Liga", "liga", PLAY + ["t4", "b1", "b1", "r6.3"],
-                "Struck metal, dark and futuristic, with no drone and no distortion. Five tuned resonators are struck "
-                "by a click and a burst of noise; their ratios bend from a stretched harmonic series through a steel "
-                "bar to a plate whose modes crowd together and beat. Each strike can dive onto its note from above "
-                "(a zap), some steps roll into ratchets, and a soft haze keeps the metal singing between the hits. "
+                "A sequence of short struck notes, dark and futuristic, with no drone and no distortion. Five tuned "
+                "resonators are struck by a click and a burst of noise; their ratios bend from a harmonic series through "
+                "a steel bar to a plate whose modes crowd together and beat. The line walks through G minor, can be "
+                "shorter than the bar so it turns against it, each strike can dive onto its note from above (a zap) "
+                "and some steps roll into ratchets. "
                 "On track 6 at switch-on.",
-                [["LIGA", "STRUCT tuned (0), bar (50), plate (100)", "DECAY how long it rings (60 ms to 2 s; the high modes shorter)",
+                [["LIGA", "STRUCT tuned (0), bar (50), plate (100)", "DECAY how long each note rings (25 to 800 ms; the high modes shorter)",
                   "BRIGHT the strike and the top modes", "NOISE the noise in the strike and the grain above it"],
                  ["MOTION", "DIVE how far each strike drops onto its note (up to two octaves)", "SWEEP how far STRUCT slides over eight bars",
-                  "ROLL how many steps become ratchets of 2 to 4 strikes", "HAZE the metal singing softly between the hits"],
-                 ["LINE", "SEED which line", "SPREAD how often a strike leaves the root for a neighbour",
+                  "ROLL how many steps become ratchets of 2 to 4 strikes", "LENGTH how many sixteenths the line has (3 to 16)"],
+                 ["LINE", "SEED which line", "SPREAD how often a note leaves the root for another note of G minor",
                   "DENSITY how many of the sixteen steps strike (4 to 16)", "ACCENT how much the accents stand out"]],
                 ["<b>SEQ:</b> the next seed. <b>Keys:</b> transpose (the G in the middle plays it as written, G3); "
                  "with EDIT (KEYS, section 4) the keys strike it. It follows Swarm Engine's chord. A track is mono: "
