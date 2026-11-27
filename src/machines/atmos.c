@@ -3,7 +3,8 @@
 /* Atmos: the dark pad under the breaks. Four detuned saws hold a chord (CHORD) on a minor progression
  * that moves every CHANGE bars; a breath of noise (AIR) rides with it; a low-pass kept low (DARK) swings
  * slowly (MOVE). Long fades in and out (ATTACK, RELEASE): it swells, it never starts with a jump. The
- * keys move the root (E by default, with Reese). SEQ moves to the next chord on the next bar. */
+ * keys move the root (E by default, with Reese). SEQ moves to the next chord on the next bar. With EDIT
+ * (KEYS) the progression rests: a key held swells the chord on its note, let go it fades (RELEASE). */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -24,6 +25,7 @@ static const int8_t SHAPES[4][4] = {{0, 7, 12, 15}, {0, 7, 14, 15}, {0, 7, 12, 1
 static int16_t values[NPARAM];
 static volatile uint8_t chord_at, next_now;
 static volatile int8_t root = 4;                 /* E */
+static volatile uint8_t held;                    /* KEYS: a key is down */
 static struct { float cutoff, move, air, detune, attack, release, level; } k;
 static struct { float ph[4][2], hz[4], env, lfo, lfo_inc; dv_svf2_t f; dv_rng_t noise; } v = {.noise = {0xA7A05u}};
 
@@ -42,6 +44,17 @@ static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].
 static void reset(void) { chord_at = 0; }
 static void action(void) { next_now = 1; }
 static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void voice(int semis)                     /* the chord on semis (E2 for root 4) */
+{
+    for (int i = 0; i < 4; i++)
+        v.hz[i] = 82.41f * dv_exp2((float)(semis + SHAPES[values[CHORD]][i] - 4) * (1.0f / 12.0f));
+}
+/* KEYS: the chord on the key's note over the root, held while the key is down */
+static void play(int semi, int on)
+{
+    held = (uint8_t)(on != 0);
+    if (on) voice(root + semi);
+}
 
 static void step(unsigned s16, float step_len)
 {
@@ -52,15 +65,12 @@ static void step(unsigned s16, float step_len)
     uint32_t song = dv_song_step();                 /* from the song position (dv_song_step), never counted here: always on the bar */
     /* SEQ: the next chord on the next bar (on the bar, like everything else) */
     if ((next_now && song % 16u == 0u) || (every && song % every == 0u && song)) { next_now = 0; chord_at = (uint8_t)((chord_at + 1u) & 3u); }
-    for (int i = 0; i < 4; i++) {
-        int semis = root + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i];
-        v.hz[i] = 82.41f * dv_exp2((float)(semis - 4) * (1.0f / 12.0f));
-    }
+    if (!dv_keys_on(&DV_ATMOS)) voice(root + PROGRESSION[chord_at]);
 }
 
 static void render(float *out, unsigned n)
 {
-    float inv = 1.0f / (float)DV_FS, playing = dv_is_playing() ? 1.0f : 0.0f;
+    float inv = 1.0f / (float)DV_FS, playing = (dv_keys_on(&DV_ATMOS) ? held : dv_is_playing()) ? 1.0f : 0.0f;
     v.lfo = dv_song_cycle(64u);                      /* four bars, from the song position */
     dv_svf2_set(&v.f, k.cutoff * dv_exp2(k.move * dv_sin(v.lfo)), 30.0f);
     for (unsigned i = 0; i < n; i++) {
@@ -103,5 +113,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_ATMOS = {
     "ATMOS", "ATMOS", 15, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0, 0,
+    action, key, visual, 0, play,
 };

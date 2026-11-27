@@ -3,7 +3,8 @@
 /* Keys: a dark electric piano for the downtempo side. Four FM voices (a body, and a tine that rings
  * briefly at a high ratio: TINE) play a minor seventh or ninth chord (CHORD), comping on the off-beats
  * from SEED (HITS in two bars); TREMOLO sways the level. The chord follows a slow minor progression.
- * SEQ rolls new comping; the keys move the root. Voices rise from where they are: no clicks. */
+ * SEQ rolls new comping; the keys move the root. With EDIT (KEYS) the comping rests and a key plays the chord
+ * on its note. Voices rise from where they are: no clicks. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -51,6 +52,14 @@ static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].
 static void reset(void) { at = 0; steps = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
 static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void strike(int semis)                    /* the chord on semis over A (root 0 = A, as the comping) */
+{
+    for (int i = 0; i < 4; i++)
+        v.hz[i] = 220.0f * dv_exp2((float)(semis - 9 + SHAPES[values[CHORD]][i] + 12 * values[OCTAVE]) * (1.0f / 12.0f));
+    v.peak = 0.6f; v.att = 88.0f; v.tine_env = 1.0f; lit = 3;
+}
+/* KEYS: the chord on the key's note, over the root (the middle G plays the root's chord); a piano: it rings on */
+static void play(int semi, int on) { if (on) strike(root + semi); }
 
 static void step(unsigned s16, float step_len)
 {
@@ -60,12 +69,7 @@ static void step(unsigned s16, float step_len)
     steps = dv_song_step();                         /* from the song position (dv_song_step), never counted here: always on the bar */
     chord_at = (uint8_t)((steps / 64u) & 3u);
     at = (uint8_t)(steps % NSTEP);
-    if (comp[at]) {
-        for (int i = 0; i < 4; i++)
-            v.hz[i] = 220.0f * dv_exp2((float)(root - 9 + PROGRESSION[chord_at] + SHAPES[values[CHORD]][i]
-                                               + 12 * values[OCTAVE]) * (1.0f / 12.0f));
-        v.peak = 0.6f; v.att = 88.0f; v.tine_env = 1.0f; lit = 3;
-    }
+    if (comp[at] && !dv_keys_on(&DV_KEYS)) strike(root + PROGRESSION[chord_at]);
     at = (uint8_t)((at + 1u) % NSTEP);
 }
 
@@ -118,5 +122,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_KEYS = {
     "KEYS", "KEYS", 17, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0, 0,
+    action, key, visual, 0, play,
 };

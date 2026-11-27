@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- BREAKS OS: Atmos, Hoover, Keys and Reese play from the keys with EDIT (KEYS), like the VAVE synths. Reese
+  holds while a key is down and glides between held keys; Atmos swells the chord on the key while it is
+  held; Keys plays its chord and lets it ring; Hoover fires a stab. Their sequencers rest meanwhile.
+  Test: `node tools/keys_breaks_test.mjs` (after `tools/build-emu.sh --breaks`).
 - The manual is interactive: a contents page whose lines are links, PDF bookmarks for every section and
   machine, and every "section N" in the text links there. New section 13, the Drelva app (USB and
   Bluetooth); the cover note says where things stand now.

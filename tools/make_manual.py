@@ -353,11 +353,11 @@ def build():
                        "pattern as written; other keys move it up or down by semitones. (On the two "
                        "STAGE pages of Mini Atlantis the white keys pick a stage instead; on Elastico, Perc Box, Sismo Box, "
                        "Stab Box and Bleeps the keys edit the steps.)"],
-        ["Play it yourself", "On Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Pulsar, Stab Box or Umbra press EDIT: the "
+        ["Play it yourself", "On Bleeps, Elastico, Liga, Mini Atlantis, Prisma, Pulsar, Stab Box or Umbra (in BREAKS OS: Atmos, Hoover, Keys or Reese) press EDIT: the "
                              "sequencer stops (the track shows <b>K</b>, EDIT lights) and the keys play the machine, "
                              "also while stopped. The G in the middle (the fifteenth key from the left) is the "
                              "machine's home note, in its own register; ROOT or TUNE still move it. The last key "
-                             "pressed sounds; let it go and the highest key still held takes over. On Stab Box a key "
+                             "pressed sounds; let it go and the highest key still held takes over. On Stab Box, Keys and Atmos a key "
                              "plays the chord on that note. EDIT again: the sequencer comes back."],
         ["Mix the six", "Press GLO: the MIXER. KNOB 1 to 4 are the levels of tracks 1 to 4; turn SELECT and they set tracks 3 to 6. GLO again closes it."],
         ["Record a line", "In KEYS, start with PLAY and press SEQ (REC, SEQ lights, the track shows <b>R</b>). What you play lands "
@@ -686,28 +686,28 @@ def build():
                  ["MOVE", "ENV filter opening per note", "MOVE how deep the wub", "RATE 1/8 to 4 bars", "SUSTAIN the held level"],
                  ["LINE", "SEED (SEQ: the next)", "NOTES in two bars", "SLIDE how often they glide", "SCALE Minor, Phryg, Root+5"],
                  ["VOICE", "OCTAVE", "LEVEL", "-", "-"]],
-                ["<b>Keys:</b> move the root (E by default). <b>Picture:</b> two waves a hair apart beating against each other, squeezed by the wub; the line glows along the bottom."]))
+                ["<b>Keys:</b> move the root (E by default). With EDIT (KEYS, section 4) the keys play it: held, the note sustains; a key pressed while another is held glides there. <b>Picture:</b> two waves a hair apart beating against each other, squeezed by the wub; the line glows along the bottom."]))
     add(machine("Atmos", "brk_atmos", PLAY + ["b4", "r3.3"],
                 "The dark pad under the breaks: four detuned saws on a chord that moves down a minor progression, a "
                 "breath of noise, a low filter swinging slowly. It swells in and out.",
                 [["PAD", "DARK the filter", "MOVE how far it swings", "AIR noise", "DETUNE"],
                  ["CHORDS", "CHORD Minor, Min 9, Sus, Fifths", "CHANGE every 2, 4, 8 bars or Never", "ATTACK", "RELEASE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root. <b>SEQ:</b> the next chord, on the next bar. <b>Picture:</b> an aurora, a curtain of light per note of the chord, brighter as the filter swings open."]))
+                ["<b>Keys:</b> move the root. With EDIT (KEYS, section 4) a key held swells the chord on its note; let go, it fades. <b>SEQ:</b> the next chord, on the next bar. <b>Picture:</b> an aurora, a curtain of light per note of the chord, brighter as the filter swings open."]))
     add(machine("Hoover", "brk_hoover", PLAY + ["b5", "r3.3"],
                 "The rave stab of jungle and hardcore: four detuned pulse-like saws that swoop down onto each note, "
                 "through a low-pass and a drive, in sparse half-time stabs on a dark riff.",
                 [["HOOVER", "BEND semitones it swoops from", "DETUNE", "CUTOFF", "DRIVE"],
                  ["RIFF", "SEED (SEQ: the next)", "HITS in two bars", "DECAY", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root. <b>Picture:</b> a vortex of three arms flung out by each stab, the riff as a ring of points."]))
+                ["<b>Keys:</b> move the root. With EDIT (KEYS, section 4) each key fires a stab on its note, swooping from BEND. <b>Picture:</b> a vortex of three arms flung out by each stab, the riff as a ring of points."]))
     add(machine("Keys", "brk_keys", PLAY + ["b4", "b13", "e0:2", "b13"] + ["r3.3"],
                 "A dark FM electric piano: four voices with a tine that rings briefly, minor chords comping off the "
                 "beat on a slow minor progression, swaying with a tremolo.",
                 [["PIANO", "TONE", "TINE", "DECAY", "TREMOLO"],
                  ["COMP", "CHORD Min 7, Min 9, Min 11, Sus 4", "SEED (SEQ: the next)", "HITS in two bars", "OCTAVE"],
                  ["LEVEL", "LEVEL", "-", "-", "-"]],
-                ["<b>Keys:</b> move the root. <b>Picture:</b> four tines swaying as the chord rings and settling as it dies; the comping pattern along the bottom."]))
+                ["<b>Keys:</b> move the root. With EDIT (KEYS, section 4) a key plays the chord on its note and lets it ring. <b>Picture:</b> four tines swaying as the chord rings and settling as it dies; the comping pattern along the bottom."]))
     add(machine("FX", "brk_fx", PLAY + ["b4", "b13", "e0:1", "b13"] + ["r6.3"],
                 "The sound design between the breaks: a noise riser over the last bars of every phrase that drops "
                 "away on the one, a dark wind under it, and laser zaps on random off-beats.",

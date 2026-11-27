@@ -7,8 +7,9 @@
  * to 4 bars, a wub on the beat by default) and opens with each note (ENV). It plays its own half-time
  * line, mostly the root, long notes that slide into each other (NOTES in two bars, SLIDE how often they
  * glide); notes hold at SUSTAIN until the next one and fade when the transport stops. SEQ rolls a new
- * line; the keys move the root. Notes rise over a few milliseconds and the saws are never restarted:
- * no clicks. */
+ * line; the keys move the root. With EDIT (KEYS) the line rests and the keys play it: held, the note sustains;
+ * a key pressed while another is held glides there (legato). Notes rise over a few milliseconds and the
+ * saws are never restarted: no clicks. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -32,6 +33,7 @@ static int8_t line_note[NSTEP];                  /* semitones, or -128: holds wh
 static uint8_t line_slide[NSTEP];
 static volatile uint8_t at, regen = 1;
 static volatile int8_t root;
+static volatile uint8_t held;                    /* KEYS: a key is down */
 static struct { float detune, cutoff_oct, res, drive, env_amt, move, sustain, level; } k;
 static struct {
     float ph[3], hp, hz, target, glide, amp, peak, att, fenv, lfo, lfo_inc;
@@ -70,6 +72,15 @@ static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].
 static void reset(void) { at = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
 static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+/* KEYS: semi over the root, in the line's register (E1 for root 0) */
+static void play(int semi, int on)
+{
+    if (!on) { held = 0; return; }
+    v.target = 41.2f * dv_exp2((float)(root + semi + 12 * values[OCTAVE]) * (1.0f / 12.0f));
+    if (held) v.glide = 0.0004f;                 /* legato: slide, no new attack */
+    else { v.glide = 0.02f; v.peak = 0.8f; v.att = 132.0f; v.fenv = 1.0f; }
+    held = 1;
+}
 
 static void step(unsigned s16, float step_len)
 {
@@ -82,7 +93,7 @@ static void step(unsigned s16, float step_len)
     if (song & 1u) return;
     at = (uint8_t)((song / 2u) % NSTEP);
     int8_t n = line_note[at];
-    if (n != -128) {
+    if (n != -128 && !dv_keys_on(&DV_REESE)) {
         int semis = n + root + 12 * values[OCTAVE];
         v.target = 41.2f * dv_exp2((float)semis * (1.0f / 12.0f));        /* E1: heard by its 3rd, 5th, 7th */
         v.glide = line_slide[at] ? 0.0004f : 0.02f;
@@ -104,7 +115,8 @@ static void render(float *out, unsigned n)
     dv_svf_set(&v.hp2, 90.0f, 1.4f);                    /* the second pole pair, no resonance */
     v.fenv *= 0.985f;
     /* after the rise the note settles to SUSTAIN and holds; stopped, it fades in about 80 ms */
-    float hold = dv_is_playing() ? v.peak * k.sustain : 0.0f, settle = dv_is_playing() ? 0.9998f : 0.9994f;
+    int keys = dv_keys_on(&DV_REESE), sound = keys ? held : dv_is_playing();   /* KEYS: while a key is down */
+    float hold = sound ? v.peak * k.sustain : 0.0f, settle = sound ? 0.9998f : 0.9994f;
     float wub = 1.0f - k.move * 0.2f * (0.5f - 0.5f * dv_sin(v.lfo));      /* the level dips with the filter */
     for (unsigned i = 0; i < n; i++) {
         if (v.att > 0.0f) { v.amp += (v.peak - v.amp) / v.att; v.att -= 1.0f; } else v.amp = hold + (v.amp - hold) * settle;
@@ -162,5 +174,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_REESE = {
     "REESE", "REESE", 14, NPARAM, 4, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0, 0,
+    action, key, visual, 0, play,
 };

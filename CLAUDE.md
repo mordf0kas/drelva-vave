@@ -48,7 +48,8 @@ Read `docs/RESEARCH.md` before any work: hardware limits, base-firmware options,
   GLO opens the MIXER (Diogo 2026-11-25): KNOB 1-4 = levels of tracks 1-4, with meters.
 - KEYS (Diogo 2026-11-25: "desligar o seq e gravar eu nas teclas"): EDIT on a synth track rests its sequencer and the keys
   play the machine's `play` (key 14, G4, = its home note); SEQ (in KEYS) records a one-bar lane per track in the core (`dv_core.c`),
-  stored after the tracks in presets. A new synth machine gets `play` and checks `dv_keys_on()` in its step; test `node tools/keys_test.mjs`.
+  stored after the tracks in presets. A new synth machine gets `play` and checks `dv_keys_on()` in its step; test `node tools/keys_test.mjs`
+  (Breaks OS: Atmos, Hoover, Keys, Reese, 2026-11-27; `node tools/keys_breaks_test.mjs`).
 - Song position (2026-11-26): machines never count steps themselves. Sequence places, stages and
   tempo-synced LFOs come from `dv_song_step()` / `dv_song_cycle(steps)`, so SEQ, mute, KEYS or a load
   can never move a track off the bar; muted tracks are still rendered. A new machine follows this;

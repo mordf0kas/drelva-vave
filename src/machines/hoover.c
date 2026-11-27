@@ -3,7 +3,8 @@
 /* Hoover: the dark rave stab of jungle and hardcore. Four detuned saws whose width moves (pulse-like)
  * swoop down onto each note from BEND semitones above, through a low-pass and a drive. It plays sparse
  * stabs in half-time from SEED (HITS in two bars), on a dark minor riff. SEQ rolls a new riff; the keys
- * move the root. Each stab rises over a few milliseconds from where the last one is. */
+ * move the root. With EDIT (KEYS) the riff rests and each key fires a stab on its note, swooping from BEND.
+ * Each stab rises over a few milliseconds from where the last one is. */
 #include "../dv.h"
 #include "../dv_dsp.h"
 #include "../dv_gfx.h"
@@ -48,6 +49,14 @@ static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].
 static void reset(void) { at = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
 static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void stab(int semis)                      /* semis over E (root 4 = E3, as the riff) */
+{
+    v.hz = 164.8f * dv_exp2((float)(semis - 4 + 12 * values[OCTAVE]) * (1.0f / 12.0f));
+    v.bend = (float)values[BEND];
+    v.peak = 0.85f; v.att = 66.0f; lit = 4;
+}
+/* KEYS: a stab on the key's note over the root; it dies away by itself (DECAY) */
+static void play(int semi, int on) { if (on) stab(root + semi); }
 
 static void step(unsigned s16, float step_len)
 {
@@ -58,11 +67,7 @@ static void step(unsigned s16, float step_len)
     if (song & 1u) return;
     at = (uint8_t)((song / 2u) % NSTEP);               /* half-time */
     int8_t n = riff[at];
-    if (n != -128) {
-        v.hz = 164.8f * dv_exp2((float)(n + root - 4 + 12 * values[OCTAVE]) * (1.0f / 12.0f));
-        v.bend = (float)values[BEND];
-        v.peak = 0.85f; v.att = 66.0f; lit = 4;
-    }
+    if (n != -128 && !dv_keys_on(&DV_HOOVER)) stab(n + root);
     at = (uint8_t)((at + 1u) % NSTEP);
 }
 
@@ -116,5 +121,5 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
 
 const dv_machine_t DV_HOOVER = {
     "HOOVER", "HOOVER", 16, NPARAM, 3, PARAMS, PAGES, LAYOUT, values, init, update, reset, step, render,
-    action, key, visual, 0, 0,
+    action, key, visual, 0, play,
 };
