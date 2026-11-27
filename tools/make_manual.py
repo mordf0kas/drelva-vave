@@ -2,12 +2,16 @@
 # Copyright (C) 2026 Drelva Audio
 """Build docs/Drelva-Vave-Manual.pdf.
 
+Interactive: a contents page whose entries are links, the PDF's bookmarks (outline) for every section and
+machine, and every "section N" in the text links to that section.
+
 Screens are taken from the emulator build (tools/shot.mjs), so run tools/build-emu.sh first.
 Needs Python with reportlab, numpy and Pillow, and node on the PATH.
 
   python tools/make_manual.py
 """
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -22,6 +26,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, Image as RLImage, KeepTogether, PageBreak,
                                 PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus.tableofcontents import TableOfContents
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "build" / "manual"
@@ -46,6 +51,9 @@ S = {
     "cellb": ParagraphStyle("cellb", fontName="Helvetica-Bold", fontSize=8.6, leading=11.2, textColor=INK),
     "head": ParagraphStyle("head", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=DIM),
     "note": ParagraphStyle("note", fontName="Helvetica", fontSize=8.8, leading=12.2, textColor=INK),
+    "toc_title": ParagraphStyle("toc_title", fontName="Michroma", fontSize=18, leading=24, textColor=INK, spaceAfter=10),
+    "toc1": ParagraphStyle("toc1", fontName="Helvetica-Bold", fontSize=10, leading=14.5, textColor=INK, leftIndent=0),
+    "toc2": ParagraphStyle("toc2", fontName="Helvetica", fontSize=8.4, leading=11, textColor=DIM, leftIndent=14),
     "cap": ParagraphStyle("cap", fontName="Helvetica", fontSize=7.8, leading=10, textColor=DIM, alignment=TA_CENTER),
 }
 
@@ -78,12 +86,20 @@ def captioned(image, text):
 
 
 # --------------------------------------------------------------------- pieces
+XREF = re.compile(r"\b([Ss]ection) (\d+)\b")
+
+
+def xref(text):
+    """Every "section N" becomes a link to that section (its bookmark is secN)."""
+    return XREF.sub(lambda m: '<a href="#sec%s" color="#5f8a2a"><u>%s %s</u></a>' % (m.group(2), m.group(1), m.group(2)), str(text))
+
+
 def p(text):
-    return Paragraph(text, S["body"])
+    return Paragraph(xref(text), S["body"])
 
 
 def table(rows, widths, header=True):
-    data = [[Paragraph(str(c), S["head"] if header and r == 0 else S["cellb"] if i == 0 else S["cell"])
+    data = [[Paragraph(xref(c), S["head"] if header and r == 0 else S["cellb"] if i == 0 else S["cell"])
              for i, c in enumerate(row)] for r, row in enumerate(rows)]
     style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, RULE),
              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
@@ -94,7 +110,7 @@ def table(rows, widths, header=True):
 
 
 def note(text, colour=NOTE):
-    return Table([[Paragraph(text, S["note"])]], colWidths=[170 * mm], style=TableStyle(
+    return Table([[Paragraph(xref(text), S["note"])]], colWidths=[170 * mm], style=TableStyle(
         [("BACKGROUND", (0, 0), (-1, -1), colour), ("BOX", (0, 0), (-1, -1), 0.4, RULE),
          ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
          ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
@@ -110,7 +126,21 @@ def machine(title, name, actions, intro, pages, extra):
                 style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                   ("RIGHTPADDING", (0, 0), (0, 0), 8), ("RIGHTPADDING", (1, 0), (1, 0), 0)]))
     rows = [["Page", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"]] + pages
-    return KeepTogether([top, Spacer(1, 3), table(rows, [22, 37, 37, 37, 37]), Spacer(1, 8)])
+    return KeepTogether([Mark(title), top, Spacer(1, 3), table(rows, [22, 37, 37, 37, 37]), Spacer(1, 8)])
+
+
+class Mark(Flowable):
+    """Takes no room: where a machine starts, for its bookmark and contents line (ManualDoc)."""
+
+    def __init__(self, title):
+        super().__init__()
+        self.title = title
+
+    def wrap(self, aw, ah):
+        return 0, 0
+
+    def draw(self):
+        pass
 
 
 class Panel(Flowable):
@@ -169,6 +199,24 @@ class Panel(Flowable):
 
 
 # ----------------------------------------------------------------------- pages
+class ManualDoc(BaseDocTemplate):
+    """Each h1 and h2 becomes a bookmark (the PDF's outline) and a contents entry that links to it."""
+
+    def afterFlowable(self, flowable):
+        if isinstance(flowable, Mark):
+            text, level = re.sub(r"<[^>]+>", "", flowable.title), 1
+        elif isinstance(flowable, Paragraph) and flowable.style.name in ("h1", "h2"):
+            text, level = flowable.getPlainText(), 0 if flowable.style.name == "h1" else 1
+        else:
+            return
+        m = re.match(r"(\d+)\.", text)
+        key = "sec" + m.group(1) if level == 0 and m else "m%d_%s" % (self.page, re.sub(r"\W+", "", text))
+        self.canv.bookmarkPage(key)
+        self.canv.addOutlineEntry(text, key, level=level, closed=False)
+        self.canv.showOutline()
+        self.notify("TOCEntry", (level, text, self.page, key))
+
+
 def page_frame(canvas, doc):
     canvas.saveState()
     canvas.setFont("Michroma", 7)
@@ -194,13 +242,23 @@ def build():
     add(Table([[picture("cover_a", *PLAY, "b2", "r3.3", size=54 * mm), picture("cover_b", *PLAY, "b3", "r3.25", size=54 * mm),
                 picture("cover_c", *PLAY, "b10", "r3.3", size=54 * mm)]], colWidths=[57 * mm] * 3))
     add(Spacer(1, 10 * mm))
-    add(note("<b>Where this stands (10 November 2026).</b> Everything in this manual runs today in the browser "
-             "emulator, and the screens shown are taken from it. It has not run on an FM-1 yet. Anything that needs the "
-             "hardware (Bluetooth, the USB audio channels, MIDI clock out, the panel lights, presets kept in the "
-             "unit's memory) is marked <b>On the device</b>: it is designed and has its setting, but it does nothing "
-             "until the firmware is built for the FM-1. Those sections will be completed after the first hardware test."))
+    add(note("<b>Where this stands (27 November 2026).</b> Drelva Vave runs on the FM-1; the screens in this manual "
+             "are taken from its browser emulator, which runs the same code. Parts marked <b>On the device</b> are "
+             "designed and have their setting but have not all been checked on the hardware yet; they will be "
+             "completed after those tests."))
     add(Spacer(1, 6 * mm))
     add(p("Operating manual. Drelva Audio, 2026."))
+    add(PageBreak())
+
+    # ---- contents (each line links to its page; the PDF's bookmarks hold the same)
+    add(Paragraph("Contents", S["toc_title"]))
+    toc = TableOfContents()
+    toc.levelStyles = [S["toc1"], S["toc2"]]
+    toc.dotsMinLevel = 0
+    add(toc)
+    add(Spacer(1, 6 * mm))
+    add(note("Tap any line to go there. Every <b>section</b> reference in the text is a link too, and your PDF reader's "
+             "bookmarks list every section and machine.", PAPER_LIME))
     add(PageBreak())
 
     # ---- 1
@@ -794,8 +852,35 @@ def build():
           "them all (ASIO4ALL or FlexASIO). How many channels Windows accepts from the FM-1 without a driver is "
           "not known yet."))
 
-    # ---- 12
-    add(Paragraph("13. Quick reference", S["h1"]))
+    # ---- 13
+    add(Paragraph("13. The Drelva app", S["h1"]))
+    add(p("The Drelva app controls the FM-1 from a computer or a phone (Windows, macOS, Android and iPhone). It asks the "
+          "unit which machines, pages and parameters it has, so it always matches the firmware, and it draws the "
+          "unit's own screens live: it runs the same core silently beside it and follows what the FM-1 does."))
+    add(table([
+        ["In the app", "What it does"],
+        ["Tracks", "The six tracks with their machine, meter and mute; tap one to work on it, hold to load another machine."],
+        ["Knobs", "The selected track's pages, four knobs each, with the machine's picture above them."],
+        ["Mixer", "Level and sends of all six tracks, with meters."],
+        ["Master", "The Master's pages, like on the unit (section 8)."],
+        ["Screen", "The FM-1's whole screen, live."],
+        ["Transport", "Play and stop, tempo (unless it follows an outside clock), presets."],
+    ], [30, 140]))
+    add(Spacer(1, 4))
+    add(table([
+        ["To connect", "Do this"],
+        ["Computer", "The FM-1's USB cable to the computer, then open the app. Close other programs that hold its MIDI port (Ableton, for one)."],
+        ["Phone", "A USB-C to USB-C cable, or an OTG adapter, from the phone to the FM-1."],
+        ["Bluetooth", "SYSTEM: BT MIDI on, while stopped (section 11). The app finds the unit as <b>Drelva XXXX</b>. Meters and the "
+                      "screen update less often than over USB. There is one Bluetooth link: the app and an OXI (or a computer) "
+                      "cannot both be connected."],
+    ], [30, 140]))
+    add(Spacer(1, 4))
+    add(note(DEVICE + "Control over Bluetooth needs the firmware of 27 November 2026 or later; USB works with every "
+             "firmware that has the app's protocol."))
+
+    # ---- 14
+    add(Paragraph("14. Quick reference", S["h1"]))
     add(table([
         ["Printed on the FM-1", "Drelva Vave", "Printed on the FM-1", "Drelva Vave"],
         ["PLAY", "Start / stop", "KNOB 1 to 4", "Page parameters"],
@@ -810,8 +895,8 @@ def build():
         ["REC", "Machine menu", "Keys", "Transpose / gate"],
     ], [38, 47, 38, 47]))
 
-    # ---- 13
-    add(Paragraph("14. Credits and licence", S["h1"]))
+    # ---- 15
+    add(Paragraph("15. Credits and licence", S["h1"]))
     add(p("Drelva Vave is free software under the GNU General Public License, version 3. Whoever gives you the "
           "firmware must also offer you its source code."))
     add(p("Its hardware layer is built on Melodee by Kerem Kilic (Ellic Studio), itself based on Felucca by "
@@ -824,12 +909,12 @@ def build():
           "and an update that is interrupted can leave it unable to start."))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    doc = BaseDocTemplate(str(OUT), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm,
+    doc = ManualDoc(str(OUT), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm,
                           bottomMargin=22 * mm, title="Drelva Vave - Manual", author="Drelva Audio")
     doc.addPageTemplates(PageTemplate(id="page", frames=[Frame(20 * mm, 22 * mm, 170 * mm, 257 * mm, id="main",
                                                                leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)],
                                       onPage=page_frame))
-    doc.build(story)
+    doc.multiBuild(story)                        # (twice: the contents learn their page numbers)
     print(OUT)
 
 

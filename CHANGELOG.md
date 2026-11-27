@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The manual is interactive: a contents page whose lines are links, PDF bookmarks for every section and
+  machine, and every "section N" in the text links there. New section 13, the Drelva app (USB and
+  Bluetooth); the cover note says where things stand now.
 - The Drelva app over Bluetooth: the remote protocol's SysEx frames now pass over Bluetooth MIDI in both
   directions (before, Bluetooth dropped all SysEx). Answers go back on the link the app used; on
   Bluetooth the state is pushed at most once a second, meters 5 times a second, and the bare "ok"
