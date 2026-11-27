@@ -89,6 +89,7 @@ typedef struct {
     uint8_t page, mute;
     int16_t mix[NMIX];
     float f_low, f_band;                         /* the track filter's state (audio) */
+    float f_cut;                                 /* CUTOFF as the filter follows it: smoothed, so an LFO's steps glide */
     float gain_now;                              /* the gain applied, ramping to the level: no zipper, no click */
     /* KEYS: the keys and the lane play the machine (its play), its own sequencer rests */
     uint8_t keys;
@@ -127,6 +128,12 @@ static float message_left = 0.0f, message_age;     /* seconds; the text slides i
 
 #define playing dv_is_playing()
 const dv_machine_t *dv_track_machine(unsigned track) { return track < DV_TRACKS ? tracks[track].machine : 0; }
+int16_t *dv_track_filter(unsigned track, unsigned which, const dv_param_t **d)
+{
+    if (track >= DV_LIVE || which > 1u) return 0;
+    *d = &MIX_PARAMS[F_CUTOFF + which];
+    return &tracks[track].mix[F_CUTOFF + which];
+}
 /* the harmony: Swarm Engine walks its chords and the others may follow; nothing moves without it */
 int dv_chord_shift(void)
 {
@@ -296,7 +303,7 @@ static unsigned preset_pack(uint8_t *p)
         p[at++] = m ? m->id : 0;
         p[at++] = m ? m->nparams : 0;
         p[at++] = tracks[t].mute;
-        for (unsigned i = 0; i < NMIX; i++) at = put16(p, at, tracks[t].mix[i]);
+        for (unsigned i = 0; i < NMIX; i++) at = put16(p, at, *dv_mod_value(0, 0, &tracks[t].mix[i]));   /* (an LFO's target: its own value) */
         for (unsigned i = 0; m && i < m->nparams; i++) at = put16(p, at, dv_mod_saved(m, (int)i));
     }
     /* then KEYS and the lanes (presets without them load with the sequencers on, the lanes empty) */
@@ -494,7 +501,7 @@ static const dv_param_t *knob_param(track_t *t, unsigned kn, int16_t **value)
     }
     if (is_filter_page(t)) {
         if (kn >= 3u) return 0;
-        *value = &t->mix[F_TYPE + kn];
+        *value = dv_mod_value(0, 0, &t->mix[F_TYPE + kn]);   /* CUTOFF and RESO may be an LFO's target */
         return &MIX_PARAMS[F_TYPE + kn];
     }
     if (!t->machine) return 0;
@@ -803,8 +810,9 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     for (unsigned t = 0; t < DV_TRACKS; t++) {
         track_t *tr = &tracks[t];
         int type = tr->mix[F_TYPE];
-        if (type == F_OFF) { tr->f_low = tr->f_band = 0.0f; continue; }
-        float hz = 20.0f * dv_exp2((float)tr->mix[F_CUTOFF] * 0.0996f);            /* 20 Hz .. 19.6 kHz */
+        tr->f_cut += ((float)tr->mix[F_CUTOFF] - tr->f_cut) * 0.25f;               /* about 6 ms */
+        if (type == F_OFF) { tr->f_low = tr->f_band = 0.0f; tr->f_cut = (float)tr->mix[F_CUTOFF]; continue; }
+        float hz = 20.0f * dv_exp2(tr->f_cut * 0.0996f);                           /* 20 Hz .. 19.6 kHz */
         float f = dv_clampf(3.14159265f * hz / (float)DV_FS, 0.0005f, 0.85f);
         float q = 1.4f - (float)tr->mix[F_RESO] * 0.0137f;                          /* 1.4 soft .. 0.03 singing */
         for (unsigned i = 0; i < DV_BLOCK; i++) {

@@ -110,6 +110,8 @@ unsigned dv_clock_gaps(void);              /* clock ticks that seem lost on the 
 /* the modulation matrix (dv_mod.c): call from the main loop often (it acts at most every 5 ms) */
 void dv_mod_tick(void);
 int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value);   /* a modulated knob's own value */
+/* a track's FILTER knob for the LFOs: which 0 CUTOFF, 1 RESO; its value and definition; 0 past the live tracks */
+int16_t *dv_track_filter(unsigned track, unsigned which, const dv_param_t **d);
 int16_t dv_mod_saved(const dv_machine_t *m, int param);                     /* what a preset keeps */
 void dv_mod_forget(void);                                                   /* the values in place are the bases */
 void dv_set_bluetooth(const char *status, int connected);   /* the radio's state for SYSTEM; 0: the setting alone */   /* the platform's audio load, shown on SYSTEM; -1: unknown */

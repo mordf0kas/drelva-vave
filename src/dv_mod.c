@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Drelva Audio */
 /* The modulation matrix: four LFOs on the Master's LFO pages, each moving one knob of any track
- * (TARGET), and EVOLVE, which now and then changes them on its own, once a bar.
+ * (TARGET): a machine's knob, or the track's FILTER CUTOFF or RESO (listed after all the machines' knobs,
+ * so the numbers presets keep still name the same knobs); and EVOLVE, which now and then changes them on
+ * its own, once a bar.
  *
  * A modulated knob keeps its own value: the knob shows it, turning it moves it and presets save it
  * (dv_mod_value, dv_mod_saved); what the machine plays is that value plus the LFO. The matrix runs in
@@ -14,10 +16,13 @@
 
 #define NLFO 4u
 typedef struct {
-    const dv_machine_t *m;          /* what it moves now; 0: nothing */
-    int16_t param, base;
+    int16_t *slot;                  /* the value it moves now; 0: nothing */
+    const dv_machine_t *m;          /* whose update() follows a move (0: a track's FILTER) */
+    const dv_param_t *d;
+    int16_t base;
     float phase, out, held, walk;
 } lfo_t;
+typedef struct { int16_t *slot; const dv_machine_t *m; const dv_param_t *d; unsigned track; } target_t;
 static lfo_t lfo[NLFO];
 static uint32_t last_now;
 static dv_rng_t rng = {0x5EED1234u};
@@ -29,8 +34,9 @@ static const float RATE_STEPS[DV_MOD_RATES] = {1, 2, 4, 8, 16, 32, 64, 128, 256,
 
 int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value)
 {
+    (void)m; (void)param;
     for (unsigned i = 0; i < NLFO; i++)
-        if (lfo[i].m && lfo[i].m == m && lfo[i].param == param) return &lfo[i].base;
+        if (lfo[i].slot && lfo[i].slot == value) return &lfo[i].base;
     return value;
 }
 
@@ -38,7 +44,7 @@ int16_t dv_mod_saved(const dv_machine_t *m, int param) { return *dv_mod_value(m,
 
 void dv_mod_forget(void)
 {
-    for (unsigned i = 0; i < NLFO; i++) lfo[i].m = 0;   /* the values in place are the bases (a preset was loaded) */
+    for (unsigned i = 0; i < NLFO; i++) lfo[i].slot = 0;   /* the values in place are the bases (a preset was loaded) */
 }
 
 float dv_mod_lfo(unsigned i) { return i < NLFO ? lfo[i].out : 0.0f; }
@@ -50,15 +56,22 @@ static int targetable(const dv_machine_t *m, int p)
     return !((n[0] == 'S' && n[1] == 'T' && n[2] == 'E' && n[3] == 'P' && !n[4]) || (n[0] == 'G' && n[1] == 'E' && n[2] == 'N' && !n[3]));
 }
 
-/* TARGET n (1..): the n-th targetable parameter counting through tracks 1 to 6 */
-static int resolve(int n, const dv_machine_t **m, int *param, unsigned *track)
+/* TARGET n (1..): the n-th targetable knob, counting through the machines of tracks 1 to 6, then the
+   FILTER CUTOFF and RESO of tracks 1 to 6 */
+static int resolve(int n, target_t *x)
 {
     for (unsigned t = 0; t < DV_TRACKS && n > 0; t++) {
         const dv_machine_t *mm = dv_track_machine(t);
         if (!mm) continue;
         for (int p = 0; p < mm->nparams; p++)
-            if (targetable(mm, p) && --n == 0) { *m = mm; *param = p; *track = t; return 1; }
+            if (targetable(mm, p) && --n == 0) { x->slot = &mm->values[p]; x->m = mm; x->d = &mm->params[p]; x->track = t; return 1; }
     }
+    for (unsigned t = 0; t < DV_TRACKS && n > 0; t++)
+        for (unsigned w = 0; w < 2u; w++) {
+            const dv_param_t *d;
+            int16_t *s = dv_track_filter(t, w, &d);
+            if (s && --n == 0) { x->slot = s; x->m = 0; x->d = d; x->track = t; return 1; }
+        }
     return 0;
 }
 
@@ -67,7 +80,9 @@ static int targets(void)
     int n = 0;
     for (unsigned t = 0; t < DV_TRACKS; t++) {
         const dv_machine_t *m = dv_track_machine(t);
+        const dv_param_t *d;
         for (int p = 0; m && p < m->nparams; p++) n += targetable(m, p);
+        n += dv_track_filter(t, 0, &d) ? 2 : 0;
     }
     return n;
 }
@@ -75,13 +90,12 @@ static int targets(void)
 /* TARGET n's name as the list shows it ("T2 CUTOFF"; 0: "OFF"); 0 when there is no such target */
 int dv_mod_target_name(int n, char *out)
 {
-    const dv_machine_t *m = 0;
-    int param = 0;
-    unsigned track = 0;
+    target_t x;
     if (n == 0) { out[0] = 'O'; out[1] = 'F'; out[2] = 'F'; out[3] = 0; return 1; }
-    if (!resolve(n, &m, &param, &track)) return 0;
-    const char *name = m->params[param].name;
-    *out++ = 'T'; *out++ = (char)('1' + track); *out++ = ' ';
+    if (!resolve(n, &x)) return 0;
+    const char *name = x.d->name;
+    *out++ = 'T'; *out++ = (char)('1' + x.track); *out++ = ' ';
+    if (!x.m) { *out++ = 'F'; *out++ = '.'; }                  /* the track's FILTER: "T2 F.CUTOFF" */
     for (int c = 0; name[c] && c < 11; c++) *out++ = name[c];
     *out = 0;
     return 1;
@@ -89,10 +103,10 @@ int dv_mod_target_name(int n, char *out)
 
 static void release(lfo_t *l)
 {
-    if (!l->m) return;
-    l->m->values[l->param] = l->base;
-    l->m->update();
-    l->m = 0;
+    if (!l->slot) return;
+    *l->slot = l->base;
+    if (l->m) l->m->update();
+    l->slot = 0;
 }
 
 static float shape(unsigned kind, lfo_t *l, int wrapped)
@@ -148,27 +162,25 @@ void dv_mod_tick(void)
         lfo_t *l = &lfo[i];
         int16_t *p = v + i * 4u;
         dv_fx_mod_target_max(i, n);
-        const dv_machine_t *m = 0;
-        int param = 0;
-        unsigned track = 0;
-        int on = p[3] > 0 && p[3] <= n && p[2] > 0 && resolve(p[3], &m, &param, &track);
-        if (!(p[3] > 0 && resolve(p[3], &m, &param, &track) && dv_mod_target_name(p[3], label[i]))) dv_mod_target_name(0, label[i]);
+        target_t x = {0, 0, 0, 0};
+        int on = p[3] > 0 && p[3] <= n && p[2] > 0 && resolve(p[3], &x);
+        if (!(p[3] > 0 && dv_mod_target_name(p[3], label[i]))) dv_mod_target_name(0, label[i]);
         dv_fx_mod_target_label(i, label[i]);
         if (!on) { release(l); continue; }
-        if (l->m != m || l->param != param) {        /* a new target: give the old one back, take the new */
+        if (l->slot != x.slot) {                     /* a new target: give the old one back, take the new */
             release(l);
-            l->m = m; l->param = (int16_t)param; l->base = m->values[param];
+            l->slot = x.slot; l->m = x.m; l->d = x.d; l->base = *x.slot;
         }
         /* the phase from the song position: an LFO stays on the bar whatever is pressed, and when */
         float was = l->phase;
         l->phase = dv_song_cycle((unsigned)RATE_STEPS[p[1]]);
         int wrapped = l->phase < was;
         l->out = shape((unsigned)p[0], l, wrapped);
-        const dv_param_t *d = &m->params[param];
+        const dv_param_t *d = l->d;
         float span = (float)(d->max - d->min) * 0.5f * (float)p[2] * 0.01f;
         int target = (int)((float)l->base + l->out * span + (l->out >= 0.0f ? 0.5f : -0.5f));
         if (target < d->min) target = d->min;
         if (target > d->max) target = d->max;
-        if (m->values[param] != target) { m->values[param] = (int16_t)target; m->update(); }
+        if (*l->slot != target) { *l->slot = (int16_t)target; if (l->m) l->m->update(); }
     }
 }

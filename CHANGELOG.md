@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The LFOs reach every track's FILTER: after all the machines' knobs, TARGET lists T1..T6 F.CUTOFF and
+  F.RESO (at the end, so the LFO targets presets already hold stay the same). The knob keeps its own
+  value, which presets save; the track filter now glides its cutoff (about 6 ms), so an LFO's steps do not
+  zip. Test: `node tools/lfo_filter_test.mjs`.
 - New panel mapping (Diogo: no direct buttons for tracks 1-4 only). HOME held: the first six white keys
   choose tracks 1 to 6 and the first six black keys mute them; they light while HOME is held. FX, SCL,
   ENV and LFO became throws while held, never stored: FX the selected track into the delay, SCL into

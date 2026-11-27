@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../src/dv.h"
 #include "../src/dv_clock.h"
+#include "../src/dv_mod.h"
 
 #define EXPORT(name) __attribute__((used, export_name(#name)))
 #define RING 4096u
@@ -54,6 +55,7 @@ EXPORT(web_remote_frame) const uint8_t *web_remote_frame(void) { const uint8_t *
 EXPORT(web_remote_sent) void web_remote_sent(void) { dv_remote_sent(); }
 EXPORT(web_remote_tick) void web_remote_tick(uint32_t ms) { dv_remote_tick((float)ms * 0.001f); }
 EXPORT(web_remote_slow) void web_remote_slow(uint32_t on) { dv_remote_slow((int)on); }
+EXPORT(web_mod_name) const char *web_mod_name(uint32_t n) { static char b[24]; if (!dv_mod_target_name((int)n, b)) b[0] = 0; return b; }   /* tests: TARGET n as listed */
 EXPORT(web_remote_mirror) uint32_t web_remote_mirror(uint32_t n) { return (uint32_t)dv_remote_mirror(remote_buf, n < sizeof remote_buf ? n : sizeof remote_buf); }
 EXPORT(web_remote_mirror_step) void web_remote_mirror_step(uint32_t s) { dv_remote_mirror_step(s); }
 EXPORT(web_store_size) uint32_t web_store_size(void) { return sizeof store; }

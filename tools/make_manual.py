@@ -735,7 +735,7 @@ def build():
                      ["GLUE", "AMOUNT threshold, ratio and make-up together", "RELEASE", "CHAOS lets the release wander",
                       "MIX 0 is off"],
                      ["LFO 1 to 4", "SHAPE Sine, Tri, Saw, Square, S&H, Drunk", "RATE 1/16 to 32 bars, locked to the tempo",
-                      "DEPTH", "TARGET a knob of tracks 1 to 4 (T2 CUTOFF), or OFF; turning it lists them"],
+                      "DEPTH", "TARGET a knob of any track (T2 CUTOFF), then at the end of the list each track's FILTER (T2 F.CUTOFF, T2 F.RESO; set the track's FILTER TYPE first), or OFF; turning it lists them"],
                      ["EVOLVE", "EVOLVE the chance, each bar, that an LFO changes on its own", "SEED", "-", "-"],
                  ], [18, 27, 24, 27, 24]),
                  Spacer(1, 4),
