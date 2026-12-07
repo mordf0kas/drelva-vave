@@ -1,0 +1,733 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Drelva Vave Apps Simulation: futuristic Drelva-identity Desktop VST3/Standalone
+     (USB Multitrack Overbridge + interactive SysEx telemetry) & Pure BLE Mobile Mirror. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRELVA // BRIDGE &amp; MIRROR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --void: #050709;
+    --chassis: #090c11;
+    --panel: #0e131b;
+    --card: #121923;
+    --hair: #1d2735;
+    --hair-hi: #2d3c52;
+    --text: #f4f7fb;
+    --dim: #8c9aad;
+    --faint: #4c5768;
+    --lime: #c0f07c;
+    --deep: #8ec458;
+    --cyan: #6ce0f0;
+    --violet: #b89cff;
+    --amber: #ffb050;
+    --font-ui: "Michroma", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-num: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 520px at 18% -10%, rgba(192,240,124,.07), transparent 60%),
+      radial-gradient(700px 480px at 88% 110%, rgba(108,224,240,.06), transparent 65%),
+      radial-gradient(#16202d 1px, transparent 1px) 0 0 / 18px 18px,
+      var(--void);
+    color: var(--text);
+    font: 12px/1.4 var(--font-num);
+  }
+
+  /* Top tactical strip */
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 12px 24px;
+    background: rgba(9,12,17,.92);
+    border-bottom: 1px solid var(--hair);
+    backdrop-filter: blur(10px);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-blade {
+    width: 4px; height: 22px; background: var(--lime);
+    box-shadow: 0 0 12px rgba(192,240,124,.7);
+  }
+  .brand h1 {
+    font-family: var(--font-ui); font-size: 14px; letter-spacing: .16em; margin: 0;
+    color: var(--text);
+  }
+  .brand h1 span { color: var(--lime); }
+  .tag {
+    font-size: 10px; letter-spacing: .1em; padding: 3px 10px;
+    border: 1px solid var(--hair); background: var(--panel); color: var(--dim);
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .tag.online { border-color: rgba(192,240,124,.45); color: var(--lime); }
+  .actions { display: flex; align-items: center; gap: 12px; }
+  .nav-link {
+    color: var(--dim); text-decoration: none; font-size: 11px; letter-spacing: .08em;
+    padding: 6px 12px; border: 1px solid var(--hair);
+    transition: border-color .15s, color .15s;
+  }
+  .nav-link:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn-hud {
+    background: var(--panel); color: var(--text); border: 1px solid var(--hair-hi);
+    padding: 7px 14px; font-family: var(--font-ui); font-size: 10px; letter-spacing: .1em;
+    cursor: pointer; transition: all .15s;
+    clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  }
+  .btn-hud:hover:not(:disabled) { border-color: var(--lime); color: var(--lime); }
+  .btn-hud.active, .btn-hud.primary {
+    background: var(--lime); color: #050709; border-color: var(--lime);
+    box-shadow: 0 0 16px rgba(192,240,124,.32);
+  }
+  .btn-hud:disabled { opacity: .45; cursor: default; }
+
+  .stage-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 24px;
+    max-width: 1400px; margin: 0 auto; padding: 22px; align-items: start;
+  }
+  @media (max-width: 1060px) { .stage-grid { grid-template-columns: 1fr; } }
+
+  /* ---- DESKTOP VST3 / STANDALONE BRIDGE ---- */
+  .bridge {
+    background: linear-gradient(180deg, #0b1017 0%, #070a0e 100%);
+    border: 1px solid var(--hair-hi);
+    box-shadow: 0 30px 80px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.04);
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  .bridge-top {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 12px 18px; background: #090d13; border-bottom: 1px solid var(--hair);
+  }
+  .bridge-id { display: flex; align-items: center; gap: 12px; }
+  .bridge-id strong {
+    font-family: var(--font-ui); font-size: 11px; letter-spacing: .14em; color: var(--text);
+  }
+  .bridge-sub { font-size: 10px; color: var(--dim); letter-spacing: .08em; }
+  .txrx { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--faint); }
+  .led {
+    width: 6px; height: 6px; border-radius: 50%; background: #1e2836;
+    transition: background .08s, box-shadow .08s;
+  }
+  .led.tx { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .led.rx { background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+
+  .transport { display: flex; align-items: center; gap: 8px; }
+  .bpm-box {
+    display: flex; align-items: center; border: 1px solid var(--hair); background: var(--void);
+  }
+  .bpm-box button {
+    background: transparent; border: 0; color: var(--dim); padding: 6px 10px; cursor: pointer;
+    font-family: var(--font-num); font-weight: 700;
+  }
+  .bpm-box button:hover { color: var(--lime); }
+  .bpm-read {
+    padding: 0 10px; font-family: var(--font-ui); font-size: 11px; color: var(--text);
+    min-width: 78px; text-align: center;
+  }
+
+  .bridge-body {
+    display: grid; grid-template-columns: 274px 1fr; gap: 16px; padding: 16px;
+  }
+  @media (max-width: 820px) { .bridge-body { grid-template-columns: 1fr; } }
+
+  /* Hardware Optical Viewport inside VST */
+  .viewport-shell {
+    background: #05070a; border: 1px solid var(--hair); padding: 14px;
+    display: flex; flex-direction: column; gap: 12px; position: relative;
+  }
+  .viewport-shell::before, .viewport-shell::after {
+    content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--lime); border-style: solid;
+    opacity: .65; pointer-events: none;
+  }
+  .viewport-shell::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .viewport-shell::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .lcd-frame {
+    position: relative; width: 240px; height: 240px; margin: 0 auto;
+    border: 1px solid #1b2533; background: #000;
+    box-shadow: 0 0 28px rgba(192,240,124,.06);
+  }
+  canvas.lcd { display: block; width: 240px; height: 240px; image-rendering: auto; }
+  .lcd-scan {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,.02) 0 1px, transparent 1px 3px);
+  }
+  .telemetry-kv {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 8px; border-top: 1px solid #151d28; font-size: 10px; color: var(--dim);
+  }
+  .telemetry-kv strong { color: var(--cyan); font-weight: 700; }
+
+  /* Right Interactive Column */
+  .deck-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .module {
+    background: rgba(13,18,26,.85); border: 1px solid var(--hair); padding: 12px 14px;
+  }
+  .mod-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #161f2b;
+  }
+  .mod-title {
+    font-family: var(--font-ui); font-size: 10px; letter-spacing: .12em; color: var(--text);
+  }
+  .mod-meta { font-size: 10px; color: var(--dim); letter-spacing: .06em; }
+  .pages { display: flex; gap: 5px; flex-wrap: wrap; }
+  .page-tab {
+    background: #080b10; border: 1px solid var(--hair); color: var(--dim);
+    padding: 4px 10px; font-family: var(--font-ui); font-size: 9px; letter-spacing: .08em;
+    cursor: pointer; transition: all .12s;
+  }
+  .page-tab:hover { border-color: var(--hair-hi); color: var(--text); }
+  .page-tab.active {
+    border-color: var(--lime); color: var(--lime); background: rgba(192,240,124,.09);
+    box-shadow: inset 0 -2px 0 var(--lime);
+  }
+
+  /* Custom Futuristic Vector Blades (replaces ugly HTML range inputs) */
+  .blades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 640px) { .blades { grid-template-columns: repeat(2, 1fr); } }
+  .blade {
+    background: #070a0f; border-top: 2px solid var(--kc, var(--hair));
+    border-left: 1px solid #17202c; border-right: 1px solid #17202c; border-bottom: 1px solid #1f2b3a;
+    padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    touch-action: none; cursor: ew-resize; position: relative;
+  }
+  .blade.empty { opacity: .35; cursor: default; border-top-color: var(--hair); }
+  .blade-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .blade-name { font-family: var(--font-ui); font-size: 9px; letter-spacing: .08em; color: var(--kc); }
+  .blade-idx { font-size: 9px; color: var(--faint); }
+  .blade-val {
+    font-family: var(--font-ui); font-size: 16px; color: var(--text); text-align: center;
+    padding: 4px 0; min-height: 28px; letter-spacing: .04em;
+  }
+  .blade-track {
+    height: 8px; background: #101620; border: 1px solid #1b2432; position: relative; overflow: hidden;
+  }
+  .blade-fill {
+    position: absolute; top: 1px; bottom: 1px; background: var(--kc); opacity: .9;
+    box-shadow: 0 0 10px var(--kc);
+  }
+  .blade-cursor {
+    position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff;
+    box-shadow: 0 0 6px #fff, 0 0 10px var(--kc);
+  }
+
+  /* Overbridge USB Multitrack Matrix */
+  .stems { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  @media (max-width: 680px) { .stems { grid-template-columns: repeat(4, 1fr); } }
+  .strip {
+    background: #070a0f; border: 1px solid #19222e; padding: 9px 7px;
+    display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .strip.sel { border-color: var(--lime); background: rgba(192,240,124,.04); }
+  .strip.master { border-color: rgba(108,224,240,.35); }
+  .strip-bus { font-size: 9px; letter-spacing: .08em; color: var(--faint); }
+  .strip-name {
+    font-family: var(--font-ui); font-size: 9px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+  .led-meter {
+    width: 18px; height: 86px; background: #05070a; border: 1px solid #1b2432;
+    padding: 2px; display: flex; flex-direction: column-reverse; gap: 2px; position: relative;
+  }
+  .led-seg {
+    flex: 1; background: #131a24; border-radius: 1px; transition: background .04s;
+  }
+  .strip.sel .strip-bus { color: var(--lime); }
+  .mute-switch {
+    width: 100%; background: #0d121a; border: 1px solid #222e3e; color: var(--dim);
+    padding: 4px 0; font-family: var(--font-ui); font-size: 8px; letter-spacing: .08em; cursor: pointer;
+  }
+  .mute-switch.muted {
+    background: rgba(255,176,80,.15); border-color: var(--amber); color: var(--amber);
+    box-shadow: 0 0 10px rgba(255,176,80,.2);
+  }
+
+  .presets-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .preset-slot {
+    background: #070a0f; border: 1px solid var(--hair); color: var(--dim);
+    padding: 7px 0; font-family: var(--font-ui); font-size: 10px; cursor: pointer;
+    transition: all .12s;
+  }
+  .preset-slot:hover { border-color: var(--lime); color: var(--lime); }
+
+  /* ---- MOBILE PURE MIRROR (Android / iOS) ---- */
+  .mobile-dock { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .monolith-phone {
+    width: 100%;
+    background: linear-gradient(165deg, #0c1017 0%, #050709 65%);
+    border: 1.5px solid #273447;
+    border-radius: 34px;
+    padding: 18px 16px 20px;
+    box-shadow: 0 30px 70px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+  }
+  .ble-hud {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 6px; font-size: 9px; letter-spacing: .1em; color: var(--dim);
+  }
+  .ble-live { display: flex; align-items: center; gap: 6px; color: var(--lime); font-family: var(--font-ui); font-size: 8px; }
+  .ble-pulse {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--lime);
+    box-shadow: 0 0 10px var(--lime); animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .phone-screen {
+    width: 264px; height: 264px; padding: 11px; background: #020304;
+    border: 1px solid #1d2838; border-radius: 14px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 36px rgba(192,240,124,.08);
+  }
+  .phone-foot {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 6px 0; border-top: 1px solid #151d28;
+    font-size: 9px; letter-spacing: .08em; color: var(--faint);
+  }
+  .phone-caption {
+    font-family: var(--font-ui); font-size: 9px; letter-spacing: .12em; color: var(--dim);
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-blade"></div>
+    <h1>DRELVA <span>//</span> BRIDGE</h1>
+    <span class="tag online" id="conn">STANDBY · CLICK INITIATE</span>
+    <span class="tag">WASM CORE · SYSEX REMOTE</span>
+  </div>
+  <div class="actions">
+    <a class="nav-link" href="index.html">FM-1 HARDWARE</a>
+    <button class="btn-hud primary" id="startBtn">INITIATE LINK</button>
+  </div>
+</header>
+
+<main class="stage-grid">
+  <!-- DESKTOP VST3 / STANDALONE OVERBRIDGE CONSOLE -->
+  <section class="bridge">
+    <div class="bridge-top">
+      <div class="bridge-id">
+        <strong>VST3 / STANDALONE</strong>
+        <span class="bridge-sub">WIN · MACOS · USB OVERBRIDGE</span>
+        <div class="txrx">
+          <span class="led" id="ledTx"></span>TX
+          <span class="led" id="ledRx"></span>RX
+        </div>
+      </div>
+      <div class="transport">
+        <span class="tag" id="syncPill">INT CLOCK</span>
+        <button class="btn-hud" id="playBtn">PLAY</button>
+        <div class="bpm-box">
+          <button id="bpmDn">−</button>
+          <span class="bpm-read" id="bpmVal">134 BPM</span>
+          <button id="bpmUp">+</button>
+        </div>
+        <button class="btn-hud" id="seqBtn">SEQ</button>
+      </div>
+    </div>
+
+    <div class="bridge-body">
+      <div class="viewport-shell">
+        <div class="lcd-frame">
+          <canvas class="lcd" id="vstLcd" width="240" height="240"></canvas>
+          <div class="lcd-scan"></div>
+        </div>
+        <div class="telemetry-kv">
+          <span>USB STREAM</span>
+          <strong>8-CH · 44.1 kHz</strong>
+        </div>
+        <div class="telemetry-kv">
+          <span>SYSEX BUS</span>
+          <strong style="color:var(--lime)">F0 7D 44 56</strong>
+        </div>
+        <div class="telemetry-kv">
+          <span>FIRMWARE</span>
+          <strong id="osLabel" style="color:var(--text)">DRELVA OS</strong>
+        </div>
+      </div>
+
+      <div class="deck-col">
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title" id="selTitle">TRACK 01 // SISMO BOX</span>
+            <div class="pages" id="pageTabs"></div>
+          </div>
+          <div class="blades" id="knobDeck"></div>
+        </div>
+
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title">USB MULTITRACK ROUTING MATRIX</span>
+            <span class="mod-meta">CH 1–6 DRY PRE-FX STEMS · CH 7/8 MASTER MIX</span>
+          </div>
+          <div class="stems" id="stemGrid"></div>
+        </div>
+
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title">SNAPSHOT MATRIX</span>
+            <span class="mod-meta">RECALL SYNCED OVER SYSEX</span>
+          </div>
+          <div class="presets-row" id="presetBar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MOBILE PURE MIRROR (ANDROID / iOS) -->
+  <aside class="mobile-dock">
+    <div class="monolith-phone">
+      <div class="ble-hud">
+        <span class="ble-live"><span class="ble-pulse"></span>BLE · DRELVA FM-1</span>
+        <span>MIRROR</span>
+      </div>
+      <div class="phone-screen">
+        <canvas class="lcd" id="mobLcd" width="240" height="240"></canvas>
+      </div>
+      <div class="phone-foot">
+        <span>ANDROID / iOS</span>
+        <a href="mirror.html" style="color:var(--lime);text-decoration:none;border:1px solid rgba(192,240,124,.35);padding:3px 8px;">OPEN FULLSCREEN →</a>
+      </div>
+    </div>
+    <span class="phone-caption">ZERO OVERLAYS · LIVE HARDWARE SCREEN MIRROR</span>
+  </aside>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const KNOB_C = ["#c0f07c", "#6ce0f0", "#b89cff", "#ffb050"];
+const SEGS = 16;
+let worklet = null;
+const vstCtx = $("vstLcd").getContext("2d"), mobCtx = $("mobLcd").getContext("2d");
+const img = vstCtx.createImageData(240, 240);
+
+const app = { hello: null, machines: new Map(), state: null, draggingSlot: -1, watchTimer: null };
+const mirrorCh = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("drelva-mirror") : null;
+
+function blinkLed(id, cls) {
+  const el = $(id);
+  el.className = "led " + cls;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = "led"; }, 90);
+}
+function syxVal(v) { const u = v + 8192; return [u & 0x7f, (u >> 7) & 0x7f]; }
+function sendRemote(cmd, args = []) {
+  if (!worklet) return;
+  blinkLed("ledTx", "tx");
+  worklet.port.postMessage({ type: "remote", body: new Uint8Array([0x7d, 0x44, 0x56, cmd, ...args]) });
+}
+
+class Reader {
+  constructor(arr, off = 0) { this.a = arr; this.i = off; }
+  b() { return this.a[this.i++]; }
+  val() { const lo = this.b(), hi = this.b(); return (lo | (hi << 7)) - 8192; }
+  text() {
+    let s = "";
+    while (this.i < this.a.length) { const c = this.b(); if (!c) break; s += String.fromCharCode(c); }
+    return s;
+  }
+  block() {
+    const len = this.val() + 8192, out = new Uint8Array(len);
+    let p = 0;
+    while (p < len) {
+      const hi = this.b(), k = Math.min(7, len - p);
+      for (let j = 0; j < k; j++) out[p++] = this.b() | (((hi >> j) & 1) << 7);
+    }
+    return out;
+  }
+}
+
+function parseState(raw) {
+  let o = 0;
+  const playing = raw[o++], selected = raw[o++], page = raw[o++], ext = raw[o++],
+        mixerOpen = raw[o++], mixerBase = raw[o++], os = raw[o++], live = raw[o++];
+  o += 4;
+  const bpm = raw[o] | (raw[o + 1] << 8); o += 2;
+  const tracks = [];
+  for (let t = 0; t < 7; t++) {
+    const id = raw[o++], np = raw[o++], mute = raw[o++];
+    const mix = [], params = [];
+    for (let m = 0; m < 7; m++) { mix.push((raw[o] | (raw[o + 1] << 8)) << 16 >> 16); o += 2; }
+    for (let p = 0; p < np; p++) { params.push((raw[o] | (raw[o + 1] << 8)) << 16 >> 16); o += 2; }
+    tracks.push({ id, mute, mix, params });
+  }
+  return { playing, selected, page, ext, mixerOpen, mixerBase, os, live, bpm, tracks };
+}
+
+function machineById(id) {
+  for (const [w, m] of app.machines.entries()) if (w > 0 && m.id === id) return m;
+  return null;
+}
+
+function ensureBladesCreated() {
+  const kd = $("knobDeck");
+  if (kd.children.length === 4) return;
+  kd.innerHTML = "";
+  for (let k = 0; k < 4; k++) {
+    const el = document.createElement("div");
+    el.className = "blade empty";
+    el.style.setProperty("--kc", KNOB_C[k]);
+    el.innerHTML = `
+      <div class="blade-top"><span class="blade-name">—</span><span class="blade-idx">K${k + 1}</span></div>
+      <div class="blade-val"></div>
+      <div class="blade-track"><div class="blade-fill"></div><div class="blade-cursor"></div></div>
+    `;
+    el._nameEl = el.querySelector(".blade-name");
+    el._valEl = el.querySelector(".blade-val");
+    el._trkEl = el.querySelector(".blade-track");
+    el._fillEl = el.querySelector(".blade-fill");
+    el._curEl = el.querySelector(".blade-cursor");
+    el._handler = null;
+    el.onpointerdown = (e) => {
+      if (!el._handler) return;
+      el.setPointerCapture(e.pointerId);
+      app.draggingSlot = k;
+      el._handler(e.clientX);
+      el.onpointermove = (ev) => { if (el._handler) el._handler(ev.clientX); };
+      el.onpointerup = el.onpointercancel = () => {
+        el.onpointermove = null;
+        if (app.draggingSlot === k) app.draggingSlot = -1;
+      };
+    };
+    kd.appendChild(el);
+  }
+}
+
+function renderBlades(tr, m, trackMeta, sel, activePage, isTrackPage) {
+  ensureBladesCreated();
+  const kd = $("knobDeck");
+  for (let k = 0; k < 4; k++) {
+    if (app.draggingSlot === k) continue;
+    const el = kd.children[k];
+    const pid = activePage ? activePage.params[k] : 127;
+    const def = pid === 127 ? null : (isTrackPage ? trackMeta?.params[pid] : m?.params[pid]);
+    if (pid === 127 || !def) {
+      el.className = "blade empty";
+      el._nameEl.textContent = "—";
+      el._valEl.textContent = "";
+      el._fillEl.style.left = "0%";
+      el._fillEl.style.width = "0%";
+      el._curEl.style.left = "0%";
+      el._handler = null;
+      continue;
+    }
+    el.className = "blade";
+    el._nameEl.textContent = def.name;
+    let val = isTrackPage ? tr.mix[pid] : tr.params[pid];
+    const fmt = (v) => (def.choices && def.choices.length ? (def.choices[v - def.min] ?? v) : v);
+    const drawPos = (v) => {
+      const span = Math.max(1, def.max - def.min);
+      const pos = Math.max(0, Math.min(1, (v - def.min) / span));
+      const zero = def.min < 0 ? (0 - def.min) / span : 0;
+      const lo = Math.min(pos, zero), hi = Math.max(pos, zero);
+      el._fillEl.style.left = (lo * 100) + "%";
+      el._fillEl.style.width = ((hi - lo) * 100) + "%";
+      el._curEl.style.left = `calc(${pos * 100}% - 1px)`;
+    };
+    el._valEl.textContent = fmt(val);
+    drawPos(val);
+    el._handler = (clientX) => {
+      const rect = el._trkEl.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const nv = Math.round(def.min + frac * (def.max - def.min));
+      if (nv === val) return;
+      val = nv;
+      el._valEl.textContent = fmt(nv);
+      drawPos(nv);
+      if (isTrackPage) { tr.mix[pid] = nv; sendRemote(17, [sel, pid, ...syxVal(nv)]); }
+      else { tr.params[pid] = nv; sendRemote(16, [sel, pid, ...syxVal(nv)]); }
+    };
+  }
+}
+
+function buildMetersIfNeeded() {
+  const sg = $("stemGrid");
+  if (sg.children.length === 7) return;
+  sg.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const el = document.createElement("div");
+    el.className = "strip" + (i === 6 ? " master" : "");
+    let segs = "";
+    for (let s = 0; s < SEGS; s++) segs += `<div class="led-seg"></div>`;
+    el.innerHTML = `
+      <span class="strip-bus">${i < 6 ? "DAW " + (i + 1) : "DAW 7/8"}</span>
+      <span class="strip-name"></span>
+      <div class="led-meter" id="lm${i}">${segs}</div>
+      <button class="mute-switch">${i < 6 ? "MUTE" : "MASTER"}</button>
+    `;
+    sg.appendChild(el);
+  }
+}
+
+function updateMeters(peaks) {
+  for (let ch = 0; ch < 7; ch++) {
+    const box = $("lm" + ch);
+    if (!box) continue;
+    const raw = ch < 6 ? peaks[ch] : Math.max(peaks[6], peaks[7]);
+    const lit = Math.min(SEGS, Math.round(raw * SEGS * 1.45));
+    const isMaster = ch === 6;
+    for (let s = 0; s < SEGS; s++) {
+      const seg = box.children[s];
+      if (s >= lit) { seg.style.background = "#131a24"; seg.style.boxShadow = "none"; continue; }
+      const col = isMaster ? (s > 13 ? "#f4f7fb" : "#6ce0f0") : (s > 13 ? "#ffb050" : s > 10 ? "#c0f07c" : "#8ec458");
+      seg.style.background = col;
+      seg.style.boxShadow = s === lit - 1 ? `0 0 6px ${col}` : "none";
+    }
+  }
+}
+
+function renderUI() {
+  const st = app.state;
+  if (!st) return;
+  $("playBtn").textContent = st.playing ? "STOP" : "PLAY";
+  $("playBtn").className = "btn-hud" + (st.playing ? " active" : "");
+  $("bpmVal").textContent = `${st.bpm} BPM`;
+  $("syncPill").textContent = st.ext ? "EXT SYNC" : "INT CLOCK";
+  $("syncPill").className = st.ext ? "tag online" : "tag";
+  $("osLabel").textContent = app.hello ? app.hello.osName : "DRELVA OS";
+
+  const masterIdx = app.hello ? app.hello.masterIdx : 6;
+  const sel = Math.min(masterIdx, st.selected);
+  const isMaster = sel === masterIdx;
+  const tr = st.tracks[sel];
+  const m = isMaster ? app.machines.get(127) : (tr ? machineById(tr.id) : null);
+  const trackMeta = app.machines.get(0);
+  const pages = isMaster ? (m ? m.pages : []) : [...(m ? m.pages : []), ...(trackMeta ? trackMeta.pages : [])];
+  const pg = Math.min(st.page, Math.max(0, pages.length - 1));
+  $("selTitle").textContent = isMaster ? "MASTER // FX & OUTPUT" : `TRACK 0${sel + 1} // ${m ? m.name : "EMPTY"}`;
+
+  const pt = $("pageTabs");
+  pt.innerHTML = "";
+  pages.forEach((p, idx) => {
+    const b = document.createElement("button");
+    b.className = "page-tab" + (idx === pg ? " active" : "");
+    b.textContent = p.name;
+    b.onclick = () => sendRemote(19, [sel, idx]);
+    pt.appendChild(b);
+  });
+
+  const isTrackPage = !isMaster && (!m || pg >= m.pages.length);
+  renderBlades(tr, m, trackMeta, sel, pages[pg], isTrackPage);
+
+  buildMetersIfNeeded();
+  const sg = $("stemGrid");
+  for (let i = 0; i < 6; i++) {
+    const strip = sg.children[i], t = st.tracks[i], tm = machineById(t.id);
+    strip.className = "strip" + (i === sel ? " sel" : "");
+    strip.querySelector(".strip-name").textContent = tm ? tm.shortName : "EMPTY";
+    strip.onclick = (e) => { if (e.target.tagName !== "BUTTON") sendRemote(19, [i, 0]); };
+    const mb = strip.querySelector("button");
+    mb.className = "mute-switch" + (t.mute ? " muted" : "");
+    mb.textContent = t.mute ? "MUTED" : "MUTE";
+    mb.onclick = () => sendRemote(20, [i, t.mute ? 0 : 1]);
+  }
+  const mStrip = sg.children[6];
+  mStrip.className = "strip master" + (isMaster ? " sel" : "");
+  mStrip.querySelector(".strip-name").textContent = "MAIN L/R";
+  mStrip.onclick = () => sendRemote(19, [masterIdx, 0]);
+  mStrip.querySelector("button").onclick = () => sendRemote(19, [masterIdx, 0]);
+}
+
+function handleRemoteFrame(frame) {
+  if (frame.length < 6 || frame[1] !== 0x7d || frame[2] !== 0x44 || frame[3] !== 0x56) return;
+  blinkLed("ledRx", "rx");
+  const cmd = frame[4];
+  const r = new Reader(frame.slice(5, -1));
+  if (cmd === 1) {
+    const proto = r.b(), os = r.b(), live = r.b(), nMach = r.b(), nPres = r.b(), masterIdx = r.b(), osName = r.text();
+    app.hello = { proto, os, live, nMach, nPres, masterIdx, osName };
+    app.machines.clear();
+    sendRemote(3, [0]);
+    for (let i = 1; i <= nMach; i++) sendRemote(3, [i]);
+    sendRemote(3, [127]);
+    sendRemote(2);
+    sendRemote(4, [1]);
+  } else if (cmd === 3) {
+    const which = r.b(), id = r.b(), name = r.text(), shortName = r.text(), nparams = r.b(), npages = r.b();
+    const pages = [];
+    for (let i = 0; i < npages; i++) pages.push({ name: r.text(), params: [r.b(), r.b(), r.b(), r.b()] });
+    app.machines.set(which, { which, id, name, shortName, nparams, pages, params: [] });
+    if (nparams > 0) sendRemote(6, [which, 0]);
+    renderUI();
+  } else if (cmd === 6) {
+    const which = r.b(), first = r.b(), count = r.b(), m = app.machines.get(which);
+    if (m) {
+      for (let i = 0; i < count; i++) {
+        const name = r.text(), min = r.val(), max = r.val(), def = r.val(), nc = r.b(), choices = [];
+        for (let c = 0; c < nc; c++) choices.push(r.text());
+        m.params[first + i] = { name, min, max, def, choices };
+      }
+      if (first + count < m.nparams) sendRemote(6, [which, first + count]);
+      renderUI();
+    }
+  } else if (cmd === 2) {
+    app.state = parseState(r.block());
+    renderUI();
+  }
+}
+
+function drawBoth(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const c = ((fb[i] & 0xff) << 8) | (fb[i] >> 8);
+    d[4 * i] = ((c >> 11) * 255) / 31;
+    d[4 * i + 1] = (((c >> 5) & 63) * 255) / 63;
+    d[4 * i + 2] = ((c & 31) * 255) / 31;
+    d[4 * i + 3] = 255;
+  }
+  vstCtx.putImageData(img, 0, 0);
+  mobCtx.putImageData(img, 0, 0);
+  if (mirrorCh) mirrorCh.postMessage({ type: "fb", fb });
+}
+
+for (let i = 0; i < 8; i++) {
+  const b = document.createElement("button");
+  b.className = "preset-slot";
+  b.textContent = `0${i + 1}`;
+  b.onclick = () => sendRemote(23, [0, i]);
+  $("presetBar").appendChild(b);
+}
+
+$("playBtn").onclick = () => app.state && sendRemote(21, [app.state.playing ? 0 : 1]);
+$("bpmDn").onclick = () => app.state && sendRemote(22, syxVal(Math.max(60, app.state.bpm - 1)));
+$("bpmUp").onclick = () => app.state && sendRemote(22, syxVal(Math.min(200, app.state.bpm + 1)));
+$("seqBtn").onclick = () => app.state && sendRemote(24, [Math.min(5, app.state.selected)]);
+
+$("startBtn").onclick = async () => {
+  $("startBtn").disabled = true;
+  $("conn").textContent = "BOOTING WASM CORE...";
+  try {
+    const wasm = await (await fetch("drelva-vave.wasm")).arrayBuffer();
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    await ac.audioWorklet.addModule("worklet.js");
+    worklet = new AudioWorkletNode(ac, "melodee", { numberOfInputs: 0, outputChannelCount: [2] });
+    worklet.connect(ac.destination);
+    worklet.port.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "ready") {
+        $("conn").textContent = "USB + BLE LINKED · LIVE AUDIO";
+        sendRemote(1);
+        if (!app.watchTimer) app.watchTimer = setInterval(() => sendRemote(4, [1]), 1500);
+        return;
+      }
+      if (m.type === "crash") { $("conn").textContent = "CORE CRASHED: " + m.message; return; }
+      if (m.fb) drawBoth(m.fb);
+      if (m.remote) handleRemoteFrame(m.remote);
+      if (m.peaks) updateMeters(m.peaks);
+    };
+    worklet.port.postMessage({ type: "load", wasm, master: 700, apps: true }, [wasm]);
+    await ac.resume();
+  } catch (err) {
+    $("conn").textContent = "LINK FAILED: " + (err && err.message ? err.message : String(err));
+    $("startBtn").disabled = false;
+  }
+};
+</script>
+</body>
+</html>

@@ -37,8 +37,8 @@ static const dv_param_t PARAMS[NPARAM] = {
 #undef S4
 };
 static const int8_t LAYOUT[3][4] = {
-    {RUMBLE, GROOVE, WEIGHT, GRIT}, {PUMP, PITCH, DECAY, TAIL}, {CLICK, SNAP, SEED, -1}};
-static const char *const PAGES[3] = {"RUMBLE", "KICK", "PUNCH"};
+    {PITCH, DECAY, RUMBLE, GROOVE}, {WEIGHT, GRIT, PUMP, TAIL}, {CLICK, SNAP, SEED, -1}};
+static const char *const PAGES[3] = {"KICK", "BODY", "PUNCH"};
 
 #define KICK_BASE_HZ 49.0f      /* about G1 at PITCH 0 */
 #define PITCH_CEILING_HZ 6000.0f
@@ -55,7 +55,7 @@ static struct {
 } k;
 /* voice state, audio only */
 static struct {
-    float kick_phase, rumble_phase, kick_env, pitch_env, tick_env, click_env, burst_env, duck;
+    float kick_phase, rumble_phase, kick_env, pitch_env, tick_env, click_env, burst_env, burst_target, duck;
     float last_noise, burst_cutoff_hz;
     dv_svf_t filter;
     dv_rng_t noise;
@@ -152,7 +152,7 @@ static void step(unsigned s, float step_len)
         v.click_env = accent ? 1.0f : 0.79f;
     }
     float level = (float)LEVEL(s & 15u) * (1.0f / 255.0f);
-    v.burst_env = level * k.rumble;
+    v.burst_target = level * k.rumble;
     v.burst_cutoff_hz = k.cutoff_hz * dv_exp2(level * k.cutoff_oct);
 }
 
@@ -164,7 +164,8 @@ static void render(float *out, unsigned n)
         /* kick: sine with a fast pitch drop and an exponential decay */
         v.pitch_env *= k.pitch_drop;
         v.tick_env *= k.tick_drop;
-        float hz = k.base_hz * dv_exp2(v.pitch_env * k.snap_oct + v.tick_env * k.tick_oct);
+        float hz = (v.pitch_env > 1e-4f || v.tick_env > 1e-4f)
+            ? k.base_hz * dv_exp2(v.pitch_env * k.snap_oct + v.tick_env * k.tick_oct) : k.base_hz;
         if (hz > PITCH_CEILING_HZ) hz = PITCH_CEILING_HZ;
         v.kick_phase += hz * inv_fs;
         if (v.kick_phase >= 1.0f) v.kick_phase -= 1.0f;
@@ -177,10 +178,11 @@ static void render(float *out, unsigned n)
         v.last_noise = noise;
         kick = dv_softclip(kick * 1.5f + click);   /* a little drive */
 
-        /* rumble: low sine burst through a moving low-pass, saturated and ducked */
+        /* rumble: low sine burst through a moving low-pass, smoothed onset, saturated and ducked */
         v.rumble_phase += k.base_hz * inv_fs;
         if (v.rumble_phase >= 1.0f) v.rumble_phase -= 1.0f;
-        v.burst_env *= k.burst_decay;
+        v.burst_env += (v.burst_target - v.burst_env) * 0.025f;
+        v.burst_target *= k.burst_decay;
         float r = dv_sin(v.rumble_phase) * v.burst_env;
         r += dv_rng_bipolar(&v.noise) * v.burst_env * (1.0f / 16.0f);   /* a touch of air */
         r = dv_svf_lp(&v.filter, r);
@@ -190,6 +192,11 @@ static void render(float *out, unsigned n)
 
         out[i] = dv_softclip(kick + r);
     }
+    v.filter.low = dv_ftz(v.filter.low);
+    v.filter.band = dv_ftz(v.filter.band);
+    v.kick_env = dv_ftz(v.kick_env);
+    v.burst_env = dv_ftz(v.burst_env);
+    v.burst_target = dv_ftz(v.burst_target);
 }
 
 /* the picture: a seismograph line across the screen, shaking with the rumble; the groove as sixteen

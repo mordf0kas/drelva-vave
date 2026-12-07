@@ -23,12 +23,18 @@ static const int8_t PROGRESSION[4] = {0, -4, -7, -2};          /* i, bVI, iv... 
 static const int8_t SHAPES[4][4] = {{0, 7, 12, 15}, {0, 7, 14, 15}, {0, 7, 12, 17}, {0, 7, 12, 19}};
 
 static int16_t values[NPARAM];
-static volatile uint8_t chord_at, next_now;
-static volatile int8_t root = 4;                 /* E */
+static volatile uint8_t chord_at, chord_off, next_now;
+static volatile int8_t root = 4, last_semis = 4; /* E */
 static volatile uint8_t held;                    /* KEYS: a key is down */
 static struct { float cutoff, move, air, detune, attack, release, level; } k;
 static struct { float ph[4][2], hz[4], env, lfo, lfo_inc; dv_svf2_t f; dv_rng_t noise; } v = {.noise = {0xA7A05u}};
 
+static void voice(int semis)                     /* the chord on semis (E2 for root 4) */
+{
+    last_semis = (int8_t)semis;
+    for (int i = 0; i < 4; i++)
+        v.hz[i] = 82.41f * dv_exp2((float)(semis + SHAPES[values[CHORD]][i] - 4) * (1.0f / 12.0f));
+}
 static void update(void)
 {
     k.cutoff = 120.0f * dv_exp2((float)values[DARK] * 0.04f);
@@ -39,15 +45,23 @@ static void update(void)
     k.release = dv_decay_ms(200.0f + (float)values[RELEASE] * 40.0f);
     float l = (float)values[LEVEL] * 0.01f;
     k.level = l * l;
+    voice(dv_keys_on(&DV_ATMOS) ? last_semis : root + PROGRESSION[chord_at]);
 }
-static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); }
-static void reset(void) { chord_at = 0; }
-static void action(void) { next_now = 1; }
-static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
-static void voice(int semis)                     /* the chord on semis (E2 for root 4) */
+static void init(void)
 {
-    for (int i = 0; i < 4; i++)
-        v.hz[i] = 82.41f * dv_exp2((float)(semis + SHAPES[values[CHORD]][i] - 4) * (1.0f / 12.0f));
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    chord_at = 0; chord_off = 0; next_now = 0;
+    update();
+    voice(root + PROGRESSION[0]);
+}
+static void reset(void) { chord_at = 0; chord_off = 0; next_now = 0; }
+static void action(void) { next_now = 1; }
+static void key(int note)
+{
+    if (note >= 0) {
+        root = (int8_t)((note + 5) % 12);
+        if (!dv_keys_on(&DV_ATMOS)) voice(root + PROGRESSION[chord_at]);
+    }
 }
 /* KEYS: the chord on the key's note over the root, held while the key is down */
 static void play(int semi, int on)
@@ -64,7 +78,9 @@ static void step(unsigned s16, float step_len)
     uint16_t every = (uint16_t)(bars[values[CHANGE]] * 16u);
     uint32_t song = dv_song_step();                 /* from the song position (dv_song_step), never counted here: always on the bar */
     /* SEQ: the next chord on the next bar (on the bar, like everything else) */
-    if ((next_now && song % 16u == 0u) || (every && song % every == 0u && song)) { next_now = 0; chord_at = (uint8_t)((chord_at + 1u) & 3u); }
+    if (next_now && song % 16u == 0u) { next_now = 0; chord_off = (uint8_t)((chord_off + 1u) & 3u); }
+    uint32_t base = every ? (song / every) : 0u;
+    chord_at = (uint8_t)((base + chord_off) & 3u);
     if (!dv_keys_on(&DV_ATMOS)) voice(root + PROGRESSION[chord_at]);
 }
 

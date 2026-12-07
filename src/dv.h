@@ -53,6 +53,9 @@ typedef struct {
     void (*play)(int semi, int on);
 } dv_machine_t;
 
+/* audio critical section provided by the platform (e.g. interrupts off around preset/machine swaps) */
+void dv_set_lock(void (*lock)(void), void (*unlock)(void));
+
 /* the OS this image runs (several are built in; the platform chooses at power-on, before dv_init) */
 unsigned dv_os_count(void);
 const char *dv_os_name(unsigned which);
@@ -95,18 +98,18 @@ enum { DV_SET_CLOCK_SOURCE,   /* 0 auto: follow MIDI clock when it comes; 1 inte
        DV_SET_KEY_LEDS,       /* 1: key lights on (platform) */
        DV_SET_COUNT };
 int dv_setting(unsigned which);
-void dv_system_save(void);
-int dv_clock_nudge(int delta);             /* the clock OFFSET moved by delta ms; returns it */                 /* writes the settings if they changed */
-void dv_set_load(int cpu_percent, unsigned late);
-void dv_set_load_peak(int cpu_percent);
+int dv_clock_nudge(int delta);             /* the clock OFFSET moved by delta ms; returns it */
+void dv_system_save(void);                 /* writes the settings if they changed */
+void dv_set_load(int cpu_percent, unsigned late);   /* the platform's audio load, shown on SYSTEM; -1: unknown */
+void dv_set_load_peak(int cpu_percent);             /* the worst block of the last seconds, for SYSTEM */
 /* the platform's clock, to measure each track's render and the master (SYSTEM shows them); optional */
 void dv_set_ticker(uint32_t (*now)(void), uint32_t ticks_per_second);
-int dv_part_load(unsigned part);           /* percent of the audio budget: 0..5 the tracks, 6 the master; -1 unknown */   /* the worst block of the last seconds, for SYSTEM */
+int dv_part_load(unsigned part);           /* percent of the audio budget: 0..5 the tracks, 6 the master; -1 unknown */
 void dv_set_battery(int bars, int powered);  /* the header's battery: 0..3 bars, -1 unknown (none drawn); powered: USB */
 void dv_set_clock_input(const char *name); /* where the followed clock comes from: "USB", "TRS", "BT" */
 int dv_clock_ext_tenths(void);             /* the followed tempo in tenths of a BPM; 0: not following */
-float dv_clock_jitter_ms(void);
-unsigned dv_clock_gaps(void);              /* clock ticks that seem lost on the way, since power-on */            /* how unevenly its ticks arrive, on average */
+float dv_clock_jitter_ms(void);            /* how unevenly its ticks arrive, on average */
+unsigned dv_clock_gaps(void);              /* clock ticks that seem lost on the way, since power-on */
 /* the modulation matrix (dv_mod.c): call from the main loop often (it acts at most every 5 ms) */
 void dv_mod_tick(void);
 int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value);   /* a modulated knob's own value */
@@ -114,7 +117,7 @@ int16_t *dv_mod_value(const dv_machine_t *m, int param, int16_t *value);   /* a 
 int16_t *dv_track_filter(unsigned track, unsigned which, const dv_param_t **d);
 int16_t dv_mod_saved(const dv_machine_t *m, int param);                     /* what a preset keeps */
 void dv_mod_forget(void);                                                   /* the values in place are the bases */
-void dv_set_bluetooth(const char *status, int connected);   /* the radio's state for SYSTEM; 0: the setting alone */   /* the platform's audio load, shown on SYSTEM; -1: unknown */
+void dv_set_bluetooth(const char *status, int connected);   /* the radio's state for SYSTEM; 0: the setting alone */
 
 /* for the machines and the master section */
 int dv_is_playing(void);
@@ -164,5 +167,5 @@ unsigned dv_store_read(unsigned slot, uint8_t *data, unsigned size);
 int dv_store_write(unsigned slot, const uint8_t *data, unsigned size);
 
 extern const dv_machine_t DV_ATMOS, DV_BLEEPS, DV_BREAKS, DV_ELASTICO, DV_FX, DV_HOOVER, DV_KEYS, DV_REESE, DV_LIGA, DV_MASTER, DV_MINI_ATLANTIS, DV_PERC_BOX, DV_PHRASE_BOX, DV_PRISMA, DV_PULSAR, DV_SISMO_BOX, DV_STAB_BOX,
-    DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA, DV_UMBRA;
+    DV_SWARM_ENGINE, DV_SYSTEM, DV_TEXTURA, DV_TFAM, DV_UMBRA;
 #endif

@@ -47,9 +47,10 @@ int dv_store_write(unsigned slot, const uint8_t *data, unsigned size)
 EXPORT(web_store) uint8_t *web_store(void) { return store; }
 /* the Drelva app's SysEx (tools/remote_test.mjs): write a frame's body (between F0 and F7) into web_remote_buf,
    pass it with web_remote_in; the device's answer is web_remote_out bytes at web_remote_frame */
-static uint8_t remote_buf[1024];
+static uint8_t remote_buf[1600];
 EXPORT(web_remote_buf) uint8_t *web_remote_buf(void) { return remote_buf; }
-EXPORT(web_remote_in) void web_remote_in(uint32_t n) { dv_remote_in(remote_buf, n < sizeof remote_buf ? n : sizeof remote_buf); }
+EXPORT(web_remote_buf_size) uint32_t web_remote_buf_size(void) { return sizeof remote_buf; }
+EXPORT(web_remote_in) void web_remote_in(uint32_t n) { dv_remote_in(remote_buf, n <= sizeof remote_buf ? n : sizeof remote_buf); }
 EXPORT(web_remote_out) uint32_t web_remote_out(void) { const uint8_t *f; return dv_remote_out(&f); }
 EXPORT(web_remote_frame) const uint8_t *web_remote_frame(void) { const uint8_t *f; dv_remote_out(&f); return f; }
 EXPORT(web_remote_sent) void web_remote_sent(void) { dv_remote_sent(); }

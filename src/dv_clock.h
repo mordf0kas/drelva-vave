@@ -18,5 +18,7 @@ void dv_clock_skip(uint32_t samples);          /* audio lost to an overrun: time
 uint32_t dv_clock_now(void);                   /* samples rendered so far */
 float dv_clock_step_len(void);                 /* samples per 1/16, this block */
 int dv_clock_ext_bpm(void);                    /* the followed tempo, rounded; 0: not following */
+float dv_clock_ext_pulse(void);                /* 0..1 beat flash on incoming external MIDI clock */
+unsigned dv_clock_out(uint8_t *msgs, unsigned max_msgs);   /* MIDI clock/transport bytes due this block */
 
 #endif

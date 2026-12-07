@@ -24,21 +24,20 @@ enum { D_TIME, D_FEEDBACK, D_TONE, D_RETURN, R_SIZE, R_DAMP, R_RETURN, O_FILTER,
        LFO1 /* SHAPE, RATE, DEPTH, TARGET for LFO 1..4 (dv_mod.c) */, LFO_EVOLVE = LFO1 + 16, LFO_SEED,
        NPARAM };
 static const char *const TIMES[6] = {"1/16", "1/8", "3/16", "1/4", "3/8", "1/2"};
-static const char *const MOD_TYPES[3] = {"CHORUS", "FLANGER", "PHASER"};
+static const char *const MOD_TYPES[3] = {"CHORUS", "FLANGE", "PHASER"};
 static const char *const NOTES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const SHAPES[DV_MOD_SHAPES] = {"SINE", "TRI", "SAW", "SQUARE", "S&H", "DRUNK"};
 static const char *const RATES[DV_MOD_RATES] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BAR", "4 BAR", "8 BAR", "16 BAR", "32 BAR"};
 #define TARGETS_MAX 320
-static const char *target_names[4][TARGETS_MAX + 1];    /* every entry: the LFO's current label (dv_mod.c) */
 #define LFO_PARAMS(N) {"SHAPE", 0, DV_MOD_SHAPES - 1, 0, SHAPES}, {"RATE", 0, DV_MOD_RATES - 1, 4, RATES}, \
-                      {"DEPTH", 0, 100, 40, 0}, {"TARGET", 0, 0, 0, target_names[N]}
+                      {"DEPTH", 0, 100, 40, 0}, {"TARGET", 0, 0, 0, 0}
 static dv_param_t PARAMS[NPARAM] = {   /* (TARGET's range follows the tracks: dv_fx_mod_target_max) */
     {"TIME", 0, 5, 2, TIMES},  {"FEEDBK", 0, 100, 48, 0}, {"TONE", 0, 100, 45, 0}, {"RETURN", 0, 100, 70, 0},
     {"SIZE", 0, 100, 68, 0},   {"DAMP", 0, 100, 50, 0},   {"RETURN", 0, 100, 60, 0},
     {"FILTER", -100, 100, 0, 0}, {"DRIVE", 0, 100, 0, 0}, {"PUMP", 0, 100, 35, 0},
     {"TYPE", 0, 2, 0, MOD_TYPES}, {"RATE", 0, 100, 30, 0}, {"DEPTH", 0, 100, 50, 0}, {"RETURN", 0, 100, 70, 0},
     {"NOTE", 0, 11, 9, NOTES},  {"DECAY", 0, 100, 55, 0}, {"BRIGHT", 0, 100, 40, 0}, {"MIX", 0, 100, 0, 0},
-    {"AMOUNT", 0, 100, 40, 0},  {"RELEASE", 0, 100, 35, 0}, {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},
+    {"AMOUNT", 0, 100, 40, 0},  {"REL", 0, 100, 35, 0},    {"CHAOS", 0, 100, 0, 0}, {"MIX", 0, 100, 0, 0},
     LFO_PARAMS(0), LFO_PARAMS(1), LFO_PARAMS(2), LFO_PARAMS(3),
     {"EVOLVE", 0, 100, 0, 0}, {"SEED", 0, 127, 1, 0},
 };
@@ -60,10 +59,6 @@ void dv_fx_mod_target_max(unsigned lfo, int max)
 {
     PARAMS[LFO1 + lfo * 4u + 3u].max = (int16_t)(max > TARGETS_MAX ? TARGETS_MAX : max);
 }
-void dv_fx_mod_target_label(unsigned lfo, const char *label)
-{
-    for (unsigned i = 0; i <= TARGETS_MAX; i++) target_names[lfo][i] = label;
-}
 
 /* The delay, reverb and modulation lines (about 196 KB) do not fit in the device's static RAM,
    so the platform hands over one block with dv_fx_attach() before audio starts. Until then the
@@ -81,6 +76,8 @@ static const uint16_t COMB_LEN[NCOMB] = {1116, 1188, 1277, 1356}, AP_LEN[2] = {5
 static float (*comb_buf)[NCOMB][COMB_MAX], (*ap_buf)[2][AP_MAX];
 static float comb_lp[2][NCOMB];
 static uint16_t comb_at[2][NCOMB], ap_at[2][2];
+static dv_dcblock_t rv_dc[2];
+static float delay_now;
 
 /* MOD: chorus and flanger read a swept tap of this line; the phaser is four all-passes */
 #define MOD_LEN 2048u
@@ -99,14 +96,15 @@ static float glue_env, glue_chaos = 0.5f, glue_release;
 static unsigned glue_tick;
 static float glue_gr_db;                       /* for the picture */
 
-static dv_svf_t out_filter[2];
-static dv_svf_t sweep_filter[2];                 /* ENV held (dv_fx_sweep): a high-pass after the FILTER */
+static dv_svf2_t out_filter[2];
+static dv_svf2_t sweep_filter[2];                /* ENV held (dv_fx_sweep): a high-pass after the FILTER */
 static float sweep;
 void dv_fx_sweep(float amount) { sweep = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
 static struct {
     float fb, tone, d_return, room, damp, r_return, drive, makeup, f_hz; int f_mode;
     float m_rate, m_depth, m_mix, c_mix, g_amount, g_chaos, g_mix, g_release_ms, g_attack, g_thr, g_slope, g_makeup;
-} k;
+} k, prev_k;
+static uint8_t smooth_init;
 
 static void update(void)
 {
@@ -133,17 +131,19 @@ static void update(void)
     float base = 130.81f * dv_exp2((float)values[C_NOTE] * (1.0f / 12.0f));
     float damping = 0.06f * dv_exp2((float)values[C_DECAY] * -0.055f);
     float bright = 0.15f + (float)values[C_BRIGHT] * 0.0075f, weight = 1.0f, sum = 0.0f;
+    float w[NMODE];
     for (unsigned i = 0; i < NMODE; i++) {
         float hz = base * MODE_RATIO[i], q = damping * (1.0f + 0.6f * (float)i);
         if (hz > (float)DV_FS * 0.11f) weight = 0.0f;           /* keep the resonator stable */
         dv_svf_set(&modes[0][i], hz, q);
         dv_svf_set(&modes[1][i], hz * 1.004f, q);               /* a little apart: width */
         mode_in[i] = dv_exp2(0.75f * dv_log2(q));             /* the band-pass peaks at 1 / q: a long ring still speaks */
-        mode_out[i] = weight;
+        w[i] = weight;
         sum += weight;
         weight *= bright;
     }
-    for (unsigned i = 0; i < NMODE; i++) mode_out[i] /= sum;
+    if (sum > 0.0f)
+        for (unsigned i = 0; i < NMODE; i++) mode_out[i] = w[i] / sum;
     k.c_mix = (float)values[C_MIX] * 0.01f;
 
     /* GLUE: one amount sets threshold, ratio and make-up together (Axiom's chaos compressor) */
@@ -159,9 +159,12 @@ static void update(void)
 
 static void init(void)
 {
-    for (unsigned l = 0; l < 4u; l++) dv_fx_mod_target_label(l, "OFF");
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    smooth_init = 0;
+    delay_now = 0.0f;
+    rv_dc[0].x1 = rv_dc[0].y1 = rv_dc[1].x1 = rv_dc[1].y1 = 0.0f;
     update();
+    prev_k = k;
 }
 
 /* (the device keeps these lines in its resource arena: platform/tools/build.py checks they fit; update its
@@ -199,25 +202,26 @@ static float reverb_channel(unsigned c, float in)
     for (unsigned i = 0; i < NCOMB; i++) {
         unsigned len = COMB_LEN[i] + c * STEREO_SPREAD;
         float y = comb_buf[c][i][comb_at[c][i]];
-        comb_lp[c][i] += (y - comb_lp[c][i]) * (1.0f - k.damp);
-        comb_buf[c][i][comb_at[c][i]] = in + comb_lp[c][i] * k.room;
+        comb_lp[c][i] = dv_ftz(comb_lp[c][i] + (y - comb_lp[c][i]) * (1.0f - k.damp));
+        comb_buf[c][i][comb_at[c][i]] = dv_ftz(in + comb_lp[c][i] * k.room);
         if (++comb_at[c][i] >= len) comb_at[c][i] = 0;
         out += y;
     }
     for (unsigned i = 0; i < 2; i++) {
         unsigned len = AP_LEN[i] + c * STEREO_SPREAD;
         float b = ap_buf[c][i][ap_at[c][i]];
-        ap_buf[c][i][ap_at[c][i]] = out + b * 0.5f;
+        float w = out + b * 0.5f;
+        ap_buf[c][i][ap_at[c][i]] = dv_ftz(w);
         if (++ap_at[c][i] >= len) ap_at[c][i] = 0;
-        out = b - out * 0.5f;
+        out = b - w * 0.5f;
     }
-    return out;
+    return dv_dcblock(&rv_dc[c], out);
 }
 
 /* a tap `delay` samples back on one side of the modulation line, linearly interpolated */
 static float mod_tap(unsigned c, float delay)
 {
-    float at = (float)(mod_pos + MOD_LEN) - delay;
+    float at = (float)((mod_pos & (MOD_LEN - 1u)) + MOD_LEN) - delay;
     uint32_t i = (uint32_t)at;
     float frac = at - (float)i;
     float a = mod_line[c][i & (MOD_LEN - 1u)], b = mod_line[c][(i + 1u) & (MOD_LEN - 1u)];
@@ -283,7 +287,7 @@ static float glue_gain(float l, float r)
     }
     float det = 0.5f * (l < 0.0f ? -l : l) + 0.5f * (r < 0.0f ? -r : r);
     float coef = det > glue_env ? k.g_attack : glue_release;
-    glue_env = det + coef * (glue_env - det);
+    glue_env = dv_ftz(det + coef * (glue_env - det));
 
     float over = 6.0206f * dv_log2(glue_env) - k.g_thr, gr;           /* dB above the threshold */
     const float knee = 6.0f;
@@ -303,15 +307,19 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
     if (delay > DELAY_LEN - 64u) delay = DELAY_LEN - 64u;
     if (delay < 32u) delay = 32u;
     if (!delay_line) return;
+    if (!smooth_init) { prev_k = k; smooth_init = 1; }
+    if (delay_now <= 0.0f) delay_now = (float)delay;
     if (k.f_mode) {
-        dv_svf_set(&out_filter[0], k.f_hz, 1.1f);
+        dv_svf2_set(&out_filter[0], k.f_hz, 9.2f);
         out_filter[1].f = out_filter[0].f;
         out_filter[1].q = out_filter[0].q;
+    } else {
+        out_filter[0].low = out_filter[0].band = out_filter[1].low = out_filter[1].band = 0.0f;
     }
     /* the sweep: 20 Hz (nothing heard) up to about 3 kHz, a little resonant so the rise is heard */
     int sweep_on = sweep > 0.0005f;
     if (sweep_on) {
-        dv_svf_set(&sweep_filter[0], 20.0f * dv_exp2(sweep * 7.3f), 0.7f);
+        dv_svf2_set(&sweep_filter[0], 20.0f * dv_exp2(sweep * 7.3f), 54.0f);
         sweep_filter[1].f = sweep_filter[0].f;
         sweep_filter[1].q = sweep_filter[0].q;
     } else {
@@ -322,32 +330,47 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
     for (unsigned i = 0; i < DV_BLOCK; i++)
         if (to_mod[i] != 0.0f) { mod_tail = 2u * MOD_LEN; break; }
     if (mod_tail) mod_tail = mod_tail > DV_BLOCK ? mod_tail - DV_BLOCK : 0u;
-    int mod_on = values[M_MIX] > 0 && mod_tail && mod_line, corpus_on = values[C_MIX] > 0, glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
+    int mod_on = (values[M_MIX] > 0 || prev_k.m_mix > 0.0f) && mod_tail && mod_line;
+    int corpus_on = values[C_MIX] > 0 || prev_k.c_mix > 0.0f;
+    int glue_on = values[G_MIX] > 0 && values[G_AMOUNT] > 0;
     if (!glue_on) glue_gr_db = 0.0f;
+    const float inv_b = 1.0f / (float)DV_BLOCK;
+    float d_ret = prev_k.d_return, d_step = (k.d_return - d_ret) * inv_b;
+    float r_ret = prev_k.r_return, r_step = (k.r_return - r_ret) * inv_b;
+    float m_mix = prev_k.m_mix, m_step = (k.m_mix - m_mix) * inv_b;
+    float c_mix = prev_k.c_mix, c_step = (k.c_mix - c_mix) * inv_b;
+    float drv = prev_k.drive, drv_step = (k.drive - drv) * inv_b;
+    float mkp = prev_k.makeup, mkp_step = (k.makeup - mkp) * inv_b;
+    prev_k = k;
     for (unsigned i = 0; i < DV_BLOCK; i++) {
-        /* delay: the repeats lose highs (TONE) and a little low end each time round */
-        float echo = (float)delay_line[(delay_pos - delay) & (DELAY_LEN - 1u)] * (1.0f / 16384.0f);
-        delay_lp += (echo - delay_lp) * k.tone;
-        delay_hp += (delay_lp - delay_hp) * 0.017f;                  /* about 120 Hz */
+        d_ret += d_step; r_ret += r_step; m_mix += m_step; c_mix += c_step; drv += drv_step; mkp += mkp_step;
+        /* delay: smoothed read pointer + damped feedback */
+        delay_now += ((float)delay - delay_now) * 0.003f;
+        uint32_t di = (uint32_t)delay_now;
+        float df = delay_now - (float)di;
+        float e0 = (float)delay_line[(delay_pos - di) & (DELAY_LEN - 1u)];
+        float e1 = (float)delay_line[(delay_pos - di - 1u) & (DELAY_LEN - 1u)];
+        float echo = (e0 + (e1 - e0) * df) * (1.0f / 16384.0f);
+        delay_lp = dv_ftz(delay_lp + (echo - delay_lp) * k.tone);
+        delay_hp = dv_ftz(delay_hp + (delay_lp - delay_hp) * 0.017f);   /* about 120 Hz */
         float back = dv_softclip(to_delay[i] + (delay_lp - delay_hp) * k.fb);
         delay_line[delay_pos & (DELAY_LEN - 1u)] = (int16_t)(back * 16383.0f);
         delay_pos++;
 
         float wet_in = (to_reverb[i] + echo * 0.15f) * 0.06f;
-        float l = left[i] + echo * k.d_return + reverb_channel(0, wet_in) * k.r_return;
-        float r = right[i] + echo * k.d_return + reverb_channel(1, wet_in) * k.r_return;
+        float l = left[i] + echo * d_ret + reverb_channel(0, wet_in) * r_ret;
+        float r = right[i] + echo * d_ret + reverb_channel(1, wet_in) * r_ret;
 
         if (mod_on) {                            /* MOD is a send: only what the tracks' MOD knobs send */
             float ml = to_mod[i], mr = to_mod[i];
             modulate(&ml, &mr);
-            l += ml * k.m_mix;
-            r += mr * k.m_mix;
+            l += ml * m_mix;
+            r += mr * m_mix;
         }
         if (corpus_on) {
-            float m = k.c_mix;
             float cl = corpus_channel(0, l), cr = corpus_channel(1, r);
-            l = l * (1.0f - 0.5f * m) + cl * 2.4f * m;
-            r = r * (1.0f - 0.5f * m) + cr * 2.4f * m;
+            l = l * (1.0f - 0.5f * c_mix) + cl * 2.4f * c_mix;
+            r = r * (1.0f - 0.5f * c_mix) + cr * 2.4f * c_mix;
         }
         if (glue_on) {
             float g = glue_gain(l, r);
@@ -356,17 +379,18 @@ void dv_fx_process(const float *to_delay, const float *to_reverb, const float *t
         }
 
         if (k.f_mode) {
-            float ll = dv_svf_lp(&out_filter[0], l), rl = dv_svf_lp(&out_filter[1], r);
-            l = k.f_mode < 0 ? ll : l - ll - out_filter[0].q * out_filter[0].band;
-            r = k.f_mode < 0 ? rl : r - rl - out_filter[1].q * out_filter[1].band;
+            float hp_l = 0.0f, hp_r = 0.0f;
+            float ll = dv_svf2_step(&out_filter[0], l, &hp_l, 0);
+            float rl = dv_svf2_step(&out_filter[1], r, &hp_r, 0);
+            l = k.f_mode < 0 ? ll : hp_l;
+            r = k.f_mode < 0 ? rl : hp_r;
         }
         if (sweep_on) {
-            float sl = dv_svf_lp(&sweep_filter[0], l), sr = dv_svf_lp(&sweep_filter[1], r);
-            l = l - sl - sweep_filter[0].q * sweep_filter[0].band;
-            r = r - sr - sweep_filter[1].q * sweep_filter[1].band;
+            l = dv_svf2_hp(&sweep_filter[0], l);
+            r = dv_svf2_hp(&sweep_filter[1], r);
         }
-        left[i] = dv_softclip(l * k.drive) * k.makeup;
-        right[i] = dv_softclip(r * k.drive) * k.makeup;
+        left[i] = dv_softclip(l * drv) * mkp;
+        right[i] = dv_softclip(r * drv) * mkp;
     }
 }
 

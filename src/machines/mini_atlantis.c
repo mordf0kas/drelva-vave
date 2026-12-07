@@ -173,6 +173,7 @@ static void init(void)
     held = 0;
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     v.noise.s = 0x51ED270Bu;
+    v.pitch = (float)values[TUNE];
     transpose = 0;
     generate();
     update();
@@ -311,6 +312,9 @@ static void render(float *out, unsigned n)
 {
     float inv_fs = 1.0f / (float)DV_FS;
     if (!dv_is_playing() && !held) v.gate_left = 0.0f;
+    float inc = 65.406f * dv_exp2(v.pitch * (1.0f / 12.0f)) * inv_fs;
+    if (inc > 0.45f) inc = 0.45f;
+    float f = 0.1f;
     for (unsigned i = 0; i < n; i++) {
         int gate = v.gate_left > 0.0f;
         if (gate) v.gate_left -= 1.0f;
@@ -323,8 +327,10 @@ static void render(float *out, unsigned n)
         float target = v.note + (float)values[TUNE] + (float)values[FINE] * 0.01f
                      + lfo * (float)values[LFO_PITCH] * 0.02f;
         v.pitch += (target - v.pitch) * ((values[GLIDE_MODE] == 1 || v.glide) ? k.k_glide : 1.0f);
-        float inc = 65.406f * dv_exp2(v.pitch * (1.0f / 12.0f)) * inv_fs;
-        if (inc > 0.45f) inc = 0.45f;
+        if ((i & 7u) == 0u) {
+            inc = 65.406f * dv_exp2(v.pitch * (1.0f / 12.0f)) * inv_fs;
+            if (inc > 0.45f) inc = 0.45f;
+        }
 
         v.phase += inc;
         if (v.phase >= 1.0f) { v.phase -= 1.0f; v.wraps++; }
@@ -335,7 +341,7 @@ static void render(float *out, unsigned n)
         float pulse = (saw - dv_saw_blep(p2, inc)) * 0.5f;
         float sub = values[SUB_MODE] == 0 ? ((v.wraps & 1u) ? 1.0f : -1.0f)
                   : values[SUB_MODE] == 1 ? ((v.wraps & 2u) ? 1.0f : -1.0f)
-                  : ((v.wraps & 3u) == 0u ? 1.0f : -1.0f);
+                  : (((v.wraps & 3u) == 0u ? 1.5f : -0.5f) * 0.667f);   /* DC-balanced 25% sub pulse */
         float mix = dv_softclip(saw * k.level[0] + pulse * k.level[1] + sub * k.level[2]
                               + dv_rng_bipolar(&v.noise) * k.level[3]);
 
@@ -361,19 +367,22 @@ static void render(float *out, unsigned n)
             break;
         }
 
-        /* cutoff in octaves above 20 Hz: knob, envelope, key track, LFO */
-        float env_amount = (float)values[ENV_AMT];
-        if (v.accent) env_amount += env_amount * 0.5f + 8.0f;
-        float octaves = (float)values[CUTOFF] * (96.0f / 1536.0f) + v.env * env_amount * (144.0f / 1536.0f)
-                      + v.pitch * (1.0f / 12.0f) * (float)values[KEY_TRACK] * 0.5f
-                      + lfo * (float)values[LFO_CUTOFF] * (46.0f / 1536.0f);
-        float hz = 20.0f * dv_exp2(dv_clampf(octaves, 0.0f, 9.3f));       /* up to about 12.6 kHz */
-        float f = 3.14159265f * hz * inv_fs;                              /* run twice per sample */
-        for (int pass = 0; pass < 2; pass++) {
-            v.low += f * v.band;
-            v.band += f * (mix - v.low - k.damping * v.band);
+        /* cutoff in octaves above 20 Hz: updated at 8-sample control rate */
+        if ((i & 7u) == 0u) {
+            float env_amount = (float)values[ENV_AMT];
+            if (v.accent) env_amount += env_amount * 0.5f + 8.0f;
+            float octaves = (float)values[CUTOFF] * (96.0f / 1536.0f) + v.env * env_amount * (144.0f / 1536.0f)
+                          + v.pitch * (1.0f / 12.0f) * (float)values[KEY_TRACK] * 0.5f
+                          + lfo * (float)values[LFO_CUTOFF] * (46.0f / 1536.0f);
+            float hz = 20.0f * dv_exp2(dv_clampf(octaves, 0.0f, 9.3f));   /* up to about 12.6 kHz */
+            f = dv_clampf(3.14159265f * hz * inv_fs, 0.0005f, 0.85f);
         }
-        v.band = dv_clampf(v.band, -4.0f, 4.0f);
+        for (int pass = 0; pass < 2; pass++) {
+            v.low = dv_clampf(v.low + f * v.band, -3.5f, 3.5f);
+            v.band = dv_clampf(v.band + f * (mix - v.low - k.damping * v.band), -3.5f, 3.5f);
+        }
+        v.low = dv_ftz(v.low);
+        v.band = dv_ftz(v.band);
 
         /* VCA: envelope or declicked gate; accent adds 25 % */
         v.gate_slew += ((gate ? 1.0f : 0.0f) - v.gate_slew) * 0.051f;     /* about 2 ms */

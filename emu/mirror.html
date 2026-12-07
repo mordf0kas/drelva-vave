@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Drelva Vave Mobile Full-Screen Mirror: scales the 240x240 display cleanly across
+     the entire phone viewport with zero clutter (pure 1:1 reflection). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>DRELVA // PURE MIRROR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet">
+<style>
+  :root { --void: #040608; --line: #1b2533; --lime: #c0f07c; --dim: #8c9aad; }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--void); color: #f4f7fb;
+    font-family: "Michroma", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .stage {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px;
+  }
+  .screen-wrap {
+    width: min(94vw, 90vh, 720px);
+    height: min(94vw, 90vh, 720px);
+    background: #000;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 0 60px rgba(192,240,124,.09);
+    position: relative;
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%; height: 100%; display: block;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+  }
+  .hud-pill {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(9,12,17,.88); border: 1px solid var(--line);
+    font-size: 10px; letter-spacing: .1em; color: var(--dim);
+    backdrop-filter: blur(8px); transition: opacity .3s;
+  }
+  .hud-pill.quiet { opacity: .28; }
+  .hud-pill.quiet:hover { opacity: 1; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+  button {
+    background: var(--lime); color: #040608; border: 0; border-radius: 999px;
+    padding: 6px 14px; font-family: inherit; font-size: 10px; letter-spacing: .08em; cursor: pointer;
+  }
+  a { color: var(--dim); text-decoration: none; font-size: 9px; }
+  a:hover { color: var(--lime); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="screen-wrap">
+    <canvas id="lcd" width="240" height="240"></canvas>
+  </div>
+</div>
+<div class="hud-pill" id="hud">
+  <span class="dot"></span>
+  <span id="status">BLE · PURE MIRROR</span>
+  <button id="go">POWER ON</button>
+  <a href="apps.html">BRIDGE</a>
+</div>
+<script>
+const canvas = document.getElementById("lcd"), ctx = canvas.getContext("2d");
+const img = ctx.createImageData(240, 240);
+const goBtn = document.getElementById("go"), hud = document.getElementById("hud"), st = document.getElementById("status");
+
+function draw(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const c = ((fb[i] & 0xff) << 8) | (fb[i] >> 8);
+    d[4 * i] = ((c >> 11) * 255) / 31;
+    d[4 * i + 1] = (((c >> 5) & 63) * 255) / 63;
+    d[4 * i + 2] = ((c & 31) * 255) / 31;
+    d[4 * i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+let playing = false, localNode = null;
+const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("drelva-mirror") : null;
+if (bc) {
+  bc.onmessage = (e) => {
+    if (e.data && e.data.fb) {
+      draw(e.data.fb);
+      goBtn.hidden = true;
+      st.textContent = "SYNCED · BROADCAST";
+      hud.classList.add("quiet");
+    }
+  };
+}
+
+canvas.onclick = () => {
+  if (!localNode) return;
+  playing = !playing;
+  localNode.port.postMessage({ type: "remote", body: new Uint8Array([0x7d, 0x44, 0x56, 21, playing ? 1 : 0]) });
+  st.textContent = playing ? "PLAYING · TAP TO STOP" : "STOPPED · TAP TO PLAY";
+};
+
+goBtn.onclick = async () => {
+  goBtn.disabled = true;
+  try {
+    const wasm = await (await fetch("drelva-vave.wasm")).arrayBuffer();
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    await ac.audioWorklet.addModule("worklet.js");
+    localNode = new AudioWorkletNode(ac, "melodee", { numberOfInputs: 0, outputChannelCount: [2] });
+    localNode.connect(ac.destination);
+    localNode.port.onmessage = (e) => {
+      if (e.data.type === "ready") {
+        localNode.port.postMessage({ type: "remote", body: new Uint8Array([0x7d, 0x44, 0x56, 21, 1]) });
+        playing = true;
+      }
+      if (e.data.fb) draw(e.data.fb);
+    };
+    localNode.port.postMessage({ type: "load", wasm, master: 700, apps: true }, [wasm]);
+    await ac.resume();
+    goBtn.remove();
+    st.textContent = "STANDALONE DEMO · TAP SCREEN";
+    hud.classList.add("quiet");
+  } catch (err) {
+    st.textContent = "ERROR: " + (err && err.message ? err.message : String(err));
+    goBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

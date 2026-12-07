@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+- Added `TFAM` (`src/machines/tfam.c`), a percussive analog FM synthesizer inspired by the Moog DFAM / JLTZ aesthetic:
+  - Dual band-limited oscillators (Triangle, PolyBLEP Saw/Square, `T+S` split) with VCO1 -> VCO2 FM + noise feeding a 2x-oversampled nonlinear ZDF ladder filter (`LP 24`, `HP 24` 12 dB resonant high-pass, `BP 12`) with soft attack envelopes and DC blocker.
+  - 8-step polymetric sequencer (`STEPS 1..8`, `STYLE`: `HYPNO`/`SUB`/`CLANG`/`ACID`, `SEED`, `SWING`, velocity-to-filter/VCA modulation) with preset-persisted pattern arrays and chromatic `KEYS` playback.
+
+- Core DSP, ISR concurrency, clock sync, Master FX, and machine stability overhaul across Vave OS & Breaks OS:
+  - Added nested `audio_lock()`/`audio_unlock()` around preset unpack/init, machine load/switch, clock toggle, and Master updates, plus ISR barriers (`DV_BARRIER()`) and local `machine` pointer caching in `dv_core.c` and `drelva_audio.c`.
+  - Fixed external/internal clock `volatile` visibility, `ext_locked` clearing on internal switch, 200 ms `0xFA` fallback alignment, `dv_clock_skip()` `out_phase` advance, and `drelva_audio.c` early-tick wraparound.
+  - Replaced non-unity Schroeder allpass gain and eliminated DC drift across `dv_fx.c` Reverb, `liga.c`, `umbra.c`, `phrase_box.c`, `prisma.c`, `mini_atlantis.c`, and `dv_pulse_blep()`. Switched high-cutoff/resonant filters to clamped `dv_svf2_t` with denormal flushing (`dv_ftz`) and soft attack envelopes (removing clicks).
+  - Fixed `dv_mod.c` multi-LFO slot collisions, dynamic target labels (`dv_mod_target_name` + compact LCD display), bounds refreshing on preset load / machine change, and LFO release restoration.
+  - Reordered Page 1 of `bleeps.c` (`VOICE`: `TONE`, `DECAY`, `PENV`, `ECHO`), `swarm_engine.c` (`SOUND`), and `sismo_box.c` (`KICK`), enlarged `bleeps.c` echo buffer to fit 1/4-note delays at 134 BPM, fixed Breaks OS live pattern-generator knobs (`breaks.c`, `reese.c`, `hoover.c`, `keys.c`), made `fx.c` decay to silence when stopped, and fixed FM-1 keyboard root mapping on Breaks OS melodic engines.
+  - Fixed LCD meter overwrite (`y=31`), message-width truncation, HUD keyboard/REC/SEQ badge visibility, hidden unwired `BITS`/`BRIGHT` settings, `RM_ACTION` BLE reply, and web emulator (`emu/index.html`, `emu/apps.html`, `emu/mirror.html`, `emu/dv_web.c`, `emu/worklet.js`) drag/routing/realtime-MIDI bugs.
+
+- Slimmed `UMBRA` SRAM & CPU load (`src/machines/umbra.c`), deepened `LIGA` & `PHRASE BOX`, and improved mirror scaling:
+  - `UMBRA`: removed ~9 KB redundant internal comb/diffuser buffers in favor of a 512-sample (1 KB) bitmasked metallic waveguide resonator + resonant SVF sweep, self-feedback 2-op FM, fast pitch punch, `SPACE` harmonic fifth bloom, and breathing `DRONE` sub-root (`-8 KB` static RAM and significantly lower CPU/draw load).
+  - `LIGA` (`src/machines/liga.c`): halved `ECHO_LEN` to `2048u` (bitmasked, `-4 KB` SRAM) while strengthening sub fundamental weight, modular pitch snap, and driven resonant SVF clarity.
+  - `PHRASE BOX` (`src/machines/phrase_box.c`): trimmed internal chamber lines (~3.1 KB saved) while adding dotted-8th regenerative dub echoes on `SONAR`, saturated warm filter sweeps on `CHORD`/`FOG`, resonant FM filter plucks on `PULSE`, and bolder `STEAM` tension contrast.
+  - Added integer-snapped `FilterQuality.none` crisp scaling (`emu/mirror.html` pixelated mode and `DRELVAAPP` `CRISP/SMOOTH` toggle).
+
+- External MIDI clock and hardware sync hardened (`src/dv_clock.c`, `platform/firmware/src/drelva_audio.c`,
+  `platform/firmware/src/midi_ble.c`):
+  - Suspected lost ticks are confirmed on the following tick instead of immediately advancing the tick
+    counter on a single long gap, eliminating permanent +1-tick forward drift caused by delayed ticks over
+    TRS, USB, or Bluetooth.
+  - `0xFA` Start now waits for the first `0xF8` tick (with a 200 ms safety fallback) so step 0 never
+    double-triggers across block boundaries, and `ext_align` is armed when the external clock times out.
+  - `drelva_half_edge()` now matches the FM-1 codec's actual `544` TIMER4 ticks/sample rate (`44117.6 Hz`)
+    and rounds overrun detection (`>= 3/4` half) so single-half overruns always report `dv_clock_skip()`.
+  - `ble_app_midi_in()` tracks the peer's 13-bit BLE MIDI timestamps against a minimum-latency envelope
+    to strip connection-interval sawtooth jitter.
+  - `DV_SET_CLOCK_SEND` (SYSTEM > CLOCK > SEND) now emits `0xFA`/`0xFC`/`0xF8` via `dv_clock_out()`.
+- Futuristic Monolith HUD UI and low-resolution LCD tuning (`src/dv_core.c`, `src/dv_system.c`,
+  `emu/index.html`, `emu/apps.html`, `emu/mirror.html`):
+  - Full-width centered widescreen stage (`232x127`), top neon blade header with live `EXT` beat pulse,
+    open horizontal track indices (`1..6`) with clean meter rails and amber mute strips (replacing the
+    side rail), single optical 16-step transport sweep, floating page/level strip, and four open
+    monolith parameter blades with vertical laser needles (keeping Michroma lettering and Drelva colors).
+  - Tuned glow radii, easing constants, and `LIGA` vector stability (`53 px` step ring, phase-locked
+    Lissajous lobes) for crisp, zero-shimmer rendering on the 240x240 13-20 FPS SPI LCD.
+  - Added `emu/apps.html` (Drelva-styled Desktop VST/Standalone bridge + Overbridge meter simulation
+    and BLE mobile mirror) and `emu/mirror.html` (edge-to-edge full-screen mobile mirror), plus 1:1
+    canvas rendering in `emu/index.html`.
+- Phrase Box rebuilt (`src/machines/phrase_box.c`, id 2) for dark hypnotic techno transitions
+  (STNDRD / Mulero / Parker / Tozzi): replaced cheesy laser zaps, rave sirens, trailer braams, and
+  digital bitcrush with pressurized bandpass `STEAM`, octave phase-locked `SHEPARD` riser, modular
+  `PULSE` pings, muted `RUMB` swell, resonant `TUBE` sweep, warm analog `THUD`, Dub Techno minor-add9
+  `CHORD` (`FOG`), tuned `PLATE`, submarine `SONAR`, smooth `SUB` drops, and dark reverb `SHIMMER`.
+- Liga rebuilt (`src/machines/liga.c`, id 21) for abstract hypnotic techno (STNDRD / Mulero / Parker /
+  Tozzi): self-feedback inharmonic FM (`ALLOY`) with gentle sine wavefolding (`FOLD`), singing SVF
+  (`RESO`, `ENV`), polymetric 5- and 7-step modulation lanes (`DRIFT`), a dark low-passed micro-echo
+  (`ECHO`, 8 KB buffer), dark tension intervals (`TENSION`), and a closed Lissajous + polymetric ring
+  visual. Keeps G3 home, `LENGTH 3..16`, `KEYS`, no drone, no harsh distortion.
+
 - Liga is now a sequence, not a ring (Diogo: synths that sequence, not long notes). Notes last 25 to
   800 ms, the haze between hits is gone and its knob became LENGTH (3 to 16 sixteenths, so the line can
   turn against the bar; places still come from the song position). SPREAD walks the line through G minor

@@ -144,6 +144,7 @@ static void init(void)
     for (int i = 0; i < NSTEP; i++) values[S_STEP + i] = FIRST_FIGURE[i];
     layer = 0;
     held = 0;
+    v.pitch = (float)values[TUNE];
     update();
     reset();
 }
@@ -230,9 +231,9 @@ static void render(float *out, unsigned n)
         int gate = v.gate_left > 0.0f;
         if (gate) v.gate_left -= 1.0f;
 
-        /* the spring */
-        v.speed -= k.omega * v.spring + k.friction * v.speed;
-        v.spring += k.omega * v.speed;
+        /* the spring (bounded against runaway resonance at DAMP 0) */
+        v.speed = dv_clampf(v.speed - (k.omega * v.spring + k.friction * v.speed), -2.5f, 2.5f);
+        v.spring = dv_clampf(v.spring + k.omega * v.speed, -2.5f, 2.5f);
         float bend = v.spring, reach = bend < 0.0f ? -bend : bend;
 
         /* pitch in semitones above C3: the note (always gliding a little) and the spring */
@@ -253,10 +254,11 @@ static void render(float *out, unsigned n)
             v.env = gate ? 0.7f + (v.env - 0.7f) * k.decay : v.env * k.decay;
         }
 
-        /* FM pair: the modulator, with a little feedback, bends the carrier's phase. The amount
-         * follows the envelope a little, the spring (FLEX) and the drift. */
+        /* FM pair: modulator capped cleanly below Nyquist */
+        float mod_inc = hz * k.ratio * inv_fs;
+        if (mod_inc > 0.45f) mod_inc = 0.45f;
         v.carrier += hz * inv_fs;
-        v.modulator += hz * k.ratio * inv_fs;
+        v.modulator += mod_inc;
         if (v.carrier >= 1.0f) v.carrier -= 1.0f;
         if (v.modulator >= 1.0f) v.modulator -= 1.0f;
         float mod = dv_sin(v.modulator + v.last_mod * 0.04f + 1.0f);

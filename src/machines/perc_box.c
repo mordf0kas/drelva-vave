@@ -44,12 +44,13 @@ static int16_t values[NPARAM];
 static uint8_t voice;                            /* the voice the keys edit: 0 hat, 1 clap, 2 perc */
 static volatile uint8_t step_now = 255;
 static struct {
-    float hat_closed, hat_open, hat_hp, clap_tail, clap_hz, perc_hz, perc_decay, fm, accent, level[3];
+    float hat_closed, hat_open, clap_tail, clap_hz, perc_hz, perc_decay, fm, accent, level[3];
 } k;
 static struct {
     uint32_t square[4];
-    float hat_env, hat_decay, hat_gain, hp_low, hp_band;
-    float clap_t, clap_env, clap_gain, perc_env, perc_mod, perc_drop, perc_gain, carrier, modulator;
+    float hat_env, hat_decay, hat_gain;
+    float clap_t, clap_env, clap_gain, perc_env, perc_target, perc_mod, perc_drop, perc_gain, carrier, modulator;
+    dv_svf2_t hat_hp;
     dv_svf_t clap_filter;
     dv_rng_t noise;
 } v;
@@ -62,20 +63,26 @@ static int hit_on(int hits, int rotate, unsigned s16)
 
 /* a voice's Euclidean pattern written into the steps whenever its HITS or ROTATE differ from what the
    steps were written from (GEN): turning them rewrites that voice, loading a preset does not */
+static int16_t seen_hits[3] = {-1, -1, -1}, seen_rots[3] = {-1, -1, -1};
 static void write_euclid(void)
 {
     static const uint8_t hits[3] = {H_HITS, C_HITS, P_HITS}, rots[3] = {H_ROT, C_ROT, P_ROT};
-    int gen = values[GEN], next = 0;
+    uint32_t h = (uint32_t)(values[H_HITS] * 17 + values[H_ROT]);
+    h = h * 131u + (uint32_t)(values[C_HITS] * 17 + values[C_ROT]) * 37u;
+    h = h * 73u + (uint32_t)(values[P_HITS] * 17 + values[P_ROT]);
+    int16_t next = (int16_t)(h & 0x7FFFu);
+    int gen_diff = values[GEN] != next;
     for (int r = 0; r < 3; r++) {
-        int code = (values[hits[r]] * 16 + values[rots[r]]) % 31;     /* 5 bits are plenty to tell a change */
-        next |= code << (5 * r);
-        if (gen >= 0 && ((gen >> (5 * r)) & 0x1F) == code) continue;
+        int changed = (seen_hits[r] >= 0) ? (values[hits[r]] != seen_hits[r] || values[rots[r]] != seen_rots[r]) : gen_diff;
+        seen_hits[r] = values[hits[r]];
+        seen_rots[r] = values[rots[r]];
+        if (!changed) continue;
         for (int i = 0; i < 16; i++) {
             int on = hit_on(values[hits[r]], values[rots[r]], (unsigned)i);
             values[S_STEP + i] = (int16_t)((values[S_STEP + i] & ~(1 << r)) | (on << r));
         }
     }
-    values[GEN] = (int16_t)next;
+    values[GEN] = next;
 }
 
 static void update(void)
@@ -83,7 +90,7 @@ static void update(void)
     write_euclid();
     k.hat_closed = dv_settle_ms(15.0f + (float)values[H_DECAY] * 1.2f);
     k.hat_open = dv_settle_ms((15.0f + (float)values[H_DECAY] * 1.2f) * (1.0f + (float)values[H_OPEN] * 0.09f));
-    k.hat_hp = dv_clampf(6.2831853f * 3000.0f * dv_exp2((float)values[H_TONE] * 0.0174f) / (float)DV_FS, 0.05f, 0.95f);
+    dv_svf2_set(&v.hat_hp, 3000.0f * dv_exp2((float)values[H_TONE] * 0.0174f), 25.0f);
     k.clap_tail = dv_settle_ms(60.0f + (float)values[C_DECAY] * 3.4f);
     k.clap_hz = 900.0f * dv_exp2((float)values[C_TONE] * 0.0142f);            /* 900 Hz .. 2.4 kHz */
     k.perc_hz = 150.0f * dv_exp2((float)values[P_PITCH] / 12.0f);
@@ -96,6 +103,7 @@ static void update(void)
 static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    for (int r = 0; r < 3; r++) seen_hits[r] = seen_rots[r] = -1;
     v.noise.s = 0xB5297A4Du;
     v.clap_t = 1.0e6f;
     update();
@@ -118,8 +126,7 @@ static void step(unsigned s16, float step_len)
         v.clap_gain = (s16 & 3u) == 0u ? strong : weak;
     }
     if (s & 4u) {
-        v.perc_env = v.perc_mod = v.perc_drop = 1.0f;
-        v.carrier = 0.0f;
+        v.perc_target = v.perc_mod = v.perc_drop = 1.0f;
         v.perc_gain = (s16 & 1u) ? weak : strong;
     }
 }
@@ -130,7 +137,8 @@ static void render(float *out, unsigned n)
     static const uint32_t SQUARE_INC[4] = {
         (uint32_t)(3155.0 * 4294967296.0 / DV_FS), (uint32_t)(4217.0 * 4294967296.0 / DV_FS),
         (uint32_t)(5328.0 * 4294967296.0 / DV_FS), (uint32_t)(6861.0 * 4294967296.0 / DV_FS)};
-    const float ms = 1000.0f / (float)DV_FS;
+    const float ms = 1000.0f / (float)DV_FS, inv_fs = 1.0f / (float)DV_FS;
+    float p_ratio = RATIO[values[P_RATIO]], burst = 0.0f;
     dv_svf_set(&v.clap_filter, k.clap_hz, 0.55f);
     for (unsigned i = 0; i < n; i++) {
         float noise = dv_rng_bipolar(&v.noise);
@@ -138,41 +146,45 @@ static void render(float *out, unsigned n)
         /* hat */
         float metal = 0.0f;
         for (int o = 0; o < 4; o++) metal += (v.square[o] += SQUARE_INC[o]) < 0x80000000u ? 0.25f : -0.25f;
-        float src = metal * 0.6f + noise * 0.5f;
-        v.hp_low += k.hat_hp * v.hp_band;
-        float high = src - v.hp_low - 1.2f * v.hp_band;
-        v.hp_band += k.hat_hp * high;
+        float high = dv_svf2_hp(&v.hat_hp, metal * 0.6f + noise * 0.5f);
         v.hat_env *= v.hat_decay;
         float hat = high * v.hat_env * v.hat_gain;
 
         /* clap: bursts at 0, 10 and 20 ms, then the tail */
-        float burst = 0.0f;
         if (v.clap_t < 30.0f) {
-            float t = v.clap_t;
-            while (t >= 10.0f) t -= 10.0f;
-            burst = dv_exp2(-t * 0.48f);                                   /* about 3 ms */
+            if ((i & 3u) == 0u || i == 0u) {
+                float t = v.clap_t;
+                while (t >= 10.0f) t -= 10.0f;
+                burst = dv_exp2(-t * 0.48f);
+            }
             v.clap_env = 0.8f;
+            v.clap_t += ms;
         } else {
             v.clap_env *= k.clap_tail;
             burst = v.clap_env;
+            if (v.clap_t < 2500.0f) v.clap_t += ms;
         }
-        v.clap_t += ms;
         dv_svf_lp(&v.clap_filter, noise);
         float clap = v.clap_t < 2000.0f ? v.clap_filter.band * burst * v.clap_gain * 1.6f : 0.0f;
 
-        /* perc: FM with the index and the pitch falling fast */
-        v.perc_env *= k.perc_decay;
+        /* perc: FM with smooth 1 ms attack, index and pitch falling fast */
+        v.perc_env += (v.perc_target - v.perc_env) * 0.05f;
+        v.perc_target *= k.perc_decay;
         v.perc_mod *= 0.99925f;                                            /* about 30 ms */
         v.perc_drop *= 0.99717f;                                           /* about 8 ms */
         float hz = k.perc_hz * (1.0f + 0.41f * v.perc_drop);
-        v.carrier += hz / (float)DV_FS;
-        v.modulator += hz * RATIO[values[P_RATIO]] / (float)DV_FS;
+        v.carrier += hz * inv_fs;
+        v.modulator += hz * p_ratio * inv_fs;
         if (v.carrier >= 1.0f) v.carrier -= 1.0f;
         if (v.modulator >= 1.0f) v.modulator -= 1.0f;
         float perc = dv_sin(v.carrier + k.fm * v.perc_mod * dv_sin(v.modulator) + 1.0f) * v.perc_env * v.perc_gain;
 
         out[i] = dv_softclip(hat * k.level[0] + clap * k.level[1] + perc * k.level[2] * 0.9f);
     }
+    v.hat_env = dv_ftz(v.hat_env);
+    v.clap_env = dv_ftz(v.clap_env);
+    v.perc_env = dv_ftz(v.perc_env);
+    v.perc_target = dv_ftz(v.perc_target);
 }
 
 /* the picture: the three Euclidean rings, HAT outside (cyan), CLAP (violet), PERC inside (amber); a dot

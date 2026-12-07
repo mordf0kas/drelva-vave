@@ -45,6 +45,16 @@
 #include "dv_clock.h"
 #include "dv_mod.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+#define DV_BARRIER() __asm__ volatile("" ::: "memory")
+#else
+#define DV_BARRIER() do { } while (0)
+#endif
+static void (*plat_lock)(void), (*plat_unlock)(void);
+void dv_set_lock(void (*lock)(void), void (*unlock)(void)) { plat_lock = lock; plat_unlock = unlock; }
+static void audio_lock(void) { if (plat_lock) plat_lock(); }
+static void audio_unlock(void) { if (plat_unlock) plat_unlock(); }
+
 #define MASTER DV_TRACKS           /* the master section is selected like a seventh track */
 #define SYSTEM (DV_TRACKS + 1u)     /* and the settings like an eighth */
 
@@ -54,7 +64,7 @@
 static const dv_machine_t *const MACHINES_BRK[] = {   /* Breaks: its own machines only (Diogo: none shared) */
     &DV_ATMOS, &DV_BREAKS, &DV_FX, &DV_HOOVER, &DV_KEYS, &DV_REESE};
 static const dv_machine_t *const MACHINES_DV[] = {
-    &DV_BLEEPS, &DV_ELASTICO, &DV_LIGA, &DV_MINI_ATLANTIS, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_PULSAR, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA, &DV_UMBRA};
+    &DV_BLEEPS, &DV_ELASTICO, &DV_LIGA, &DV_MINI_ATLANTIS, &DV_PERC_BOX, &DV_PHRASE_BOX, &DV_PRISMA, &DV_PULSAR, &DV_SISMO_BOX, &DV_STAB_BOX, &DV_SWARM_ENGINE, &DV_TEXTURA, &DV_TFAM, &DV_UMBRA};
 #ifndef DV_DEFAULT_OS
 #define DV_DEFAULT_OS 0u
 #endif
@@ -89,7 +99,7 @@ typedef struct {
     uint8_t page, mute;
     int16_t mix[NMIX];
     float f_low, f_band;                         /* the track filter's state (audio) */
-    float f_cut;                                 /* CUTOFF as the filter follows it: smoothed, so an LFO's steps glide */
+    float f_cut, f_res, f_f, f_q;                /* smoothed CUTOFF / RESO and block-interpolated SVF coeffs */
     float gain_now;                              /* the gain applied, ramping to the level: no zipper, no click */
     /* KEYS: the keys and the lane play the machine (its play), its own sequencer rests */
     uint8_t keys;
@@ -193,6 +203,7 @@ static void live_send(unsigned track, int semi, int on)
     live_ev[w & 15u].track = (uint8_t)track;
     live_ev[w & 15u].semi = (int8_t)semi;
     live_ev[w & 15u].on = (uint8_t)on;
+    DV_BARRIER();
     live_w = (uint8_t)(w + 1u);
 }
 static void lane_clear(track_t *t)
@@ -254,33 +265,38 @@ static void live_receive(void)
 {
     while (live_r != live_w) {
         uint8_t r = live_r;
+        DV_BARRIER();
         track_t *t = &tracks[live_ev[r & 15u].track];
-        if (t->machine && t->machine->play) {
-            t->machine->play(live_ev[r & 15u].semi, live_ev[r & 15u].on);
-            if (live_ev[r & 15u].on) t->played = t->machine;
+        const dv_machine_t *m = t->machine;
+        if (m && m->play) {
+            m->play(live_ev[r & 15u].semi, live_ev[r & 15u].on);
+            if (live_ev[r & 15u].on) t->played = m;
             t->live_held = live_ev[r & 15u].on;
             t->lane_left = 0;                    /* the lane's note is taken over (or let go) */
         }
+        DV_BARRIER();
         live_r = (uint8_t)(r + 1u);
     }
 }
 /* audio, each 1/16: the lane plays its step, unless a key holds the voice */
 static void lane_step(track_t *t)
 {
-    if (!has_keys(t)) return;
+    const dv_machine_t *m = t->machine;
+    if (!t->keys || !m || !m->play) return;
     unsigned s = step16 & (LANE - 1u);
-    if (t->lane_left && --t->lane_left == 0u && !t->live_held) t->machine->play(t->lane_note, 0);
+    if (t->lane_left && --t->lane_left == 0u && !t->live_held) m->play(t->lane_note, 0);
     if (t->skip == (int8_t)s) { t->skip = -1; return; }
     int n = t->lane[s];
     if (n == NO_NOTE || t->live_held) return;
-    t->machine->play(n, 1);
-    t->played = t->machine;
+    m->play(n, 1);
+    t->played = m;
     t->lane_note = (int8_t)n;
     t->lane_left = t->lane_gate[s] ? t->lane_gate[s] : 1u;
 }
 static void lane_silence(track_t *t)
 {
-    if (t->lane_left && t->machine && t->machine->play && !t->live_held) t->machine->play(t->lane_note, 0);
+    const dv_machine_t *m = t->machine;
+    if (t->lane_left && m && m->play && !t->live_held) m->play(t->lane_note, 0);
     t->lane_left = 0;
 }
 
@@ -319,15 +335,17 @@ static unsigned preset_pack(uint8_t *p)
 
 static int preset_unpack(const uint8_t *p, unsigned size)
 {
-    dv_mod_forget();                            /* what loads are the knobs' own values */
     unsigned at = 4;
     if (size < 6u || p[0] != 'D' || p[1] != 'V' || (p[2] != PRESET_VERSION && p[2] != 2u && p[2] != 3u)) return 0;
     unsigned nmix = p[2] == 2u ? 3u : p[2] == 3u ? 4u : NMIX;
+    audio_lock();
+    dv_mod_forget();                            /* what loads are the knobs' own values */
     bpm = (int16_t)get16(p, at); at += 2u;
     if (bpm < 60 || bpm > 200) bpm = 134;
     live_release();
     for (unsigned t = 0; t < DV_TRACKS; t++) { tracks[t].keys = 0; lane_clear(&tracks[t]); }
     for (unsigned t = 0; t <= DV_TRACKS && at + 3u + 2u * nmix <= size; t++) {
+        if (t == DV_TRACKS) dv_mod_refresh_bounds();   /* Master LFO TARGET max must match newly loaded tracks */
         unsigned id = p[at++], count = p[at++];
         if (t < DV_TRACKS) {                    /* an id this build does not have: the track keeps its machine */
             const dv_machine_t *stored = 0;
@@ -345,9 +363,9 @@ static int preset_unpack(const uint8_t *p, unsigned size)
         tracks[t].mix[MIX_LEVEL] = 0;
         for (unsigned i = 0; i < nmix; i++, at += 2u) {
             int v = get16(p, at);
-            tracks[t].mix[i] = (int16_t)(v < 0 ? 0 : v > 100 ? 100 : v);
+            tracks[t].mix[i] = (int16_t)(v < MIX_PARAMS[i].min ? MIX_PARAMS[i].min : v > MIX_PARAMS[i].max ? MIX_PARAMS[i].max : v);
         }
-        if (at + 2u * count > size) return 0;
+        if (at + 2u * count > size) { audio_unlock(); return 0; }
         if (m && count <= m->nparams && (count == m->nparams || m == &DV_MASTER)) {   /* the master grows at the end */
             for (unsigned i = 0; i < count; i++) {
                 int v = get16(p, at + 2u * i);
@@ -371,6 +389,8 @@ static int preset_unpack(const uint8_t *p, unsigned size)
             for (unsigned i = 0; i < LANE; i++, at++) tracks[t].lane_gate[i] = (uint8_t)(p[at] < 1u ? 1u : p[at] > LANE ? LANE : p[at]);
         }
     }
+    dv_mod_refresh_bounds();
+    audio_unlock();
     return 1;
 }
 
@@ -398,6 +418,7 @@ static void switch_on(void)
         {{85, 0, 10}, {75, 0, 0}, {50, 10, 50}, {45, 25, 20}, {45, 20, 35}, {50, 30, 40}, {100, 0, 0}, {100, 0, 0}}};
     const dv_machine_t *const *layout = layouts[os ? 1 : 0];
     const int16_t (*mix)[3] = mixes[os ? 1 : 0];
+    audio_lock();
     dv_mod_forget();
     live_release();
     rec = 0;
@@ -411,6 +432,8 @@ static void switch_on(void)
         lane_clear(&tracks[t]);
         for (unsigned i = 0; i < NMIX; i++) tracks[t].mix[i] = i < 3u ? mix[t][i] : MIX_PARAMS[i].def;
     }
+    dv_mod_refresh_bounds();
+    audio_unlock();
 }
 
 void dv_init(void)
@@ -452,9 +475,8 @@ static unsigned machine_number(const dv_machine_t *m)
  * and the choice loads on REC or SEQ, so it never takes a machine away from another track. */
 static int load_cursor = -1;                     /* machine number in the open list (0: EMPTY); -1: closed */
 static uint8_t menu_open;
-static float target_list_left;                   /* seconds the LFO TARGET list stays up after a turn */                        /* the REC menu: waits for REC or SEQ, never loads by itself */
+static float target_list_left;                   /* seconds the LFO TARGET list stays up after a turn */
 static uint8_t load_track;
-static float load_rest;
 static int machine_free(unsigned number, const track_t *t)
 {
     if (!number) return 1;
@@ -467,7 +489,6 @@ static void load_list_turn(track_t *t, int direction)
     if (load_cursor < 0) { load_cursor = (int)machine_number(t->machine); load_track = (uint8_t)(t - tracks); }
     for (int n = load_cursor + (direction > 0 ? 1 : -1); n >= 0 && n <= (int)NMACHINE; n += direction > 0 ? 1 : -1)
         if (machine_free((unsigned)n, t)) { load_cursor = n; break; }
-    load_rest = 0.0f;
 }
 static void load_list_apply(void)
 {
@@ -475,9 +496,13 @@ static void load_list_apply(void)
     track_t *t = &tracks[load_track];
     const dv_machine_t *wanted = load_cursor ? MACHINES[load_cursor - 1] : 0;
     if (wanted != t->machine && machine_free((unsigned)load_cursor, t)) {
+        audio_lock();
+        if (load_track == selected) live_release();
         t->machine = wanted;
-        t->page = (uint8_t)(wanted && !menu_open ? wanted->npages : 0u);   /* LOAD stays on MIX; the menu opens page 1 */
+        t->page = 0;
         if (wanted && wanted->reset) wanted->reset();
+        dv_mod_refresh_bounds();
+        audio_unlock();
     }
     load_cursor = -1;
     menu_open = 0;
@@ -486,7 +511,7 @@ static void load_list_apply(void)
 static void select(unsigned which)
 {
     load_list_apply();
-    if (which != selected) live_release();      /* a held note does not follow to another track */
+    if (which != selected) { live_release(); rec = 0; }      /* held note and REC do not follow to another track */
     if (selected == SYSTEM && which != SYSTEM) dv_system_save();
     if (which < DV_LIVE) last_track = (uint8_t)which;
     selected = (uint8_t)which;
@@ -516,9 +541,12 @@ void dv_buttons(uint32_t held)
     uint32_t pressed = held & ~held_buttons;
     held_buttons = held;
     if (pressed & (1u << DV_BTN_PLAY)) {
+        audio_lock();
         dv_clock_toggle();
+        audio_unlock();
     }
     if (menu_open) {                             /* the MACHINE menu has the panel until it closes */
+        throws = 0;
         if (pressed & ((1u << DV_BTN_REC) | (1u << DV_BTN_SEQ))) load_list_apply();
         else if (pressed & (1u << DV_BTN_OCT_DN)) { load_cursor = -1; menu_open = 0; }
         return;
@@ -530,6 +558,7 @@ void dv_buttons(uint32_t held)
         load_cursor = (int)machine_number(tracks[selected].machine);
         load_track = selected;
         menu_open = 1;
+        throws = 0;
         return;
     }
     if (pressed & (1u << DV_BTN_SAVE)) {
@@ -548,6 +577,7 @@ void dv_buttons(uint32_t held)
         }
     }
     if (preset_open) {
+        throws = 0;
         if (pressed & (1u << DV_BTN_OCT_UP)) {
             unsigned size = dv_store_read(preset_slot, preset_data, DV_PRESET_BYTES);
             if (!(preset_used & (1u << preset_slot))) { switch_on(); say("SWITCH-ON"); }   /* an empty slot: the switch-on sound, to save */
@@ -655,7 +685,14 @@ void dv_encoder(unsigned id, int delta)
         int next = clampi(*value + turn, d->min, d->max);
         if (next != *value) {
             *value = (int16_t)next;
-            if (!is_track_page(t)) t->machine->update();
+            if (!is_track_page(t)) {
+                if (t->machine == &DV_MASTER) audio_lock();
+                t->machine->update();
+                if (t->machine == &DV_MASTER) audio_unlock();
+                if (value != &t->machine->values[t->machine->layout[t->page][id - DV_ENC_KNOB1]]) dv_mod_force();
+            } else if (is_filter_page(t) && value != &t->mix[F_TYPE + (id - DV_ENC_KNOB1)]) {
+                dv_mod_force();
+            }
         }
         focus_knob = (uint8_t)(id - DV_ENC_KNOB1);
         focus_left = 1.1f;
@@ -665,8 +702,10 @@ void dv_encoder(unsigned id, int delta)
 /* -------------------------------------------------------------------- audio --- */
 static void reset_machines(void)
 {
-    for (unsigned t = 0; t < DV_TRACKS; t++)
-        if (tracks[t].machine && tracks[t].machine->reset) tracks[t].machine->reset();
+    for (unsigned t = 0; t < DV_TRACKS; t++) {
+        const dv_machine_t *m = tracks[t].machine;
+        if (m && m->reset) m->reset();
+    }
 }
 
 static void advance_step(void)
@@ -675,8 +714,10 @@ static void advance_step(void)
     if ((step16 & 3u) == 0u) pump_env = 1.0f;
     steps_run++;
     song_step++;
-    for (unsigned t = 0; t < DV_TRACKS; t++)
-        if (tracks[t].machine && tracks[t].machine->step) tracks[t].machine->step(step16, dv_clock_step_len());
+    for (unsigned t = 0; t < DV_TRACKS; t++) {
+        const dv_machine_t *m = tracks[t].machine;
+        if (m && m->step) m->step(step16, dv_clock_step_len());
+    }
     for (unsigned t = 0; t < DV_LIVE; t++) lane_step(&tracks[t]);
 }
 
@@ -762,13 +803,15 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     static float to_delay[DV_BLOCK], to_reverb[DV_BLOCK], to_mod[DV_BLOCK];
     unsigned done = 0;
     live_receive();
-    for (unsigned t = 0; t < DV_LIVE; t++)         /* a machine swapped away while it held a note lets it go */
-        if (tracks[t].played && tracks[t].played != tracks[t].machine) {
-            tracks[t].played->play(0, 0);
+    for (unsigned t = 0; t < DV_LIVE; t++) {       /* a machine swapped away while it held a note lets it go */
+        const dv_machine_t *played = tracks[t].played;
+        if (played && played != tracks[t].machine) {
+            if (played->play) played->play(0, 0);
             tracks[t].played = 0;
             tracks[t].live_held = 0;
             tracks[t].lane_left = 0;
         }
+    }
     if (dv_clock_begin(bpm) & DV_CLOCK_RESTART) {
         step16 = 15;
         song_step = 0xFFFFFFFFu;                   /* the first step is 0 */
@@ -793,9 +836,10 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
                envelope, a gate, a chop) carries on, so it comes back exactly where it would be. Skipping
                it (as this did, to save time) froze that motion for as long as the mute lasted and the
                track came back late by as much */
-            if (tracks[t].machine && tracks[t].machine->render) {
+            const dv_machine_t *m = tracks[t].machine;
+            if (m && m->render) {
                 uint32_t t0 = ticker ? ticker() : 0u;
-                tracks[t].machine->render(stems[t] + done, n);
+                m->render(stems[t] + done, n);
                 if (ticker) part_ticks[t] += ticker() - t0;
             } else {
                 for (unsigned i = 0; i < n; i++) stems[t][done + i] = 0.0f;
@@ -806,22 +850,36 @@ void dv_render(float stems[DV_TRACKS][DV_BLOCK], float *left, float *right)
     for (unsigned i = 0; i < DV_BLOCK; i++) left[i] = to_delay[i] = to_reverb[i] = to_mod[i] = 0.0f;
     float duck = 1.0f - pump_env * dv_fx_pump();
     pump_env *= 0.9717f;                        /* per block: back up in about 230 ms */
-    /* each track's filter: a state-variable filter run twice a sample (stable up high), the type picked */
+    /* each track's filter: a state-variable filter run twice a sample (stable up high), coefficients interpolated */
     for (unsigned t = 0; t < DV_TRACKS; t++) {
         track_t *tr = &tracks[t];
         int type = tr->mix[F_TYPE];
         tr->f_cut += ((float)tr->mix[F_CUTOFF] - tr->f_cut) * 0.25f;               /* about 6 ms */
-        if (type == F_OFF) { tr->f_low = tr->f_band = 0.0f; tr->f_cut = (float)tr->mix[F_CUTOFF]; continue; }
+        tr->f_res += ((float)tr->mix[F_RESO] - tr->f_res) * 0.25f;
+        if (type == F_OFF) {
+            tr->f_low = tr->f_band = 0.0f;
+            tr->f_cut = (float)tr->mix[F_CUTOFF];
+            tr->f_res = (float)tr->mix[F_RESO];
+            tr->f_f = 0.0f;
+            continue;
+        }
         float hz = 20.0f * dv_exp2(tr->f_cut * 0.0996f);                           /* 20 Hz .. 19.6 kHz */
-        float f = dv_clampf(3.14159265f * hz / (float)DV_FS, 0.0005f, 0.85f);
-        float q = 1.4f - (float)tr->mix[F_RESO] * 0.0137f;                          /* 1.4 soft .. 0.03 singing */
+        float f_tgt = dv_clampf(3.14159265f * hz / (float)DV_FS, 0.0005f, 0.85f);
+        float q_tgt = 1.4f - tr->f_res * 0.0137f;                                  /* 1.4 soft .. 0.03 singing */
+        if (tr->f_f <= 0.0f) { tr->f_f = f_tgt; tr->f_q = q_tgt; }
+        float f = tr->f_f, df = (f_tgt - f) * (1.0f / (float)DV_BLOCK);
+        float q = tr->f_q, dq = (q_tgt - q) * (1.0f / (float)DV_BLOCK);
+        tr->f_f = f_tgt; tr->f_q = q_tgt;
         for (unsigned i = 0; i < DV_BLOCK; i++) {
+            f += df; q += dq;
             float x = stems[t][i], high = 0.0f;
             for (int r = 0; r < 2; r++) {
                 tr->f_low = dv_clampf(tr->f_low + f * tr->f_band, -4.0f, 4.0f);
                 high = x - tr->f_low - q * tr->f_band;
                 tr->f_band = dv_clampf(tr->f_band + f * high, -4.0f, 4.0f);
             }
+            tr->f_low = dv_ftz(tr->f_low);
+            tr->f_band = dv_ftz(tr->f_band);
             float y = type == F_LP ? tr->f_low : type == F_HP ? high : type == F_BP ? tr->f_band : x - q * tr->f_band;
             stems[t][i] = dv_softclip(y);
         }
@@ -944,14 +1002,15 @@ static const char *number(int v, char *buf)
     return buf;
 }
 
-/* the rail of tracks: 144 pixels shared by the live tracks (36 each for four, 24 for six) */
-#define RAIL_PITCH (144 / (int)DV_LIVE)
-#define RAIL_H (RAIL_PITCH - 3)
+/* horizontal holographic track blades across the top: 6 modules x 36 px (or 4 x 56 px) centred across 240 px */
+#define TRACK_W ((234 - ((int)DV_LIVE - 1) * 3) / (int)DV_LIVE)
+#define TRACK_PITCH (TRACK_W + 3)
+#define TRACK_X0 (120 - ((int)DV_LIVE * TRACK_W + ((int)DV_LIVE - 1) * 3) / 2)
 
 /* ---- UI animation: advanced once per frame by dv_ui_tick(), only read by dv_draw() ---- */
 static uint32_t ui_now;
 static float ui_dt, ui_time;
-static float anim_pill_x = 24.0f;                /* the selected track's cell on the rail, sliding (its top) */
+static float anim_pill_x = 5.0f;                 /* the selected track's laser blade, sliding horizontally */
 static float anim_lamp[4];                       /* beat lamps: glow after each beat */
 static uint8_t anim_last_beat = 0xFFu;
 static float anim_peak[DV_TRACKS], anim_hold[DV_TRACKS];
@@ -978,12 +1037,11 @@ void dv_ui_tick(void)
     ui_dt = dv_clampf((float)n / (float)DV_FS, 0.0f, 0.25f);   /* the device draws ~10-30 frames a second: keep real time */
     ui_time += ui_dt;
     if (message_left > 0.0f) { message_left -= ui_dt; message_age += ui_dt; }
-    if (load_cursor >= 0 && !menu_open && (load_rest += ui_dt) > 0.7f) load_list_apply();
     if (target_list_left > 0.0f) target_list_left -= ui_dt;
     if (focus_left > 0.0f) focus_left -= ui_dt;
     if (nudged && !playing) { nudged = 0; dv_system_save(); }
 
-    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, 24.0f + (float)selected * (float)RAIL_PITCH, 0.05f);
+    if (selected < DV_LIVE) anim_pill_x = dv_ease(anim_pill_x, (float)(TRACK_X0 + (int)selected * TRACK_PITCH), 0.03f);
 
     uint8_t beat = playing ? (uint8_t)(step16 >> 2) : 0xFFu;
     if (beat != anim_last_beat && beat < 4u) anim_lamp[beat] = 1.0f;
@@ -1100,23 +1158,20 @@ void dv_draw_band(uint16_t *fb, int top, int rows)
     dv_gfx_band(0, (int)DV_LCD);
 }
 
-/* the MIXER (GLO), over the picture and the controls: a column per track, its machine, the level as a
-   stack of segments with a white cap, the meter as a thin stack beside it with its peak, the level below;
-   a muted track grey with M. The four tracks the knobs set (SELECT: 1-4 or 3-6) wear their knobs'
-   colours and K1..K4; the others are dim. */
+/* the MIXER (GLO), full-width over the stage and controls: six level stacks + peak meters */
 static void draw_mixer(uint16_t *fb)
 {
     char buf[12];
-    backdrop(fb, 24, (int)DV_LCD);
-    const int colw = 216 / (int)DV_LIVE, mid = colw / 2, top = colw < 40 ? 52 : 46, segs = colw < 40 ? 29 : 30, seg = 5;
-    const int bar = colw > 40 ? 16 : 12, bx = mid - bar / 2 - 3, mx = bx + bar + 3;
+    backdrop(fb, 21, (int)DV_LCD);
+    const int colw = 232 / (int)DV_LIVE, mid = colw / 2, top = colw < 42 ? 52 : 44, segs = colw < 42 ? 29 : 30, seg = 5;
+    const int bar = colw > 42 ? 16 : 13, bx = mid - bar / 2 - 3, mx = bx + bar + 3;
     for (unsigned k = 0; k < DV_LIVE; k++) {
         const track_t *tr = &tracks[k];
-        int x = 22 + (int)k * colw, mute = tr->mute || !tr->machine;
+        int x = 4 + (int)k * colw, mute = tr->mute || !tr->machine;
         int knob = (int)k - (int)mixer_base, on = knob >= 0 && knob < 4;
         uint16_t c = on ? DV_KNOB_C[knob] : DV_C_DIM;
-        brackets(fb, x + 1, 25, colw - 3, 214, 7, k == selected ? DV_C_LIME : on ? c : DV_C_LINE);
-        int ny = colw < 40 && (k & 1u) ? 37 : 28;                 /* narrow columns: names on two rows */
+        brackets(fb, x + 1, 22, colw - 2, 216, 6, k == selected ? DV_C_LIME : on ? c : DV_C_LINE);
+        int ny = colw < 42 && (k & 1u) ? 37 : 25;                 /* narrow columns: names on two rows */
         dv_text(fb, DV_FONT_SMALL, x + mid, ny, 1, tr->machine ? tr->machine->short_name : "-", mute ? DV_C_FAINT : c);
         int lit = (tr->mix[MIX_LEVEL] * segs + 50) / 100;
         int level = (int)(anim_meter[k] * (float)segs + 0.5f), peak = (int)(anim_peak[k] * (float)segs + 0.5f);
@@ -1128,61 +1183,107 @@ static void draw_mixer(uint16_t *fb)
         if (!mute && lit > 0 && on) dv_glow(fb, (float)(x + bx + bar / 2), (float)(top + (segs - lit) * seg), 14.0f, c, 0.5f);
         if (lit > 0) dv_fill(fb, x + bx - 3, top + (segs - lit) * seg - 2, bar + 6, 2, mute ? DV_C_DIM : DV_C_TEXT);   /* the cap */
         dv_text(fb, DV_FONT_MEDIUM, x + mid, 200, 1, tr->mute ? "M" : number(tr->mix[MIX_LEVEL], buf),
-                mute ? DV_C_FAINT : on ? DV_C_TEXT : DV_C_DIM);
+                tr->mute ? DV_C_K4 : !tr->machine ? DV_C_FAINT : on ? DV_C_TEXT : DV_C_DIM);
         if (on) { buf[0] = 'K'; buf[1] = (char)('1' + knob); buf[2] = 0; }
         else { buf[0] = (char)('1' + k); buf[1] = 0; }
         dv_text(fb, DV_FONT_SMALL, x + mid, 222, 1, buf, mute ? DV_C_LINE : on ? c : DV_C_LINE);
     }
 }
 
-/* KEYS (K) or recording (R) on a rail cell: under the number when the cell is tall, else a corner mark */
-static void rail_keys(uint16_t *fb, int y, int recording)
+/* futuristic Drelva monolith blade for a parameter (open width for wide choice text like PHRYG):
+   floating glass plinth with top colour laser bar, crisp label, open central readout, and bottom
+   segmented energy blade + glowing vertical needle */
+static void compact_target(const char *src, char *dst)
 {
-    if (RAIL_H >= 30) { dv_text(fb, DV_FONT_SMALL, 9, y + 17, 1, recording ? "R" : "K", recording ? DV_C_TEXT : DV_C_LIME); return; }
-    dv_fill(fb, 12, y + 2, 3, 3, recording ? DV_C_TEXT : DV_C_LIME);
+    int i = 0;
+    while (*src && i < 11) {
+        if (src[0] == 'F' && src[1] == '.' && src[2] == 'C' && src[3] == 'U' && src[4] == 'T') {
+            const char *c = "F.CUT";
+            while (*c && i < 11) dst[i++] = *c++;
+            break;
+        }
+        dst[i++] = *src++;
+    }
+    dst[i] = 0;
+    while (i > 0 && dv_text_width(DV_FONT_SMALL, dst) > 53) dst[--i] = 0;
 }
 
-/* a parameter in the bottom band, in its knob's colour: the name, the value large, and a line it lights
-   along with a glowing head (from the middle for one that goes below zero) */
-static void param_cell(uint16_t *fb, int x, unsigned kn, const dv_param_t *d, const int16_t *value, float pos)
+static void param_cell(uint16_t *fb, int x, unsigned kn, const dv_param_t *d, const int16_t *value, float pos, int is_lfo_target)
 {
-    char buf[12];
+    char buf[24], short_t[16];
     uint16_t c = DV_KNOB_C[kn];
-    const int x0 = x + 7, w = 46, y = 231;
-    if (!d) { dv_fill(fb, x0, y, w, 1, DV_C_PANEL); return; }
-    dv_text(fb, DV_FONT_SMALL, x + 30, 186, 1, d->name, c);
-    if (d->choices) dv_text(fb, DV_FONT_SMALL, x + 30, 206, 1, d->choices[*value - d->min], DV_C_TEXT);
-    else dv_text(fb, DV_FONT_MEDIUM, x + 30, 202, 1, number(*value, buf), DV_C_TEXT);
+    const int cw = 57, cell_x = 2 + (int)kn * 59, cy = 182, ch = 56;
+    const int bx = cell_x + 5, bw = cw - 10, by = 229;
+    (void)x;
+    dv_fill(fb, cell_x, cy, cw, ch, DV_RGB(0x09, 0x0C, 0x11));
+    dv_fill(fb, cell_x, cy, cw, 1, d ? DV_RGB(0x1C, 0x25, 0x33) : DV_RGB(0x12, 0x17, 0x1E));
+    dv_fill(fb, cell_x, cy + ch - 1, 5, 1, d ? DV_RGB(0x24, 0x30, 0x42) : DV_C_PANEL);
+    dv_fill(fb, cell_x + cw - 5, cy + ch - 1, 5, 1, d ? DV_RGB(0x24, 0x30, 0x42) : DV_C_PANEL);
+    if (!d) { dv_fill(fb, bx, by + 2, bw, 1, DV_RGB(0x14, 0x1A, 0x24)); return; }
+
+    /* top accent beam */
+    dv_fill(fb, cell_x + 8, cy, cw - 16, 2, c);
+    dv_text(fb, DV_FONT_SMALL, cell_x + cw / 2, 186, 1, d->name, c);
+
+    /* wide unobstructed telemetry readout (57 px clear across) */
+    if (is_lfo_target) {
+        if (!dv_mod_target_name(*value, buf)) { buf[0] = 'O'; buf[1] = 'F'; buf[2] = 'F'; buf[3] = 0; }
+        compact_target(buf, short_t);
+        dv_text(fb, DV_FONT_SMALL, cell_x + cw / 2, 207, 1, short_t, DV_C_TEXT);
+    } else if (d->choices) {
+        dv_text(fb, DV_FONT_SMALL, cell_x + cw / 2, 207, 1, d->choices[*value - d->min], DV_C_TEXT);
+    } else {
+        dv_text(fb, DV_FONT_MEDIUM, cell_x + cw / 2, 202, 1, number(*value, buf), DV_C_TEXT);
+    }
+
+    /* futuristic plasma energy track + laser crosshair needle */
     float zero = d->min < 0 ? (float)(0 - d->min) / (float)(d->max - d->min) : 0.0f;
     float lo = pos < zero ? pos : zero, hi = pos < zero ? zero : pos;
-    for (int i = 0; i < w; i += 3) {                       /* dashes: dim, lit between zero and the value */
-        float f = ((float)i + 1.0f) / (float)w;
-        dv_fill(fb, x0 + i, y, 2, f >= lo && f <= hi ? 2 : 1, f >= lo && f <= hi ? c : DV_C_LINE);
+    dv_fill(fb, bx, by, bw, 5, DV_RGB(0x11, 0x17, 0x20));
+    for (int i = 0; i < bw; i += 3) {
+        float f = ((float)i + 1.0f) / (float)bw;
+        dv_fill(fb, bx + i, by + 1, 2, 3, f >= lo && f <= hi ? c : DV_RGB(0x24, 0x2E, 0x3D));
     }
-    float hx = (float)x0 + pos * (float)(w - 1);
-    dv_glow(fb, hx, (float)y + 1.0f, 9.0f, c, 0.8f);
-    dv_disc(fb, hx, (float)y + 1.0f, 2.0f, DV_C_TEXT);
+    if (d->min < 0) {
+        int zx = bx + (int)(zero * (float)(bw - 1));
+        dv_fill(fb, zx, by - 1, 1, 7, DV_C_LINE);
+    }
+    int nx = bx + (int)(pos * (float)(bw - 2) + 0.5f);
+    dv_glow(fb, (float)nx + 1.0f, (float)by + 2.5f, 4.5f, c, 0.65f);
+    dv_fill(fb, nx, by - 2, 2, 9, DV_C_TEXT);
 }
 
-/* the gauge of the knob turned last, large over the picture for a second: a ring of ticks in its colour
-   lit to the value, the value in the middle, the name under it; it fades out */
+/* target-lock telemetry HUD when turning a knob: centred cleanly over the widescreen stage */
 static void draw_focus(uint16_t *fb, track_t *t)
 {
-    char buf[12];
+    char buf[24];
     int16_t *value = 0;
     const dv_param_t *d = knob_param(t, focus_knob, &value);
     if (!d || d->max == d->min) return;
+    int is_lfo_target = selected == MASTER && dv_fx_lfo_of_page(t->page) >= 0 && focus_knob == 3u;
     float a = dv_clampf(focus_left / 0.3f, 0.0f, 1.0f), pos = anim_knob[focus_knob];
     float zero = d->min < 0 ? (float)(0 - d->min) / (float)(d->max - d->min) : 0.0f;
     uint16_t c = dv_mix565(DV_C_BASE, DV_KNOB_C[focus_knob], a), ink = dv_mix565(DV_C_BASE, DV_C_TEXT, a);
-    const float cx = 130.0f, cy = 96.0f;
-    dv_disc(fb, cx, cy, 52.0f, DV_C_BASE);
-    dv_ticks(fb, cx, cy, 44.0f, 9.0f, 0.625f, 0.75f, 33, 0.55f, pos < zero ? pos : zero, pos < zero ? zero : pos, pos,
+    uint16_t ret = dv_mix565(DV_C_BASE, DV_C_LINE, a * 0.75f);
+    const float cx = 120.0f, cy = 102.0f;
+    dv_disc(fb, cx, cy, 51.0f, DV_C_BASE);
+    dv_arc(fb, cx, cy, 51.0f, 1.0f, 0.0f, 1.0f, ret);
+    dv_fill(fb, (int)cx, (int)cy - 56, 1, 5, c);
+    dv_fill(fb, (int)cx, (int)cy + 52, 1, 5, c);
+    dv_fill(fb, (int)cx - 56, (int)cy, 5, 1, c);
+    dv_fill(fb, (int)cx + 52, (int)cy, 5, 1, c);
+    dv_ticks(fb, cx, cy, 44.0f, 8.0f, 0.625f, 0.75f, 33, 0.52f, pos < zero ? pos : zero, pos < zero ? zero : pos, pos,
              c, ink, dv_mix565(DV_C_BASE, DV_C_LINE, a));
     float tip = 0.625f + 0.75f * pos;
     dv_glow(fb, cx + 44.0f * dv_sin(tip), cy - 44.0f * dv_sin(tip + 0.25f), 14.0f, DV_KNOB_C[focus_knob], 0.9f * a);
-    if (d->choices) dv_text(fb, DV_FONT_MEDIUM, (int)cx, (int)cy - 12, 1, d->choices[*value - d->min], ink);
-    else dv_text(fb, DV_FONT_LARGE, (int)cx, (int)cy - 16, 1, number(*value, buf), ink);
+    if (is_lfo_target) {
+        if (!dv_mod_target_name(*value, buf)) { buf[0] = 'O'; buf[1] = 'F'; buf[2] = 'F'; buf[3] = 0; }
+        dv_text(fb, DV_FONT_SMALL, (int)cx, (int)cy - 8, 1, buf, ink);
+    } else if (d->choices) {
+        dv_text(fb, DV_FONT_MEDIUM, (int)cx, (int)cy - 12, 1, d->choices[*value - d->min], ink);
+    } else {
+        dv_text(fb, DV_FONT_LARGE, (int)cx, (int)cy - 16, 1, number(*value, buf), ink);
+    }
     dv_text(fb, DV_FONT_SMALL, (int)cx, (int)cy + 16, 1, d->name, c);
 }
 
@@ -1192,86 +1293,90 @@ static void draw_main(uint16_t *fb)
     track_t *t = &tracks[selected];
     const dv_machine_t *m = t->machine;
     backdrop(fb, 0, (int)DV_LCD);
+    dv_fill(fb, 0, 0, (int)DV_LCD, 19, DV_RGB(0x09, 0x0D, 0x13));
+    dv_fill(fb, 0, 19, (int)DV_LCD, 1, DV_RGB(0x18, 0x22, 0x30));
 
-    /* the top line: machine name (or a message), tempo with its source, the battery */
+    /* top telemetry bar (y = 0..19): crisp neon blade + machine title + clock & battery */
     int ext_locked = dv_clock_is_external(), shown = ext_locked ? dv_clock_ext_bpm() : bpm;
-    if (message_left > 0.0f) {
-        float in = dv_clampf(message_age / 0.12f, 0.0f, 1.0f), out = dv_clampf(message_left / 0.25f, 0.0f, 1.0f);
-        int slide = (int)((1.0f - in) * (1.0f - in) * 24.0f);
-        dv_text(fb, DV_FONT_MEDIUM, 6 + slide, 1, 0, message, dv_mix565(DV_C_BASE, DV_C_LIME, in < out ? in : out));
-    } else {
-        dv_text(fb, DV_FONT_MEDIUM, 6, 1, 0, m ? m->name : "EMPTY", m ? DV_C_TEXT : DV_C_FAINT);
+    uint16_t badge_c = selected < DV_LIVE ? (tracks[selected].mute ? DV_C_K4 : DV_C_LIME) : (selected == MASTER ? DV_C_K2 : DV_C_TEXT);
+    dv_fill(fb, 4, 3, 3, 13, badge_c);
+    dv_glow(fb, 5.5f, 9.5f, 7.0f, badge_c, 0.45f);
+    if (selected >= DV_LIVE) {
+        buf[0] = selected == MASTER ? 'M' : 'S'; buf[1] = 0;
+        dv_text(fb, DV_FONT_SMALL, 12, 2, 0, buf, badge_c);
     }
-    dv_text(fb, DV_FONT_MEDIUM, 234, 1, 2, number(shown, buf), ext_locked ? DV_C_LIME : DV_C_TEXT);
-    int name_w = dv_text_width(DV_FONT_MEDIUM, m ? m->name : "EMPTY"), label_x = 234 - 44;
-    if (battery_bars >= 0) {
-        draw_battery(fb, 234 - 42, 6);
-        label_x -= 26;
-    }
-    if (name_w < label_x - 50)
-        dv_text(fb, DV_FONT_SMALL, label_x, 5, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
+    int title_x = selected >= DV_LIVE ? 24 : 12;
 
-    /* the scanner: the bar as a line over the picture, the beats marked, a light running along it with
-       the playing position and a trail behind it */
-    {
-        const float x0 = 22.0f, w = 214.0f;
-        dv_fill(fb, 22, 22, 214, 1, DV_C_LINE);
-        for (unsigned b = 0; b < 4u; b++)
-            dv_fill(fb, 22 + (int)b * 214 / 4, 20, 1, 5, dv_mix565(DV_C_FAINT, DV_C_TEXT, anim_lamp[b]));
-        if (playing) {
-            float at = ((float)step16 + dv_step_phase()) / 16.0f, hx = x0 + at * w;
-            float tail = hx - 40.0f < x0 ? x0 : hx - 40.0f;
-            dv_line_glow(fb, tail, 22.5f, hx, 22.5f, 2.0f, DV_C_LIME, 0.7f);
-            dv_glow(fb, hx, 22.5f, 10.0f, DV_C_LIME, 0.9f);
-            dv_disc(fb, hx, 22.5f, 1.8f, DV_C_TEXT);
+    const char *shown_title = message_left > 0.0f ? message : (m ? m->name : "EMPTY");
+    if (message_left > 0.0f) {
+        float in = dv_clampf(message_age / 0.08f, 0.0f, 1.0f), out = dv_clampf(message_left / 0.2f, 0.0f, 1.0f);
+        int slide = (int)((1.0f - in) * 12.0f);
+        dv_text(fb, DV_FONT_MEDIUM, title_x + slide, -1, 0, message, dv_mix565(DV_C_BASE, DV_C_LIME, in < out ? in : out));
+    } else {
+        dv_text(fb, DV_FONT_MEDIUM, title_x, -1, 0, m ? m->name : "EMPTY", m ? DV_C_TEXT : DV_C_FAINT);
+    }
+    dv_text(fb, DV_FONT_MEDIUM, 236, -1, 2, number(shown, buf), ext_locked ? DV_C_LIME : DV_C_TEXT);
+    int name_w = title_x + dv_text_width(DV_FONT_MEDIUM, shown_title), label_x = 236 - 44;
+    if (battery_bars >= 0) {
+        draw_battery(fb, 236 - 42, 5);
+        label_x -= 24;
+    }
+    if (name_w < label_x - 36) {
+        dv_text(fb, DV_FONT_SMALL, label_x, 2, 2, ext_locked ? "EXT" : "BPM", ext_locked ? DV_C_LIME : DV_C_FAINT);
+        if (ext_locked && name_w < label_x - 48) {
+            float p = dv_clock_ext_pulse();
+            uint16_t pc = dv_mix565(DV_C_DEEP, DV_C_TEXT, p);
+            if (p > 0.2f) dv_glow(fb, (float)(label_x - 31), 9.5f, 4.5f, DV_C_LIME, p * 0.6f);
+            dv_disc(fb, (float)(label_x - 31), 9.5f, 2.0f, pc);
         }
     }
 
-    /* the rail: the tracks stacked on the left, each a cell that fills with its level from the
-       bottom, its number on top; the selected one framed in lime with a tongue into the picture. Muted:
-       M, empty. K / R under the number (a lime corner when the cell is short): KEYS, recording. Master
-       or System: every cell deep. */
+    /* open-air track channels (y = 21..33): floating track indices over razor level rails (zero boxes) */
     for (unsigned k = 0; k < DV_LIVE; k++) {
-        int y = 26 + (int)k * RAIL_PITCH, mute = tracks[k].mute || !tracks[k].machine;
-        dv_rframe(fb, 1, y, 16, RAIL_H, 3, selected >= MASTER ? DV_C_DEEP : DV_C_LINE, DV_C_BASE);
-        int fill = mute ? 0 : (int)(anim_meter[k] * (float)(RAIL_H - 4) + 0.5f);
-        if (fill > 0) dv_fill(fb, 3, y + RAIL_H - 2 - fill, 12, fill, k == selected ? DV_C_LIME : DV_C_DEEP);
-        int peak = (int)(anim_peak[k] * (float)(RAIL_H - 4) + 0.5f);
-        if (!mute && peak > 1) dv_fill(fb, 3, y + RAIL_H - 2 - peak, 12, 1, DV_C_TEXT);
+        int tx = TRACK_X0 + (int)k * TRACK_PITCH, cx_t = tx + TRACK_W / 2, mute = tracks[k].mute || !tracks[k].machine;
         buf[0] = (char)('1' + k); buf[1] = 0;
-        dv_text(fb, DV_FONT_SMALL, 9, y + 2, 1, tracks[k].mute ? "M" : buf,
-                tracks[k].mute || !tracks[k].machine ? DV_C_FAINT : DV_C_TEXT);
-        if (has_keys(&tracks[k])) rail_keys(fb, y, rec && k == selected);
+        dv_text(fb, DV_FONT_SMALL, cx_t, 20, 1, buf,
+                tracks[k].mute ? DV_RGB(0x98, 0x60, 0x28) : !tracks[k].machine ? DV_RGB(0x36, 0x42, 0x52) : k == selected ? DV_C_TEXT : DV_C_DIM);
+        if (has_keys(&tracks[k]))
+            dv_fill(fb, cx_t + 8, 25, 2, 3, (rec && k == selected) ? DV_C_TEXT : DV_C_LIME);
+        dv_fill(fb, tx + 2, 31, TRACK_W - 4, 2, DV_RGB(0x13, 0x1A, 0x24));
+        if (tracks[k].mute) {
+            dv_fill(fb, tx + 2, 31, TRACK_W - 4, 2, DV_RGB(0x98, 0x60, 0x28));
+        } else if (!mute) {
+            int mw = TRACK_W - 4, fill = (int)(anim_meter[k] * (float)mw + 0.5f);
+            if (fill > 0) dv_fill(fb, tx + 2, 31, fill, 2, k == selected ? DV_C_LIME : DV_C_DEEP);
+            int peak = (int)(anim_peak[k] * (float)mw + 0.5f);
+            if (peak > 1 && peak < mw) dv_fill(fb, tx + 2 + peak, 30, 1, 3, DV_C_TEXT);
+        }
     }
     if (selected < DV_LIVE) {
-        int y = (int)(anim_pill_x + 0.5f);
-        dv_rframe(fb, 0, y - 1, 18, RAIL_H + 2, 4, DV_C_LIME, DV_C_BASE);
-        dv_rframe(fb, 1, y, 16, RAIL_H, 3, DV_C_LIME, DV_C_BASE);
-        int k = selected, fill = tracks[k].mute ? 0 : (int)(anim_meter[k] * (float)(RAIL_H - 4) + 0.5f);
-        if (fill > 0) dv_fill(fb, 3, y + RAIL_H - 2 - fill, 12, fill, DV_C_LIME);
-        buf[0] = (char)('1' + k); buf[1] = 0;
-        dv_text(fb, DV_FONT_SMALL, 9, y + 2, 1, tracks[k].mute ? "M" : buf, DV_C_TEXT);
-        if (has_keys(&tracks[k])) rail_keys(fb, y, rec);
-        dv_fill(fb, 18, y + RAIL_H / 2 - 1, 3, 3, DV_C_LIME);
-        dv_glow(fb, 9.0f, (float)y + (float)RAIL_H * 0.5f, 22.0f, DV_C_LIME, 0.25f);
+        int tx = (int)(anim_pill_x + 0.5f), k = selected;
+        uint16_t edge_c = tracks[k].mute ? DV_C_K4 : DV_C_LIME;
+        dv_glow(fb, (float)tx + (float)TRACK_W * 0.5f, 22.0f, 9.0f, edge_c, 0.35f);
+        dv_fill(fb, tx + 4, 20, TRACK_W - 8, 1, edge_c);
     }
 
-    /* the picture: the machine's own, the whole middle of the screen */
-    if (load_cursor >= 0 && !menu_open) {        /* the LOAD list: the choice in the middle, its free neighbours */
-        for (int d = -2; d <= 2; d++) {
-            int n = load_cursor, steps = d < 0 ? -d : d, dir = d < 0 ? -1 : 1, ok = 1;
-            for (int i = 0; i < steps && ok; i++) {
-                do n += dir; while (n >= 0 && n <= (int)NMACHINE && !machine_free((unsigned)n, t));
-                ok = n >= 0 && n <= (int)NMACHINE;
-            }
-            if (!ok) continue;
-            int y = 86 + d * 22;
-            if (!d) dv_glow(fb, 130.0f, (float)y + 10.0f, 60.0f, DV_C_LIME, 0.25f);
-            dv_text(fb, d ? DV_FONT_SMALL : DV_FONT_MEDIUM, 130, d ? y + 3 : y, 1,
-                    n ? MACHINES[n - 1]->name : "EMPTY", d ? (d == 1 || d == -1 ? DV_C_DIM : DV_C_LINE) : DV_C_LIME);
+    /* razor-thin optical 16-step timeline across full width (y = 34..37) */
+    {
+        const float x0 = 5.0f, w = 230.0f;
+        dv_fill(fb, 5, 35, 230, 1, DV_RGB(0x19, 0x22, 0x30));
+        for (unsigned b = 0; b < 4u; b++) {
+            int bx = 5 + (int)b * 230 / 4;
+            dv_fill(fb, bx, 34, 1, 3, dv_mix565(DV_C_LINE, DV_C_TEXT, anim_lamp[b]));
         }
-    } else if (m && m->visual) m->visual(fb, 22, 28, 216, 140, playing ? step16 : 16u);
-    else dv_text(fb, DV_FONT_SMALL, 130, 90, 1, "NO MACHINE YET", DV_C_FAINT);
+        if (playing) {
+            float at = ((float)step16 + dv_step_phase()) / 16.0f, hx = x0 + at * w;
+            float tail = hx - 30.0f < x0 ? x0 : hx - 30.0f;
+            dv_fill(fb, (int)tail, 35, (int)(hx - tail), 1, DV_C_DEEP);
+            dv_glow(fb, hx, 35.5f, 4.5f, DV_C_LIME, 0.85f);
+            dv_disc(fb, hx, 35.5f, 1.8f, DV_C_TEXT);
+        }
+    }
+
+    /* widescreen holographic viewport (y = 38..165, full 232 px width centred at cx = 120, cy = 101) */
+    brackets(fb, 3, 38, 234, 127, 6, DV_RGB(0x20, 0x2C, 0x3C));
+    if (m && m->visual) m->visual(fb, 4, 38, 232, 127, playing ? step16 : 16u);
+    else dv_text(fb, DV_FONT_SMALL, 120, 95, 1, "NO MACHINE YET", DV_C_FAINT);
 
     if (preset_open) {
         draw_presets(fb);
@@ -1283,26 +1388,44 @@ static void draw_main(uint16_t *fb)
     }
     if (focus_left > 0.0f && load_cursor < 0) draw_focus(fb, t);
 
-    /* the page: its name, where it is among the pages, the track's level */
+    /* floating telemetry split bar (y = 166..179) */
     unsigned pages = page_count(t);
-    dv_fill(fb, 0, 168, (int)DV_LCD, 1, DV_C_LINE);
-    dv_text(fb, DV_FONT_SMALL, 6, 170, 0, is_mix_page(t) ? "MIX" : is_filter_page(t) ? "FILTER" : m->page_names[t->page], DV_C_LIME);
-    int pitch = pages > 9 ? 6 : pages > 5 ? 8 : 11;
+    dv_fill(fb, 0, 166, (int)DV_LCD, 14, DV_RGB(0x0A, 0x0E, 0x15));
+    dv_fill(fb, 0, 166, (int)DV_LCD, 1, DV_RGB(0x18, 0x22, 0x30));
+    dv_fill(fb, 0, 179, (int)DV_LCD, 1, DV_RGB(0x12, 0x19, 0x23));
+    dv_fill(fb, 4, 169, 2, 8, DV_C_LIME);
+    dv_text(fb, DV_FONT_SMALL, 9, 166, 0, is_mix_page(t) ? "MIX" : is_filter_page(t) ? "FILTER" : m->page_names[t->page], DV_C_LIME);
+    int pitch = pages > 9 ? 7 : pages > 5 ? 9 : 11;
     for (unsigned p = 0; p < pages; p++) {
-        float px = 128.0f - (float)pages * (float)pitch * 0.5f + (float)p * (float)pitch;
-        if (p == t->page) { dv_glow(fb, px, 177.0f, 7.0f, DV_C_LIME, 0.7f); dv_disc(fb, px, 177.0f, 2.6f, DV_C_LIME); }
-        else dv_disc(fb, px, 177.0f, 1.4f, DV_C_FAINT);
+        int px = 120 - ((int)pages * pitch) / 2 + (int)p * pitch;
+        if (p == t->page) {
+            dv_glow(fb, (float)px + 3.0f, 173.0f, 6.0f, DV_C_LIME, 0.55f);
+            dv_fill(fb, px - 1, 172, 7, 2, DV_C_LIME);
+        } else {
+            dv_fill(fb, px + 1, 172, 3, 2, DV_C_LINE);
+        }
     }
     if (selected < MASTER) {
-        dv_text(fb, DV_FONT_SMALL, 234, 170, 2, number(t->mix[MIX_LEVEL], buf), DV_C_DIM);
-        dv_text(fb, DV_FONT_SMALL, 234 - 28, 170, 2, "LVL", DV_C_FAINT);
+        if (m) {
+            const char *kmode = has_keys(t) ? (rec ? "REC" : "KEYS")
+                : (m == &DV_SISMO_BOX || m == &DV_PERC_BOX || m == &DV_SWARM_ENGINE || m == &DV_STAB_BOX || m == &DV_BREAKS) ? "STEP"
+                : (m == &DV_BLEEPS || m == &DV_ELASTICO || m == &DV_MINI_ATLANTIS) ? "SEQ"
+                : (m == &DV_PHRASE_BOX) ? "SHOT" : m->key ? "ROOT" : 0;
+            if (kmode) dv_text(fb, DV_FONT_SMALL, 180, 166, 2, kmode,
+                               has_keys(t) ? (rec ? DV_C_K4 : DV_C_LIME) : DV_C_DIM);
+        }
+        int lv = t->mix[MIX_LEVEL], bw = (lv * 22 + 50) / 100;
+        dv_text(fb, DV_FONT_SMALL, 236, 166, 2, number(lv, buf), tracks[selected].mute ? DV_C_LINE : DV_C_TEXT);
+        dv_fill(fb, 184, 172, 22, 2, DV_C_PANEL);
+        if (bw > 0) dv_fill(fb, 184, 172, bw, 2, tracks[selected].mute ? DV_C_K4 : DV_C_LIME);
     }
 
-    /* the four parameters, each in its knob's colour */
+    /* four futuristic monolith parameter blades matching physical KNOB 1..4 */
+    int lfo_page = selected == MASTER && dv_fx_lfo_of_page(t->page) >= 0;
     for (unsigned kn = 0; kn < 4u; kn++) {
         int16_t *value = 0;
         const dv_param_t *d = knob_param(t, kn, &value);
-        param_cell(fb, (int)kn * 60, kn, d, value, anim_knob[kn]);
+        param_cell(fb, (int)kn * 60, kn, d, value, anim_knob[kn], lfo_page && kn == 3u && d != 0);
     }
 }
 
@@ -1332,7 +1455,7 @@ static void draw_menu(uint16_t *fb)
 /* the LFO TARGET list, while TARGET turns: the targets around the chosen one, the chosen one framed */
 static void draw_target_list(uint16_t *fb)
 {
-    char name[20], title[16] = "LFO 1 TARGET";
+    char name[24], title[16] = "LFO 1 TARGET";
     int lfo = dv_fx_lfo_of_page(tracks[MASTER].page), cur = 0;
     int16_t *value = 0;
     if (lfo < 0 || !knob_param(&tracks[MASTER], 3u, &value)) return;
@@ -1343,7 +1466,7 @@ static void draw_target_list(uint16_t *fb)
     dv_text(fb, DV_FONT_SMALL, 120, 30, 1, title, DV_KNOB_C[3]);
     for (int d = -3; d <= 3; d++) {
         int y = 48 + (d + 3) * 17;
-        if (!dv_mod_target_name(cur + d, name) || cur + d < 0) continue;
+        if (cur + d < 0 || !dv_mod_target_name(cur + d, name)) continue;
         if (!d) dv_rrect(fb, 32, y, 176, 15, 7, DV_KNOB_C[3]);
         dv_text(fb, DV_FONT_SMALL, 40, y, 0, name, !d ? DV_C_BASE : d == -1 || d == 1 ? DV_C_TEXT : DV_C_DIM);
     }
@@ -1353,7 +1476,7 @@ void dv_draw(uint16_t *fb)
 {
     draw_main(fb);
     if (menu_open) draw_menu(fb);
-    else if (target_list_left > 0.0f && selected == MASTER && !preset_open) draw_target_list(fb);
+    else if (target_list_left > 0.0f && selected == MASTER && !preset_open && !mixer_open) draw_target_list(fb);
 }
 
 #include "dv_remote.inc"                  /* the Drelva app: remote control over SysEx */

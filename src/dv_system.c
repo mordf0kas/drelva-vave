@@ -7,6 +7,7 @@
 #include "dv.h"
 #include "dv_dsp.h"
 #include "dv_gfx.h"
+#include "dv_clock.h"
 
 static const char *const SOURCES[2] = {"AUTO", "INT"};
 static const char *const ON_OFF[2] = {"OFF", "ON"};
@@ -19,8 +20,8 @@ static const dv_param_t PARAMS[DV_SET_COUNT] = {
 };
 static const int8_t LAYOUT[3][4] = {
     {DV_SET_CLOCK_SOURCE, DV_SET_CLOCK_OFFSET, DV_SET_CLOCK_SEND, -1},
-    {DV_SET_BLUETOOTH, DV_SET_USB_AUDIO, DV_SET_USB_BITS, -1},
-    {DV_SET_BRIGHT, DV_SET_KEY_LEDS, -1, -1}};
+    {DV_SET_BLUETOOTH, DV_SET_USB_AUDIO, -1, -1},
+    {DV_SET_KEY_LEDS, -1, -1, -1}};
 static const char *const PAGES[3] = {"CLOCK", "LINK", "PANEL"};
 static int16_t values[DV_SET_COUNT];
 static uint8_t changed;
@@ -109,16 +110,17 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
     *p = 0;
     state[3] = load;
     /* following: where from, the tempo to a tenth and how unevenly the ticks come ("BT 134.0 +-3MS") */
-    char clock[36], *q = clock;
+    char clock[40], *q = clock;
     if (dv_clock_is_external()) {
         int t = dv_clock_ext_tenths();
+        unsigned jit = (unsigned)(dv_clock_jitter_ms() + 0.5f), gaps = dv_clock_gaps();
         q = put(q, clock_input ? clock_input : "EXT"); q = put(q, " ");
         q = put_number(q, (unsigned)(t / 10)); q = put(q, "."); q = put_number(q, (unsigned)(t % 10));
-        q = put(q, " +-"); q = put_number(q, (unsigned)(dv_clock_jitter_ms() + 0.5f));
-        q = put(q, "MS GAP "); q = put_number(q, dv_clock_gaps());
+        q = put(q, " +-"); q = put_number(q, jit > 99u ? 99u : jit);
+        q = put(q, "M G"); q = put_number(q, gaps > 999u ? 999u : gaps);
     }
     *q = 0;
-    state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? clock : "INTERNAL, LISTENING";
+    state[0] = values[DV_SET_CLOCK_SOURCE] ? "INTERNAL" : dv_clock_is_external() ? clock : "INT, LISTENING";
     state[1] = !values[DV_SET_USB_AUDIO] ? "STEREO MIX" : "TRACKS 1-4";   /* Melodee's descriptor: 2 or 4 inputs */
     state[2] = bt_status ? bt_status : values[DV_SET_BLUETOOTH] ? "MIDI ON" : "OFF";
     for (int i = 0; i < 4; i++) {
@@ -126,18 +128,21 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
                 : load_cpu >= 0 && load_late == 0u;
         uint16_t ink = i == 3 && load_cpu >= 80 ? DV_C_LIME : DV_C_TEXT;
         float ly = (float)(y + 9 + i * 20);
-        if (lit) dv_glow(fb, (float)x + 5.0f, ly, 8.0f, DV_C_LIME, 0.8f);
-        dv_disc(fb, (float)x + 5.0f, ly, 3.0f, lit ? DV_C_LIME : DV_C_LINE);
+        if (lit) dv_glow(fb, (float)x + 5.0f, ly, 8.0f, DV_C_LIME, i == 0 ? 0.45f + 0.55f * dv_clock_ext_pulse() : 0.8f);
+        dv_disc(fb, (float)x + 5.0f, ly, 3.0f, lit ? (i == 0 ? dv_mix565(DV_C_DEEP, DV_C_TEXT, dv_clock_ext_pulse()) : DV_C_LIME) : DV_C_LINE);
         dv_text(fb, DV_FONT_SMALL, x + 16, y + 2 + i * 20, 0, names[i], DV_C_DIM);
         dv_text(fb, DV_FONT_SMALL, x + w, y + 2 + i * 20, 2, state[i], ink);
     }
     /* the pulse: a line across with a heartbeat on each beat of the bar; the part of the bar played lit */
     float pos = s16 < 16u ? ((float)s16 + dv_step_phase()) / 16.0f : -1.0f, base = (float)(y + h - 22), lx = (float)x, ly = base;
+    float ext_p = dv_clock_ext_pulse();
     for (int i = 1; i <= 64; i++) {
         float u = (float)i / 64.0f, b = u * 4.0f - (float)(int)(u * 4.0f);
         float py = base - (b < 0.1f ? dv_sin(b * 5.0f) * 16.0f : 0.0f);
         float px = (float)x + u * (float)w;
-        dv_line_glow(fb, lx, ly, px, py, 1.5f, u <= pos ? DV_C_LIME : DV_C_LINE, u <= pos ? 0.9f : 0.5f);
+        int on = pos >= 0.0f && u <= pos;
+        uint16_t lc = on ? DV_C_LIME : ext_p > 0.05f ? dv_mix565(DV_C_LINE, DV_C_DEEP, ext_p) : DV_C_LINE;
+        dv_line_glow(fb, lx, ly, px, py, 1.5f, lc, on ? 0.9f : 0.5f + 0.3f * ext_p);
         lx = px; ly = py;
     }
     if (pos >= 0.0f) dv_glow(fb, (float)x + pos * (float)w, base, 10.0f, DV_C_TEXT, 0.8f);

@@ -26,7 +26,8 @@
 #include "../dv_gfx.h"
 
 #define NSTAGE 8
-#define ECHO_LEN 2048u                         /* at a quarter of the sample rate: about 186 ms x 4 */
+#define ECHO_LEN 4096u                         /* at 1/6 of the sample rate (7350 Hz): ~557 ms max */
+#define ECHO_DECIM 6u
 enum { STAGES, SCALE, OCTS, SEED, PENV, PDEC, DECAY, TONE, ECHO, TIME, FDBK, ROOT, STEP,
        S_PITCH, S_LEN = S_PITCH + NSTAGE, S_GATE = S_LEN + NSTAGE, S_ACC = S_GATE + NSTAGE, MOVE = S_ACC + NSTAGE, VARY,
        NPARAM };
@@ -47,11 +48,11 @@ static const dv_param_t PARAMS[NPARAM] = {
     EIGHT("ACCENT", 0, 1, 0, ON_OFF),
     {"MOVE", 0, 100, 50, 0}, {"VARY", 0, 100, 25, 0},
 };
-enum { PAGE_SEQ, PAGE_VOICE, PAGE_ECHO, PAGE_MOVE, PAGE_STEP, NPAGE };
+enum { PAGE_VOICE, PAGE_SEQ, PAGE_ECHO, PAGE_MOVE, PAGE_STEP, NPAGE };
 static int8_t LAYOUT[NPAGE][4] = {
-    {STAGES, SCALE, OCTS, SEED}, {PENV, PDEC, DECAY, TONE}, {ECHO, TIME, FDBK, ROOT}, {MOVE, VARY, -1, -1},
+    {TONE, DECAY, PENV, ECHO}, {STAGES, SCALE, OCTS, SEED}, {TIME, FDBK, PDEC, ROOT}, {MOVE, VARY, -1, -1},
     {STEP, S_PITCH, S_LEN, S_GATE}};
-static const char *const PAGES[NPAGE] = {"SEQ", "VOICE", "ECHO", "MOVE", "STEP"};
+static const char *const PAGES[NPAGE] = {"VOICE", "SEQ", "ECHO+", "MOVE", "STEP"};
 
 static int16_t values[NPARAM];
 static volatile uint8_t stage_now, pulse_now, running;
@@ -114,6 +115,7 @@ static void update(void)
     k.echo = (float)values[ECHO] * 0.01f;
     k.feedback = (float)values[FDBK] * (1.0f / 110.0f);
     k.move = (float)values[MOVE] * 0.01f;
+    dv_svf2_set(&v.tone, k.cutoff, 10.0f);
 }
 
 static void reset(void)
@@ -139,6 +141,11 @@ static void init(void)
 {
     held = 0;
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    for (unsigned i = 0; i < ECHO_LEN; i++) echo[i] = 0;
+    v.read_lp = v.fb_lp = v.acc = 0.0f;
+    v.quarter = 0;
+    v.write = 0;
+    v.delay = (uint32_t)((float)DV_FS * 15.0f / 134.0f * 3.0f / (float)ECHO_DECIM);
     generate();
     update();
     dv_svf2_set(&v.tone, k.cutoff, 10.0f);
@@ -190,14 +197,14 @@ static void trigger(int stage, float pulse_len, int pulses, int mode)
 static void step(unsigned s16, float step_len)
 {
     (void)s16;
-    /* the echo follows the clock: 1/16, 1/8, 3/16 or 1/4, at a quarter of the sample rate */
+    /* the echo follows the clock: 1/16, 1/8, 3/16 or 1/4, at 1/6 of the sample rate */
     static const uint8_t steps[4] = {1, 2, 3, 4};
-    uint32_t d = (uint32_t)(step_len * (float)steps[values[TIME]] * 0.25f);
+    uint32_t d = (uint32_t)(step_len * (float)steps[values[TIME]] / (float)ECHO_DECIM);
     v.delay = d < 1u ? 1u : d > ECHO_LEN - 1u ? ECHO_LEN - 1u : d;
 
-    /* the slow cycles: TONE and DECAY over sixteen bars, the feedback over eight */
-    float t16 = (float)(v.steps % 256u) * (1.0f / 256.0f), t8 = (float)(v.steps % 128u) * (1.0f / 128.0f);
-    v.steps++;
+    /* the slow cycles: TONE and DECAY over sixteen bars, the feedback over eight (from song position) */
+    uint32_t song = dv_song_step();
+    float t16 = (float)(song & 255u) * (1.0f / 256.0f), t8 = (float)(song & 127u) * (1.0f / 128.0f);
     float tone_oct = k.move * 1.1f * dv_sin(t16), decay_oct = k.move * 0.9f * dv_sin(t16 + 0.3f);
     dv_svf2_set(&v.tone, k.cutoff * dv_exp2(tone_oct), 10.0f);
     v.decay = dv_settle_ms(k.decay_ms * dv_exp2(decay_oct));
@@ -209,7 +216,7 @@ static void step(unsigned s16, float step_len)
 
     /* the stage and its pulse from the song position (never counted here): the stages' pulses add up to
        a cycle that starts at the song start, so a new pattern (SEQ) or an edit plays where it would have */
-    uint32_t total = 0, song = dv_song_step();
+    uint32_t total = 0;
     for (int i = 0; i < values[STAGES]; i++) total += (uint32_t)values[S_LEN + i];
     if (!total) return;
     uint32_t left = song % total;
@@ -261,19 +268,20 @@ static void render(float *out, unsigned n)
         if (v.phase >= 1.0f) v.phase -= 1.0f;
         float voice = dv_svf2_lp(&v.tone, dv_sin(v.phase) * v.env);
 
-        /* the echo: four samples averaged in, a smoothed read, a dark one-pole in the feedback */
-        float raw = (float)echo[(v.write + ECHO_LEN - v.delay) % ECHO_LEN] * (1.0f / 32767.0f);
-        v.read_lp += (raw - v.read_lp) * 0.25f;
-        v.fb_lp += (v.read_lp - v.fb_lp) * 0.27f;
+        /* the echo: ECHO_DECIM samples averaged in, a smoothed read, a dark one-pole in the feedback */
+        float raw = (float)echo[(v.write + ECHO_LEN - v.delay) & (ECHO_LEN - 1u)] * (1.0f / 32767.0f);
+        v.read_lp = dv_ftz(v.read_lp + (raw - v.read_lp) * 0.25f);
+        v.fb_lp = dv_ftz(v.fb_lp + (v.read_lp - v.fb_lp) * 0.27f);
         v.acc += voice + v.fb_lp * dv_clampf(k.feedback + v.fb_move, 0.0f, 0.92f);
-        if (++v.quarter >= 4u) {
+        if (++v.quarter >= ECHO_DECIM) {
             v.quarter = 0;
-            echo[v.write] = (int16_t)(dv_softclip(v.acc * 0.25f) * 32767.0f);
+            echo[v.write] = (int16_t)(dv_softclip(v.acc * (1.0f / (float)ECHO_DECIM)) * 32767.0f);
             v.acc = 0.0f;
-            v.write = (v.write + 1u) % ECHO_LEN;
+            v.write = (v.write + 1u) & (ECHO_LEN - 1u);
         }
         out[i] = dv_softclip(voice + v.read_lp * k.echo);
     }
+    v.env = dv_ftz(v.env);
 }
 
 /* the picture: the stages as rays from the middle, as long as their pitch, the stage playing bright (a

@@ -35,7 +35,7 @@ mkdir -p build/gen "$OUT"
 emcc -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Werror=double-promotion -Ibuild/gen -Isrc $FLAGS \
     --no-entry -sSTANDALONE_WASM -sSTACK_SIZE=262144 -sINITIAL_MEMORY=4194304 -sFILESYSTEM=0 \
     -o "$OUT/drelva-vave.wasm" emu/dv_web.c src/*.c $MACHINES
-cp emu/worklet.js "$OUT/"
+cp emu/worklet.js emu/apps.html emu/mirror.html "$OUT/"
 if [ "$1" = "--breaks" ]; then
     sed -e 's/drelva-vave-presets/breaks-presets/g' -e 's/<title>[^<]*</<title>Breaks</' emu/index.html > "$OUT/index.html"
 else

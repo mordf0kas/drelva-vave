@@ -69,9 +69,9 @@ static volatile int8_t transpose, live_semi;    /* live_semi: KEYS, the chord's 
 static volatile uint8_t step_now = 255;
 static struct { float cutoff_units, env_units, res, amp_decay, filt_decay, detune_units; } k;
 static struct {
-    float phase[4], env, fenv;
+    float phase[4], env, env_target, fenv, fenv_target;
     dv_svf2_t filter;
-} v = {{0.0f, 0.25f, 0.5625f, 0.8125f}, 0.0f, 0.0f, {0.0f, 0.0f, 0.0f, 0.0f}};   /* spread: no flam at the start */
+} v = {{0.0f, 0.25f, 0.5625f, 0.8125f}, 0.0f, 0.0f, 0.0f, 0.0f, {0.0f, 0.0f, 0.0f, 0.0f}};   /* spread: no flam at the start */
 
 static void update(void)
 {
@@ -92,12 +92,12 @@ static void update(void)
 static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
-    bar = NBAR - 1;
+    bar = 0;
     transpose = 0;
     update();
 }
 
-static void reset(void) { bar = NBAR - 1; }
+static void reset(void) { bar = 0; }
 static void action(void) { stab_now = 1; }
 static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static void key(int note)
@@ -140,7 +140,7 @@ static void render(float *out, unsigned n)
     float root = 4.0f * 1536.0f + (float)(values[ROOT] + shift) * 128.0f;   /* C3; ROOT -5: G2 */
     if (stab_now) {
         stab_now = 0;
-        v.env = v.fenv = 1.0f;
+        v.env_target = v.fenv_target = 1.0f;
         flash = 5000;
     }
     for (int o = 0; o < 4; o++) {
@@ -154,12 +154,18 @@ static void render(float *out, unsigned n)
             if (v.phase[o] >= 1.0f) v.phase[o] -= 1.0f;
             sum += dv_saw_blep(v.phase[o], inc[o]);
         }
-        v.env *= k.amp_decay;
-        v.fenv *= k.filt_decay;
-        dv_svf2_set(&v.filter, dv_pitch_hz(k.cutoff_units + v.fenv * k.env_units), k.res);
+        v.env += (v.env_target - v.env) * 0.045f;
+        v.env_target *= k.amp_decay;
+        v.fenv += (v.fenv_target - v.fenv) * 0.045f;
+        v.fenv_target *= k.filt_decay;
+        if ((i & 7u) == 0u) dv_svf2_set(&v.filter, dv_pitch_hz(k.cutoff_units + v.fenv * k.env_units), k.res);
         float x = dv_svf2_lp(&v.filter, sum * 0.25f) * v.env;
         out[i] = dv_softclip(x * 1.5f);
     }
+    v.env = dv_ftz(v.env);
+    v.env_target = dv_ftz(v.env_target);
+    v.fenv = dv_ftz(v.fenv);
+    v.fenv_target = dv_ftz(v.fenv_target);
     flash = (uint16_t)(flash > n ? flash - n : 0u);
 }
 

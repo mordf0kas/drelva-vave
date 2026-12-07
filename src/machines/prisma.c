@@ -65,8 +65,10 @@ static struct {
     unsigned sw;
     dv_svf_t f1, f2, modes[4], lpg, dust;
     dv_rng_t noise;
-    float str[STRING_MAX], str_lp;
+    int16_t str[STRING_MAX];
+    float str_lp;
     unsigned str_w;
+    dv_dcblock_t str_dc;
 } v = {.units = 4224.0f, .target_units = 4224.0f, .noise = {0x1234567u}};
 
 static void generate(void)
@@ -101,12 +103,14 @@ static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
     transpose = 0;
+    for (unsigned i = 0; i < STRING_MAX; i++) v.str[i] = 0;
+    v.str_dc.x1 = v.str_dc.y1 = 0.0f;
     update();
 }
 
 static void reset(void) { pos_step = (uint8_t)(values[LENGTH] - 1); v.lfo = 0.0f; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 37) % 100); generate(); }
-static void key(int note) { if (note >= 0) transpose = (int8_t)(note - 7); }
+static void key(int note) { if (note >= 0) transpose = (int8_t)dv_clampf((float)(note - 14), -12.0f, 12.0f); }
 
 static void step(unsigned s16, float step_len)
 {
@@ -151,9 +155,8 @@ static void render(float *out, unsigned n)
         v.gate_target = 1.0f;
         v.excite = 1.0f;
     }
-    float lfo_inc = (float)n / ((float)RATE_BARS[values[RATE]] * 16.0f * step_samples);
-    v.lfo += lfo_inc;
-    if (v.lfo >= 1.0f) v.lfo -= 1.0f;
+    (void)step_samples;
+    v.lfo = dv_song_cycle((unsigned)RATE_BARS[values[RATE]] * 16u);
 
     float hz0 = dv_pitch_hz(dv_clampf(v.units, 0.0f, 13000.0f));
     float timbre = dv_clampf(k.timbre + k.move * dv_sin(v.lfo) + k.tmod * v.gate, 0.0f, 1.0f);
@@ -168,7 +171,7 @@ static void render(float *out, unsigned n)
     } else if (model == M_MODAL) {
         float spread = h * 1.6f;
         const float r[4] = {1.0f, 2.0f + spread * 0.6f, 3.0f + spread * 1.9f, 4.2f + spread * 3.3f};
-        float damp = 0.02f - m * 0.0185f;
+        float damp = 0.025f - m * 0.015f;
         for (int i = 0; i < 4; i++) dv_svf_set(&v.modes[i], dv_clampf(hz0 * r[i], 20.0f, 7500.0f), damp);
     } else if (model == M_DUST) {
         dv_svf_set(&v.dust, dv_clampf(hz0 * (1.0f + timbre * 7.0f), 40.0f, 7500.0f), 0.5f - m * 0.48f);
@@ -199,6 +202,7 @@ static void render(float *out, unsigned n)
     }
     float string_len = (float)DV_FS / hz_b, excite_step = 1.0f / (string_len * 1.5f);
     if (string_len > (float)(STRING_MAX - 2u)) string_len = (float)(STRING_MAX - 2u);
+    float modal_step = 1.0f / (2.0f + (1.0f - timbre) * 400.0f);
 
     for (unsigned i = 0; i < n; i++) {
         hz += hz_step;
@@ -220,7 +224,7 @@ static void render(float *out, unsigned n)
             break;
         }
         case M_FOLD: {
-            float s = dv_sin(v.phase) + (h - 0.5f) * 0.8f;
+            float s = dv_sin(v.phase) + h * 0.45f * dv_sin(v.phase * 2.0f);
             x = tri_fold(s * (1.0f + timbre * 5.0f));
             v.phase3 += inc * 0.5f;
             if (v.phase3 >= 1.0f) v.phase3 -= 1.0f;
@@ -231,7 +235,7 @@ static void render(float *out, unsigned n)
             float ratio = RATIOS[(int)(h * 7.99f)];
             v.phase2 += inc * ratio;
             if (v.phase2 >= 1.0f) v.phase2 -= (float)(int)v.phase2;
-            float mod = dv_sin(v.phase2 + v.fb * m * 0.3f);
+            float mod = dv_sin(v.phase2 + v.fb * m * 0.14f);
             v.fb = mod;
             x = dv_sin(v.phase + mod * timbre * timbre * 1.2f);
             break;
@@ -255,8 +259,10 @@ static void render(float *out, unsigned n)
             float rd = (float)v.str_w - len;
             if (rd < 0.0f) rd += (float)STRING_MAX;
             unsigned r0 = (unsigned)rd, r1 = (r0 + 1u) % STRING_MAX;
-            float fr = rd - (float)r0, y = v.str[r0] + (v.str[r1] - v.str[r0]) * fr;
-            v.str_lp += (y - v.str_lp) * (0.25f + h * 0.7f);              /* HARM: brightness */
+            float fr = rd - (float)r0;
+            float s0 = (float)v.str[r0] * (1.0f / 24576.0f), s1 = (float)v.str[r1] * (1.0f / 24576.0f);
+            float y = s0 + (s1 - s0) * fr;
+            v.str_lp = dv_ftz(v.str_lp + (y - v.str_lp) * (0.25f + h * 0.7f));   /* HARM: brightness */
             float in = 0.0f;
             if (v.excite > 0.0f) {                                        /* the pluck: a soft noise burst */
                 float noise = dv_rng_bipolar(&v.noise);
@@ -264,21 +270,24 @@ static void render(float *out, unsigned n)
                 v.excite -= excite_step;
             }
             in += dv_rng_bipolar(&v.noise) * m * m * 0.02f;               /* MORPH: bowed, a breath of noise */
-            v.str[v.str_w] = dv_softclip(in + v.str_lp * (0.97f + timbre * 0.0295f));
+            float sfb = dv_softclip(dv_dcblock(&v.str_dc, in + v.str_lp * (0.97f + timbre * 0.0295f)));
+            v.str[v.str_w] = (int16_t)(dv_clampf(sfb, -1.2f, 1.2f) * 24576.0f);
             v.str_w = (v.str_w + 1u) % STRING_MAX;
             x = dv_softclip(y * 2.5f);
             break;
         }
         case M_MODAL: {
             float in = 0.0f;
-            if (v.excite > 0.0f) {                                        /* the mallet: harder is shorter */
-                in = v.excite * dv_rng_bipolar(&v.noise) * 0.3f + v.excite * 0.2f;
-                v.excite -= 1.0f / (2.0f + (1.0f - timbre) * 400.0f);
+            if (v.excite > 0.0f) {                                        /* the mallet: zero-mean noise */
+                in = v.excite * dv_rng_bipolar(&v.noise) * 0.45f;
+                v.excite -= modal_step;
             }
             float sum = 0.0f;
             static const float G[4] = {1.0f, 0.7f, 0.5f, 0.35f};
             for (int r = 0; r < 4; r++) {
                 (void)dv_svf_lp(&v.modes[r], in);
+                v.modes[r].low = dv_ftz(dv_clampf(v.modes[r].low, -2.5f, 2.5f));
+                v.modes[r].band = dv_ftz(dv_clampf(v.modes[r].band, -2.5f, 2.5f));
                 sum += v.modes[r].band * G[r];
             }
             x = dv_softclip(sum * 2.0f);

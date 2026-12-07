@@ -45,17 +45,27 @@ static const char *const PAGES[5] = {"GROOVE", "CHOP", "KIT", "TONE", "EDIT"};
 static int16_t values[NPARAM];
 #define PAT(i) ((uint8_t)values[S_STEP + (i)])            /* drum bits, ACCENT for a loud one */
 static volatile uint8_t playing_slice, played_from, chopped, regen;
+static int16_t seen_style = -1, seen_seed = -1;
+static uint32_t seen_pat_hash;
 static uint8_t slice_at, bar;
 static dv_rng_t rng = {0xB4EA45u};
-static struct { float tune, decay, crunch, bright, level[4], swing; } k;
+static struct { float tune, decay, crunch, bright, level[4], swing, k_decay, s_decay, r_decay; } k;
 static struct {
     float pending, ratchet_left, ratchet_every, slice_len;   /* samples to the second slice / next ratchet */
     uint8_t pending_slice, ratchets, ratchet_mask;
     float k_env, k_att, k_phase, k_pitch;
     float s_env, s_att, s_phase, h_env, h_att, h_decay, r_env, r_att, r_phase, r_mod;
     float vel_k, vel_s, vel_h, vel_r, crush_hold, crush_n;
-    dv_svf_t s_band, h_high;
+    dv_svf_t s_band;
+    dv_svf2_t h_high;
 } v;
+
+static uint32_t pat_hash(void)
+{
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < NSLICE; i++) h = (h ^ (uint8_t)values[S_STEP + i]) * 16777619u;
+    return h;
+}
 
 /* a two-bar pattern from STYLE and SEED: a fixed skeleton per style, with ghosts, hats and the odd
    extra kick drawn from the seed */
@@ -87,16 +97,36 @@ static void update(void)
     k.bright = (float)values[BRIGHT] * 0.01f;
     for (int i = 0; i < 4; i++) { float l = (float)values[L_KICK + i] * 0.01f; k.level[i] = l * l; }
     k.swing = (float)values[SWING] * 0.003f;          /* up to 30 % of a slice, on the off ones */
+    k.k_decay = dv_decay_ms(100.0f * k.decay);
+    k.s_decay = dv_decay_ms(150.0f * k.decay);
+    k.r_decay = dv_decay_ms(400.0f * k.decay);
+    dv_svf_set(&v.s_band, 1100.0f + 1500.0f * k.bright, 1.3f);         /* a wide band, 1-6 kHz */
+    dv_svf2_set(&v.h_high, 3800.0f + 4500.0f * k.bright, 50.0f);
+    uint32_t h = pat_hash();
+    if (h != seen_pat_hash) {
+        /* a preset load replaced S_STEP[] alongside STYLE/SEED: keep the loaded steps */
+        seen_pat_hash = h;
+        seen_style = values[STYLE];
+        seen_seed = values[SEED];
+    } else if (seen_style >= 0 && (values[STYLE] != seen_style || values[SEED] != seen_seed)) {
+        seen_style = values[STYLE];
+        seen_seed = values[SEED];
+        generate();
+        seen_pat_hash = pat_hash();
+    }
 }
 
 static void init(void)
 {
     for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
-    update();
+    seen_style = values[STYLE];
+    seen_seed = values[SEED];
     generate();
+    seen_pat_hash = pat_hash();
+    update();
 }
-static void reset(void) { slice_at = 0; bar = 0; }
-static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
+static void reset(void) { slice_at = 0; bar = 0; v.pending = 0.0f; v.ratchets = 0; }
+static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); seen_seed = values[SEED]; regen = 1; }
 static const int8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const int8_t BLACK[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
@@ -158,7 +188,7 @@ static void play_slice(int at, float slice_len)
 static void step(unsigned s16, float step_len)
 {
     (void)s16;
-    if (regen) { regen = 0; generate(); }
+    if (regen) { regen = 0; generate(); seen_pat_hash = pat_hash(); }
     int x2 = values[SPEED] == 1;
     float slice_len = x2 ? step_len * 0.5f : step_len;
     uint32_t sl = dv_song_step() * (x2 ? 2u : 1u);    /* the slice from the song position (dv_song_step), never counted here: always on the bar */
@@ -177,10 +207,7 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS, tune = k.tune;
-    /* the kit after Diogo's references: a deep sub kick, a bright snare with no body; BRIGHT opens snare and hats */
-    dv_svf_set(&v.s_band, 1100.0f + 1500.0f * k.bright, 1.3f);         /* a wide band, 1-6 kHz */
-    dv_svf_set(&v.h_high, 3800.0f + 4500.0f * k.bright, 0.45f);
-    float k_decay = dv_decay_ms(100.0f * k.decay), s_decay = dv_decay_ms(150.0f * k.decay), r_decay = dv_decay_ms(400.0f * k.decay);
+    float k_decay = k.k_decay, s_decay = k.s_decay, r_decay = k.r_decay;
     for (unsigned i = 0; i < n; i++) {
         if (v.pending > 0.0f && (v.pending -= 1.0f) <= 0.0f) play_slice(v.pending_slice, v.slice_len);
         if (v.ratchets && (v.ratchet_left -= 1.0f) <= 0.0f) {
@@ -206,8 +233,7 @@ static void render(float *out, unsigned n)
         float s_low = dv_svf_lp(&v.s_band, noise), s_high = noise - s_low - v.s_band.q * v.s_band.band;
         float snare = (v.s_band.band * 1.1f + s_high * 0.12f * k.bright + dv_sin(v.s_phase) * 0.12f) * v.s_env;
         /* hats: noise, high-passed */
-        float hl = dv_svf_lp(&v.h_high, noise);
-        float hats = (noise - hl - 0.4f * v.h_high.band) * v.h_env * 0.6f;
+        float hats = dv_svf2_hp(&v.h_high, noise) * v.h_env * 0.6f;
         /* ride: an inharmonic FM ping */
         v.r_mod += 1170.0f * tune * inv; if (v.r_mod >= 1.0f) v.r_mod -= 1.0f;
         v.r_phase += 520.0f * tune * inv; if (v.r_phase >= 1.0f) v.r_phase -= 1.0f;

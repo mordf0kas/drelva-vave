@@ -30,8 +30,9 @@ static volatile int8_t root = 7;                 /* G: in key with the kick and 
 static volatile uint8_t reroll;
 static struct { float damping, gain, register_hz, drift, pump, release, air, crackle; } k;
 static struct {
-    dv_svf_t res[NVOICE], ring, hiss;
-    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, start, phase_inc, gain, duck, pink, shift;
+    dv_svf2_t res[NVOICE];
+    dv_svf_t ring, hiss;
+    float amp[NVOICE], from[NVOICE], to[NVOICE], phase, start, phase_inc, gain, duck, duck_target, pink, shift;
     dv_rng_t noise;
 } v;
 static volatile float shown_amp[NVOICE], shown_duck;
@@ -39,8 +40,8 @@ static volatile float shown_amp[NVOICE], shown_duck;
 static void update(void)
 {
     float t = (float)values[TONE] * 0.01f;
-    k.damping = 0.30f * dv_exp2(-6.0f * t);                         /* 0.30 breathy .. 0.005 singing */
-    k.gain = 6.0f * dv_exp2(3.0f * t) * k.damping;                  /* narrow bands ring louder: even them out */
+    k.damping = 127.0f * (0.68f + 0.31f * t);                         /* 2x SVF resonance: 86 .. 126 */
+    k.gain = 2.6f * dv_exp2(-1.4f * t);                               /* even out resonant Q gain */
     k.register_hz = 110.0f * (float)(1 << values[OCTAVE]);            /* A2 .. A5, always in key */
     k.drift = (float)values[DRIFT] * 0.01f;
     k.pump = (float)values[PUMP] * 0.01f;
@@ -60,17 +61,17 @@ static void init(void)
 }
 
 static void action(void) { reroll = 1; }
-static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void key(int note) { if (note >= 0) root = (int8_t)((note + 5) % 12); }
 
 static void step(unsigned s16, float step_len)
 {
-    if ((s16 & 3u) == 0u) v.duck = 1.0f;          /* every beat pushes the haze down */
+    if ((s16 & 3u) == 0u) v.duck_target = 1.0f;   /* every beat pushes the haze down smoothly */
     v.phase_inc = 1.0f / (24.0f * step_len);      /* a new drift every bar and a half */
 }
 
 static void render(float *out, unsigned n)
 {
-    float target = dv_is_playing() ? 1.0f : 0.0f, inv = 1.0f / (float)DV_FS;
+    float target = dv_is_playing() ? 1.0f : 0.0f;
     /* each voice eases from where it is to a new level, all at once, every bar and a half */
     /* the cycle from the song position (never off the bar); SEQ starts a new drift from here to the
        end of this cycle */
@@ -87,22 +88,22 @@ static void render(float *out, unsigned n)
     v.phase = now;
     float e = v.start < 0.999f ? dv_clampf((now - v.start) / (1.0f - v.start), 0.0f, 1.0f) : 1.0f;
     float ease = e * e * (3.0f - 2.0f * e);
-    v.shift += ((float)dv_chord_shift() - v.shift) * 0.006f;     /* glides to the swarm's chord, about 1 s */
+    float sh_c = 1.0f - dv_exp2((float)n * (-0.0014f));
+    v.shift += ((float)dv_chord_shift() - v.shift) * sh_c;     /* glides to the swarm's chord, about 1 s */
     for (int i = 0; i < NVOICE; i++) {
         v.amp[i] = v.from[i] + (v.to[i] - v.from[i]) * ease;
         float hz = k.register_hz * dv_exp2(((float)(root - 9 + SHAPES[values[CHORD]][i]) + v.shift) * (1.0f / 12.0f));
-        if (hz > 5000.0f) hz = 5000.0f;
-        dv_svf_set(&v.res[i], hz, k.damping);
+        if (hz > 10000.0f) hz = 10000.0f;
+        dv_svf2_set(&v.res[i], hz, k.damping);
         shown_amp[i] = v.amp[i];
     }
-    (void)inv;
     for (unsigned i = 0; i < n; i++) {
         float white = dv_rng_bipolar(&v.noise);
-        v.pink += (white - v.pink) * 0.25f;                     /* a softer noise into the resonators */
+        v.pink = dv_ftz(v.pink + (white - v.pink) * 0.25f);      /* a softer noise into the resonators */
         float haze = 0.0f;
         for (int o = 0; o < NVOICE; o++) {
-            dv_svf_lp(&v.res[o], v.pink);
-            haze += v.res[o].band * v.amp[o];
+            float bp = dv_svf2_bp(&v.res[o], v.pink);
+            haze += bp * v.amp[o];
         }
         haze *= k.gain;
         float lowpart = dv_svf_lp(&v.hiss, white);
@@ -110,10 +111,12 @@ static void render(float *out, unsigned n)
         float impulse = 0.0f;
         if ((float)(dv_rng_u32(&v.noise) >> 8) * (1.0f / 16777216.0f) < k.crackle) impulse = dv_rng_bipolar(&v.noise) * 2.0f;
         dv_svf_lp(&v.ring, impulse);
-        v.duck *= k.release;
-        v.gain += (target - v.gain) * 0.0002f;                  /* fades in and out over about 120 ms */
+        v.duck += (v.duck_target - v.duck) * 0.015f;
+        v.duck_target = dv_ftz(v.duck_target * k.release);
+        v.gain = dv_ftz(v.gain + (target - v.gain) * 0.0002f);    /* fades in and out over about 120 ms */
         out[i] = dv_softclip((haze * (1.0f - v.duck * k.pump) + hiss + v.ring.band * 0.5f) * v.gain * 0.6f);   /* headroom: it used to sit in its clip (Diogo: drones too distorted) */
     }
+    v.duck = dv_ftz(v.duck);
     shown_duck = v.duck * k.pump;
 }
 

@@ -32,6 +32,7 @@ static int16_t values[NPARAM];
 static int8_t line_note[NSTEP];                  /* semitones, or -128: holds what was playing */
 static uint8_t line_slide[NSTEP];
 static volatile uint8_t at, regen = 1;
+static int16_t seen_seed = -1, seen_notes = -1, seen_slide = -1, seen_scale = -1;
 static volatile int8_t root;
 static volatile uint8_t held;                    /* KEYS: a key is down */
 static struct { float detune, cutoff_oct, res, drive, env_amt, move, sustain, level; } k;
@@ -66,12 +67,27 @@ static void update(void)
     k.sustain = (float)values[DECAY] * 0.01f;
     float l = (float)values[LEVEL] * 0.01f;
     k.level = l * l;
+    if (seen_seed >= 0 && (values[SEED] != seen_seed || values[NOTES] != seen_notes ||
+                           values[SLIDE] != seen_slide || values[SCALE] != seen_scale)) {
+        generate();
+        regen = 0;
+    }
+    seen_seed = values[SEED]; seen_notes = values[NOTES];
+    seen_slide = values[SLIDE]; seen_scale = values[SCALE];
 }
 
-static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); generate(); }
+static void init(void)
+{
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    seen_seed = values[SEED]; seen_notes = values[NOTES];
+    seen_slide = values[SLIDE]; seen_scale = values[SCALE];
+    generate();
+    regen = 0;
+    update();
+}
 static void reset(void) { at = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
-static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void key(int note) { if (note >= 0) root = (int8_t)((note + 1) % 12); }
 /* KEYS: semi over the root, in the line's register (E1 for root 0) */
 static void play(int semi, int on)
 {
@@ -113,7 +129,7 @@ static void render(float *out, unsigned n)
     dv_svf2_set(&v.filter, 50.0f * dv_exp2(dv_clampf(oct, 0.0f, 7.0f)), k.res);
     v.filter2.f = v.filter.f; v.filter2.q = 1.2f;
     dv_svf_set(&v.hp2, 90.0f, 1.4f);                    /* the second pole pair, no resonance */
-    v.fenv *= 0.985f;
+    v.fenv = dv_ftz(v.fenv * dv_exp2(-15.0f * (float)n * inv));
     /* after the rise the note settles to SUSTAIN and holds; stopped, it fades in about 80 ms */
     int keys = dv_keys_on(&DV_REESE), sound = keys ? held : dv_is_playing();   /* KEYS: while a key is down */
     float hold = sound ? v.peak * k.sustain : 0.0f, settle = sound ? 0.9998f : 0.9994f;

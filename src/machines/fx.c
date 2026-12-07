@@ -23,8 +23,9 @@ static uint16_t steps;
 static dv_rng_t rng = {0xF00DFEEDu};
 static struct { float wind, tone, level; } k;
 static struct {
-    float rise, rise_target, rise_inc, zap_env, zap_hz, zap_ph, wind_lp;
-    dv_svf_t band, wind;
+    float rise, rise_target, rise_inc, zap_env, zap_target, zap_att, zap_hz, zap_ph, wind_lp;
+    dv_svf2_t band;
+    dv_svf_t wind;
 } v;
 static volatile float shown_rise;
 
@@ -35,8 +36,8 @@ static void update(void)
     float l = (float)values[LEVEL] * 0.01f;
     k.level = l * l;
 }
-static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); }
-static void reset(void) { steps = 0; v.rise = 0.0f; v.rise_inc = 0.0f; }
+static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; v.zap_hz = 3000.0f; update(); }
+static void reset(void) { steps = 0; fire = 0; v.rise = 0.0f; v.rise_inc = 0.0f; v.zap_env = 0.0f; v.zap_target = 0.0f; v.zap_att = 0.0f; }
 static void action(void) { fire = 1; }
 
 static void step(unsigned s16, float step_len)
@@ -53,7 +54,8 @@ static void step(unsigned s16, float step_len)
     }
     if (pos == 0u && steps) v.rise_inc = -1.0f / (0.05f * (float)DV_FS);   /* drops on the one, in 50 ms */
     if ((s16 & 1u) && (float)(dv_rng_u32(&rng) >> 8) * (1.0f / 16777216.0f) < (float)values[ZAPS] * 0.004f) {
-        v.zap_env = 0.8f;
+        v.zap_target = 0.8f;
+        v.zap_att = 66.0f;
         v.zap_hz = 3000.0f + (float)(dv_rng_u32(&rng) % 3000u);
     }
 }
@@ -61,18 +63,27 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     float inv = 1.0f / (float)DV_FS;
-    dv_svf_set(&v.band, 300.0f * dv_exp2(v.rise * (4.0f + 2.0f * k.tone)), 0.25f);
+    int playing = dv_is_playing();
+    float wind_target = playing ? k.wind : 0.0f;
+    float rise_inc = v.rise_inc;
+    if (!playing) {
+        rise_inc = v.rise > 0.0f ? -1.0f / (0.05f * (float)DV_FS) : 0.0f;
+        v.rise_inc = rise_inc;
+    }
+    dv_svf2_set(&v.band, dv_clampf(300.0f * dv_exp2(v.rise * (4.0f + 2.0f * k.tone)), 80.0f, 12000.0f), 85.0f);
     dv_svf_set(&v.wind, 180.0f + 400.0f * k.tone, 0.3f);
     for (unsigned i = 0; i < n; i++) {
-        v.rise += v.rise_inc;
-        if (v.rise > 1.0f) { v.rise = 1.0f; v.rise_inc = 0.0f; }
-        if (v.rise < 0.0f) { v.rise = 0.0f; v.rise_inc = 0.0f; }
+        v.rise += rise_inc;
+        if (v.rise > 1.0f) { v.rise = 1.0f; v.rise_inc = 0.0f; rise_inc = 0.0f; }
+        if (v.rise < 0.0f) { v.rise = 0.0f; v.rise_inc = 0.0f; rise_inc = 0.0f; }
+        v.wind_lp += 0.002f * (wind_target - v.wind_lp);
+        v.wind_lp = dv_ftz(v.wind_lp);
         float noise = dv_rng_bipolar(&rng);
-        dv_svf_lp(&v.band, noise);
-        float riser = v.band.band * v.rise * v.rise * 1.8f;
+        float riser = dv_svf2_bp(&v.band, noise) * v.rise * v.rise * 1.8f;
         dv_svf_lp(&v.wind, noise);
-        float wind = v.wind.band * k.wind * 2.0f;
-        v.zap_env *= 0.9994f;
+        float wind = v.wind.band * v.wind_lp * 2.0f;
+        if (v.zap_att > 0.0f) { v.zap_env += (v.zap_target - v.zap_env) / v.zap_att; v.zap_att -= 1.0f; }
+        else v.zap_env = dv_ftz(v.zap_env * 0.9994f);
         v.zap_hz *= 0.9996f;                                       /* the laser falls */
         v.zap_ph += v.zap_hz * inv; if (v.zap_ph >= 1.0f) v.zap_ph -= 1.0f;
         float zap = dv_sin(v.zap_ph) * v.zap_env * 0.5f;

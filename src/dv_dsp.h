@@ -33,8 +33,25 @@ static inline float dv_log2(float x)
     return e - 1.7417939f + (2.8212026f + (-1.4699568f + (0.44717955f - 0.056570851f * m) * m) * m) * m;
 }
 
+/* flush IEEE-754 subnormals to zero so silent decays never stall the FPU */
+static inline float dv_ftz(float x) { return (x > -1e-18f && x < 1e-18f) ? 0.0f : x; }
+
+/* 1st-order DC blocker (~10 Hz at 44.1 kHz) for waveguides and feedback loops */
+typedef struct { float x1, y1; } dv_dcblock_t;
+static inline float dv_dcblock(dv_dcblock_t *d, float x)
+{
+    float y = x - d->x1 + 0.995f * d->y1;
+    d->x1 = x;
+    d->y1 = dv_ftz(y);
+    return y;
+}
+
 /* per-sample multiplier of an exponential decay with time constant ms */
-static inline float dv_decay_ms(float ms) { return dv_exp2(-1.442695f * 1000.0f / (ms * (float)DV_FS)); }
+static inline float dv_decay_ms(float ms)
+{
+    if (ms < 0.05f) ms = 0.05f;
+    return dv_exp2(-1.442695f * 1000.0f / (ms * (float)DV_FS));
+}
 
 /* the same for a time given as "settles to about -40 dB in ms", as the Drelvarom programs do */
 static inline float dv_settle_ms(float ms) { return dv_decay_ms(ms / 4.6f); }
@@ -114,6 +131,21 @@ static inline float dv_saw_blep(float p, float inc)
     return s;
 }
 
+/* band-limited pulse -1..1 with pulse width pw in (0.05..0.95) and DC offset removed */
+static inline float dv_pulse_blep(float p, float inc, float pw)
+{
+    float s = p < pw ? 1.0f : -1.0f;
+    if (inc > 0.0f) {
+        if (p < inc) { float t = p / inc; s += t + t - t * t - 1.0f; }
+        else if (p > 1.0f - inc) { float t = (p - 1.0f) / inc; s += t * t + t + t + 1.0f; }
+        float q = p - pw;
+        if (q < 0.0f) q += 1.0f;
+        if (q < inc) { float t = q / inc; s -= t + t - t * t - 1.0f; }
+        else if (q > 1.0f - inc) { float t = (q - 1.0f) / inc; s -= t * t + t + t + 1.0f; }
+    }
+    return s - (2.0f * pw - 1.0f);
+}
+
 /* the Drelvarom filter: a Chamberlin low-pass run twice per sample, resonance 0..127 */
 typedef struct { float low, band, f, q; } dv_svf2_t;
 static inline void dv_svf2_set(dv_svf2_t *s, float hz, float res)
@@ -121,12 +153,21 @@ static inline void dv_svf2_set(dv_svf2_t *s, float hz, float res)
     s->f = dv_clampf(3.14159265f * hz / (float)DV_FS, 0.0005f, 0.85f);
     s->q = 1.2f - dv_clampf(res, 0.0f, 127.0f) * (1.17f / 127.0f);
 }
-static inline float dv_svf2_lp(dv_svf2_t *s, float x)
+static inline float dv_svf2_step(dv_svf2_t *s, float x, float *hp_out, float *bp_out)
 {
+    float high = 0.0f;
     for (int i = 0; i < 2; i++) {
-        s->low = dv_clampf(s->low + s->f * s->band, -2.0f, 2.0f);
-        s->band = dv_clampf(s->band + s->f * (x - s->low - s->q * s->band), -2.0f, 2.0f);
+        s->low = dv_clampf(s->low + s->f * s->band, -2.5f, 2.5f);
+        high = x - s->low - s->q * s->band;
+        s->band = dv_clampf(s->band + s->f * high, -2.5f, 2.5f);
     }
+    s->low = dv_ftz(s->low);
+    s->band = dv_ftz(s->band);
+    if (hp_out) *hp_out = high;
+    if (bp_out) *bp_out = s->band;
     return s->low;
 }
+static inline float dv_svf2_lp(dv_svf2_t *s, float x) { return dv_svf2_step(s, x, 0, 0); }
+static inline float dv_svf2_hp(dv_svf2_t *s, float x) { float hp = 0.0f; dv_svf2_step(s, x, &hp, 0); return hp; }
+static inline float dv_svf2_bp(dv_svf2_t *s, float x) { float bp = 0.0f; dv_svf2_step(s, x, 0, &bp); return bp; }
 #endif

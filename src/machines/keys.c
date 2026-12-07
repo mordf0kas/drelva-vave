@@ -25,6 +25,7 @@ static const int8_t PROGRESSION[4] = {0, -4, -2, -7};
 static int16_t values[NPARAM];
 static uint8_t comp[NSTEP];
 static volatile uint8_t at, regen = 1, chord_at, lit;
+static int16_t seen_seed = -1, seen_hits = -1;
 static volatile int8_t root = 4;
 static uint16_t steps;
 static struct { float index, tine, decay, trem, level; } k;
@@ -47,11 +48,23 @@ static void update(void)
     k.trem = (float)values[TREMOLO] * 0.004f;
     float l = (float)values[LEVEL] * 0.01f;
     k.level = l * l;
+    if (seen_seed >= 0 && (values[SEED] != seen_seed || values[HITS] != seen_hits)) {
+        generate();
+        regen = 0;
+    }
+    seen_seed = values[SEED]; seen_hits = values[HITS];
 }
-static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); generate(); }
+static void init(void)
+{
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    seen_seed = values[SEED]; seen_hits = values[HITS];
+    generate();
+    regen = 0;
+    update();
+}
 static void reset(void) { at = 0; steps = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
-static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void key(int note) { if (note >= 0) root = (int8_t)((note + 5) % 12); }
 static void strike(int semis)                    /* the chord on semis over A (root 0 = A, as the comping) */
 {
     for (int i = 0; i < 4; i++)
@@ -84,9 +97,11 @@ static void render(float *out, unsigned n)
         float sum = 0.0f;
         for (int o = 0; o < 4; o++) {
             float inc = v.hz[o] * inv;
+            float tine_inc = inc * 14.0f;
+            if (tine_inc > 0.42f) tine_inc = 0.42f;
             v.mod[o] += inc; if (v.mod[o] >= 1.0f) v.mod[o] -= 1.0f;
             v.car[o] += inc; if (v.car[o] >= 1.0f) v.car[o] -= 1.0f;
-            v.tine_ph[o] += inc * 14.0f; if (v.tine_ph[o] >= 1.0f) v.tine_ph[o] -= 1.0f;
+            v.tine_ph[o] += tine_inc; if (v.tine_ph[o] >= 1.0f) v.tine_ph[o] -= 1.0f;
             sum += dv_sin(v.car[o] + dv_sin(v.mod[o]) * k.index * v.env)
                  + dv_sin(v.tine_ph[o]) * k.tine * v.tine_env * 0.3f;
         }

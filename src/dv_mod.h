@@ -13,8 +13,9 @@
 
 int16_t *dv_fx_mod_values(void);
 void dv_fx_mod_target_max(unsigned lfo, int max);
-void dv_fx_mod_target_label(unsigned lfo, const char *label);
 
+void dv_mod_refresh_bounds(void);                /* refresh TARGET max when track machines change */
+void dv_mod_force(void);                         /* apply modulation immediately (e.g. knob moved) */
 int dv_mod_target_name(int n, char *out);      /* TARGET n as the list shows it; 0: OFF */
 int dv_fx_lfo_of_page(unsigned page);          /* the LFO a Master page holds, or -1 */
 float dv_mod_lfo(unsigned i);                  /* -1..1, for the picture */

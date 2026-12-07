@@ -48,7 +48,7 @@ static struct {
     float sync, zap, vowel, decay, zdecay, depth, noise;
 } k;
 static struct {
-    float pm, ps, pitch, shift, amp, zenv, la, lb, ta, tb, hp;
+    float pm, ps, pitch, shift, amp, amp_target, zenv, z_target, la, lb, ta, tb, hp, atk;
     dv_rng_t rng;
     dv_svf_t f1, f2;
 } v;
@@ -97,7 +97,8 @@ static void init(void)
     transpose = 0;
     held = 0;
     v.rng.s = 0xA54FF53Au;
-    v.pm = v.ps = v.amp = v.zenv = v.la = v.lb = v.ta = v.tb = v.hp = 0.0f;
+    v.pm = v.ps = v.amp = v.amp_target = v.zenv = v.z_target = v.la = v.lb = v.ta = v.tb = v.hp = 0.0f;
+    v.atk = dv_settle_ms(1.5f);
     update();
 }
 
@@ -113,8 +114,8 @@ static void hit(float semi, float acc)
 {
     v.pitch = semi;
     float a = 1.0f - 0.8f * (1.0f - acc) * ((float)values[ACCENT] * 0.01f);   /* 0.2 .. 1 */
-    v.amp = a;
-    v.zenv = a;
+    v.amp_target = a;
+    v.z_target = a;
 }
 
 static void lanes(void)
@@ -145,7 +146,8 @@ static void play(int semi, int on)
 
 static void render(float *out, unsigned n)
 {
-    v.shift += ((float)dv_chord_shift() - v.shift) * 0.02f;
+    float sh_c = 1.0f - dv_exp2((float)n * (-0.0045f));
+    v.shift += ((float)dv_chord_shift() - v.shift) * sh_c;
     float hz = 98.0f * dv_exp2((v.pitch + v.shift) * (1.0f / 12.0f));  /* G2 */
     float inc = hz * (1.0f / (float)DV_FS);
     float open = 0.0f;
@@ -158,8 +160,11 @@ static void render(float *out, unsigned n)
             dv_svf_set(&v.f1, 260.0f * dv_exp2(vw * 1.7f) * open_f, 0.22f);
             dv_svf_set(&v.f2, 850.0f * dv_exp2(vw * 1.6f) * open_f, 0.28f);
         }
-        v.amp *= k.decay;
-        v.zenv *= k.zdecay;
+        v.amp += (v.amp_target - v.amp) * (1.0f - v.atk);
+        if (!held) v.amp_target *= k.decay;
+        else v.amp_target *= 0.99992f;
+        v.zenv += (v.z_target - v.zenv) * (1.0f - v.atk);
+        v.z_target *= k.zdecay;
         float ratio = 1.0f + k.sync + v.la * k.depth * 3.0f + v.zenv * k.zap;
         v.pm += inc;
         if (v.pm >= 1.0f) { v.pm -= 1.0f; v.ps = v.pm * ratio; }        /* hard sync: the slave restarts */
@@ -175,6 +180,10 @@ static void render(float *out, unsigned n)
         out[i] = dv_softclip(y);
         open = v.amp;
     }
+    v.amp = dv_ftz(v.amp);
+    v.amp_target = dv_ftz(v.amp_target);
+    v.zenv = dv_ftz(v.zenv);
+    v.z_target = dv_ftz(v.z_target);
     shown_open = open;
 }
 

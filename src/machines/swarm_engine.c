@@ -51,8 +51,8 @@ static const dv_param_t PARAMS[NPARAM] = {
     SIXTEEN("STEP", 0, 1, 0, 0),
 };
 static const int8_t LAYOUT[4][4] = {
-    {TUNE, SPREAD, CHORD, WAVE}, {DRIFT, CHANGE, PATH, GLIDE}, {PULSE, HITS, DECAY, SEED}, {TONE, RESO, MOVE, FOLD}};
-static const char *const PAGES[4] = {"SWARM", "MOVE", "PULSE", "TONE"};
+    {TONE, RESO, CHORD, PULSE}, {TUNE, SPREAD, WAVE, FOLD}, {DRIFT, CHANGE, PATH, GLIDE}, {HITS, DECAY, SEED, MOVE}};
+static const char *const PAGES[4] = {"SOUND", "SWARM", "MOVE", "PULSE"};
 
 /* the four voices of each chord, in pitch units (1536 an octave, 128 a semitone) */
 static const int16_t CHORD_OF[NCHORD][4] = {
@@ -91,7 +91,8 @@ static struct {
     int chord_step;                  /* where on PATH */
     dv_svf2_t tone;
 } v;
-static volatile float shown_env, shown_gain[4];
+static volatile float shown_env, shown_gain[4], shown_phase[4][4];
+static uint16_t bend_steps(uint32_t bar);
 
 /* the steps from HITS and SEED: hits spread evenly (Euclid), turned by the seed so they mostly land
  * off the beat, the first hit of the bar kept on a step the kick does not own */
@@ -118,6 +119,7 @@ static void update(void)
     k.cutoff_oct = (float)values[TONE] * 0.075f;                                   /* 80 Hz .. 14 kHz */
     k.res = (float)values[RESO] * 1.1f;
     k.move = (float)values[MOVE] * 0.025f;                                         /* up to 2.5 octaves */
+    mutated = bend_steps(dv_song_step() / NSTEP);
 }
 
 static float target_units(int voice, int osc)
@@ -167,6 +169,7 @@ static void key(int note)
         if (WHITE[i] == note) values[S_STEP + i] = (int16_t)!values[S_STEP + i];
     if (note == 1)
         for (int i = 0; i < NSTEP; i++) values[S_STEP + i] = 0;
+    mutated = bend_steps(dv_song_step() / NSTEP);
 }
 
 static uint32_t leds(void)
@@ -197,14 +200,14 @@ static uint16_t bend_steps(uint32_t bar)
 static void step(unsigned s16, float step_len)
 {
     (void)s16;
+    static const uint8_t every[5] = {0, 1, 2, 4, 8};
     v.sweep_inc = 1.0f / (128.0f * step_len);         /* one turn in eight bars */
     v.breath_inc = 1.0f / (4.0f * step_len);           /* a beat */
     playing_steps = 1;
     bar_steps = (uint8_t)(dv_song_step() % NSTEP);     /* the bar and the step: the song's (dv_song_step) */
     bars = dv_song_step() / NSTEP;
+    v.chord_step = values[CHANGE] ? (int)(bars / every[values[CHANGE]]) : 0;
     if (bar_steps == 0) {
-        static const uint8_t every[5] = {0, 1, 2, 4, 8};
-        if (bars && values[CHANGE] && bars % every[values[CHANGE]] == 0) v.chord_step++;
         /* the oscillators wander somewhere new each bar */
         for (int a = 0; a < 4; a++)
             for (int o = 1; o < 4; o++) v.wander_to[a][o] = dv_rng_bipolar(&walk_rng) * 48.0f * k.drift;
@@ -217,7 +220,7 @@ static void step(unsigned s16, float step_len)
 static void render(float *out, unsigned n)
 {
     int wave = values[WAVE];
-    uint32_t fold = (uint32_t)values[FOLD] * 655u;
+    float fold_amt = (float)values[FOLD] * 0.01f;
     float playing = dv_is_playing() ? 1.0f : 0.0f;
 
     /* once a call: pitches glide and wander, the voices breathe */
@@ -275,24 +278,40 @@ static void render(float *out, unsigned n)
             }
         } else if (wave == 1) {
             for (int a = 0; a < 4; a++) {
-                int acc = 0;
-                for (int o = 0; o < 4; o++) acc += (ph[a * 4 + o] += in[a * 4 + o]) < 0x80000000u ? 1 : -1;
-                voice[a] = (float)acc * 0.73f;
+                float acc = 0.0f;
+                for (int o = 0; o < 4; o++) {
+                    int j = a * 4 + o;
+                    uint32_t p = (ph[j] += in[j]);
+                    acc += dv_pulse_blep((float)p * (1.0f / 4294967296.0f), (float)in[j] * (1.0f / 4294967296.0f), 0.5f);
+                }
+                voice[a] = acc * 0.73f;
             }
         } else if (wave == 2) {
             for (int a = 0; a < 4; a++) {
-                int32_t acc = 0;
-                for (int o = 0; o < 4; o++)
-                    acc += (int32_t)((((ph[a * 4 + o] += in[a * 4 + o]) >> 16) ^ fold) & 0xFFFFu) - 32768;
-                voice[a] = (float)acc * (1.0f / 32768.0f);
+                float acc = 0.0f;
+                for (int o = 0; o < 4; o++) {
+                    int j = a * 4 + o;
+                    float pf = (float)(ph[j] += in[j]) * (1.0f / 4294967296.0f);
+                    acc += dv_sin(pf + (0.25f + fold_amt * 0.55f) * dv_sin(pf * 2.0f));
+                }
+                voice[a] = acc * 0.85f;
             }
         } else {
             for (int o = 0; o < 16; o++) ph[o] += in[o];
             for (int a = 0; a < 4; a++) {
-                int32_t acc = 0;
-                for (int o = 0; o < 4; o++)
-                    acc += (int32_t)((((phase[a][o] ^ phase[a][(o + 1) & 3]) >> 16) & 0xFFFFu)) - 32768;
-                voice[a] = (float)acc * (1.0f / 32768.0f);
+                float acc = 0.0f;
+                for (int o = 0; o < 4; o++) {
+                    float p0 = (float)phase[a][o] * (1.0f / 4294967296.0f);
+                    float p1 = (float)phase[a][(o + 1) & 3] * (1.0f / 4294967296.0f);
+                    acc += dv_sin(p0 + (0.2f + 0.45f * fold_amt) * dv_sin(p1));
+                }
+                voice[a] = acc * 0.85f;
+            }
+        }
+        if (fold_amt > 0.02f && wave < 2) {
+            for (int a = 0; a < 4; a++) {
+                float x = voice[a] * (1.0f + fold_amt * 1.1f);
+                voice[a] = dv_softclip(x - 0.28f * fold_amt * dv_sin(x * 0.6f));
             }
         }
         float sum = voice[0] * v.gain[0] + voice[1] * v.gain[1] + voice[2] * v.gain[2] + voice[3] * v.gain[3];
@@ -300,7 +319,10 @@ static void render(float *out, unsigned n)
         out[i] = dv_softclip(dv_svf2_lp(&v.tone, sum * 0.15f) * 1.6f * level);   /* headroom below the clip */
     }
     shown_env = v.env;
-    for (int a = 0; a < 4; a++) shown_gain[a] = v.gain[a];
+    for (int a = 0; a < 4; a++) {
+        shown_gain[a] = v.gain[a];
+        for (int o = 0; o < 4; o++) shown_phase[a][o] = (float)phase[a][o] * (1.0f / 4294967296.0f);
+    }
 }
 
 /* the picture: the swarm itself. Each of the four voices is a flock of oscillators circling the middle
@@ -316,7 +338,7 @@ static void visual(uint16_t *fb, int x, int y, int w, int h, unsigned s16)
         float g = dv_clampf(shown_gain[a], 0.0f, 1.0f), tilt = (float)a * 0.125f + t * 0.004f;
         float rx = 34.0f + (float)a * 15.0f + pulse * 12.0f, ry = rx * (0.36f + 0.1f * (float)a);
         for (int o = 0; o < 4; o++) {
-            float ph = (float)phase[a][o] * (1.0f / 4294967296.0f);
+            float ph = shown_phase[a][o];
             for (int tr = 0; tr < 4; tr++) {                /* each oscillator with a short trail */
                 float q = ph - (float)tr * 0.02f;
                 float ex = rx * dv_sin(q), ey = ry * dv_sin(q + 0.25f);

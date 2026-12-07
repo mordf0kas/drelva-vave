@@ -167,8 +167,8 @@ void dv_remote_in(const uint8_t *p, unsigned n)
         return;
     }
     if (cmd == RM_WATCH && na >= 1u) {
+        if (a[0] && rm_watch_left <= 0.0f) rm_last_n = 0;   /* a new watcher gets the state at once (keepalives do not) */
         rm_watch_left = a[0] ? 3.0f : 0.0f;
-        rm_last_n = 0;                           /* a new watcher gets the state at once */
         rm_begin(RM_WATCH); rm_byte(a[0] ? 1u : 0u); rm_end();
         return;
     }
@@ -179,21 +179,29 @@ void dv_remote_in(const uint8_t *p, unsigned n)
             const dv_param_t *d = &m->params[a[1]];
             int16_t *value = dv_mod_value(m, a[1], &m->values[a[1]]);   /* an LFO's target: its own value */
             *value = (int16_t)clampi(rm_get(a, 2), d->min, d->max);
+            if (m == &DV_MASTER) audio_lock();
             m->update();
+            if (m == &DV_MASTER) audio_unlock();
+            if (value != &m->values[a[1]]) dv_mod_force();
             ok = 1;
         }
     } else if (cmd == RM_MIX && na >= 4u && a[0] < DV_LIVE && a[1] < NMIX) {
-        tracks[a[0]].mix[a[1]] = (int16_t)clampi(rm_get(a, 2), MIX_PARAMS[a[1]].min, MIX_PARAMS[a[1]].max);
+        int16_t *value = dv_mod_value(0, 0, &tracks[a[0]].mix[a[1]]);
+        *value = (int16_t)clampi(rm_get(a, 2), MIX_PARAMS[a[1]].min, MIX_PARAMS[a[1]].max);
+        if (value != &tracks[a[0]].mix[a[1]]) dv_mod_force();
         ok = 1;
     } else if (cmd == RM_LOAD && na >= 2u && a[0] < DV_LIVE && a[1] <= NMACHINE) {   /* track, machine (0: empty) */
         track_t *t = &tracks[a[0]];
         const dv_machine_t *wanted = a[1] ? MACHINES[a[1] - 1u] : 0;
         if (machine_free(a[1], t)) {                                    /* never takes one from another track */
             if (wanted != t->machine) {
+                audio_lock();
                 if (a[0] == selected) live_release();
                 t->machine = wanted;
                 t->page = 0;
                 if (wanted && wanted->reset) wanted->reset();
+                dv_mod_refresh_bounds();
+                audio_unlock();
             }
             ok = 1;
         }
@@ -206,7 +214,7 @@ void dv_remote_in(const uint8_t *p, unsigned n)
         tracks[a[0]].mute = (uint8_t)(a[1] != 0);
         ok = 1;
     } else if (cmd == RM_PLAY && na >= 1u) {
-        if ((a[0] != 0) != (dv_is_playing() != 0)) dv_clock_toggle();
+        if ((a[0] != 0) != (dv_is_playing() != 0)) { audio_lock(); dv_clock_toggle(); audio_unlock(); }
         ok = 1;
     } else if (cmd == RM_TEMPO && na >= 2u) {
         ok = !dv_clock_is_external();
@@ -273,6 +281,7 @@ void dv_remote_tick(float dt)
     }
 }
 
+#ifndef DRELVA_APP
 /* ------------------------------------------------------------------ mirror --- */
 /* The app's mirror (DRELVAAPP runs this core silently beside the device to draw the device's screens):
    dv_remote_mirror() takes a STATE body as the device sends it (the bytes after the command) and makes
@@ -292,6 +301,10 @@ int dv_remote_mirror(const uint8_t *body, unsigned n)
     }
     const uint8_t *p = mirror_buf;
     if (got < size || size < 14u || p[8] != 'D' || p[9] != 'V' || p[10] != PRESET_VERSION) return 0;
+    if (p[6] < dv_os_count() && p[6] != os) {            /* switch OS if the device runs BREAKS / VAVE */
+        dv_set_os(p[6]);
+        switch_on();
+    }
     if ((p[0] != 0) != (dv_is_playing() != 0)) dv_clock_toggle();
     selected = p[1] <= SYSTEM ? p[1] : 0;
     mixer_open = p[4];
@@ -300,6 +313,7 @@ int dv_remote_mirror(const uint8_t *body, unsigned n)
     int v = get16(p + 8u, 4u);
     if (v >= 60 && v <= 200) bpm = (int16_t)v;
     for (unsigned t = 0; t <= DV_TRACKS && q + 3u + 2u * NMIX <= size; t++) {
+        if (t == DV_TRACKS) dv_mod_refresh_bounds();
         unsigned id = p[q++], count = p[q++];
         if (t < DV_TRACKS) {
             const dv_machine_t *want = 0;
@@ -314,25 +328,38 @@ int dv_remote_mirror(const uint8_t *body, unsigned n)
         }
         const dv_machine_t *m = tracks[t].machine;
         tracks[t].mute = p[q++] & 1u;
-        for (unsigned i = 0; i < NMIX; i++, q += 2u) tracks[t].mix[i] = (int16_t)get16(p, q);
+        for (unsigned i = 0; i < NMIX; i++, q += 2u) {
+            int mv = get16(p, q);
+            int16_t *slot = dv_mod_value(0, 0, &tracks[t].mix[i]);
+            *slot = (int16_t)clampi(mv, MIX_PARAMS[i].min, MIX_PARAMS[i].max);
+        }
         if (q + 2u * count > size) return 0;
         int changed = 0;
         for (unsigned i = 0; m && i < count && i < m->nparams; i++) {
-            int16_t *value = dv_mod_value(m, (int)i, &m->values[i]), want = (int16_t)get16(p, q + 2u * i);
-            if (*value != want) { *value = want; changed = 1; }
+            int16_t *value = dv_mod_value(m, (int)i, &m->values[i]);
+            int want = clampi(get16(p, q + 2u * i), m->params[i].min, m->params[i].max);
+            if (*value != (int16_t)want) { *value = (int16_t)want; changed = 1; }
         }
         if (changed) m->update();
         q += 2u * count;
     }
-    if (p[1] <= SYSTEM) tracks[p[1]].page = p[2];
+    if (p[1] <= SYSTEM) {
+        int pc = (int)page_count(&tracks[p[1]]);
+        tracks[p[1]].page = pc > 0 ? (uint8_t)clampi(p[2], 0, pc - 1) : 0;
+    }
     if (q + 2u + DV_LIVE * (1u + 2u * LANE) <= size && p[q] == 'K' && p[q + 1u] == LANE) {
         q += 2u;
         for (unsigned t = 0; t < DV_LIVE; t++) {
             tracks[t].keys = p[q++] & 1u;
-            for (unsigned i = 0; i < LANE; i++) tracks[t].lane[i] = (int8_t)p[q++];
-            for (unsigned i = 0; i < LANE; i++) tracks[t].lane_gate[i] = p[q++];
+            for (unsigned i = 0; i < LANE; i++, q++) {
+                int ln = (int8_t)p[q];
+                tracks[t].lane[i] = (int8_t)(ln < -KEY_G || ln > 26 - KEY_G ? NO_NOTE : ln);
+            }
+            for (unsigned i = 0; i < LANE; i++, q++)
+                tracks[t].lane_gate[i] = (uint8_t)(p[q] < 1u ? 1u : p[q] > LANE ? LANE : p[q]);
         }
     }
+    dv_mod_refresh_bounds();
     return 1;
 }
 
@@ -342,3 +369,4 @@ void dv_remote_mirror_step(unsigned s)
     unsigned d = (s - step16) & 15u;
     if (d >= 2u && d <= 14u) step16 = (uint8_t)s;        /* one either way is only the link's lag */
 }
+#endif

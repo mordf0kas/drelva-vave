@@ -13,6 +13,7 @@
 #endif
 
 static volatile uint32_t drelva_master_q12 = 2048u;   /* the MASTER pot, main loop */
+static uint32_t prev_master_q12 = 2048u;
 static volatile uint32_t drelva_cpu_q8, drelva_halves, drelva_late, drelva_max_us;
 static uint32_t drelva_cpu_rem;
 static volatile uint32_t t5_nested_ticks;              /* TIMER5 time nested in this ISR (drelva_main.c) */
@@ -40,9 +41,10 @@ static inline int32_t q15(float x)
  * more tracks, more while a knob turns) leaked into every stamp and the follower drifted with the CPU.
  * An overrun long enough to swallow a whole half (the pending flag merges two halves into one ISR) is
  * passed to the core as lost time (dv_clock_skip), so the step grid stays on the master's. */
-#define TPS_Q8 ((uint32_t)(((uint64_t)FM1_TICKS_PER_US * 1000000u * 256u) / FS))   /* timer ticks per sample, Q8 */
-#define HALF_TICKS ((HALF_FRAMES * TPS_Q8) >> 8)
-#define BLOCK_TICKS ((DV_BLOCK * TPS_Q8) >> 8)
+#define DAC_TICKS 544u                           /* TIMER4 ticks per I2S frame (24 MHz / 44,117.6 Hz) */
+#define TPS_Q8 (DAC_TICKS * 256u)                /* timer ticks per sample, Q8 */
+#define HALF_TICKS (HALF_FRAMES * DAC_TICKS)
+#define BLOCK_TICKS (DV_BLOCK * DAC_TICKS)
 static uint32_t drelva_edge, drelva_lost;
 static uint8_t drelva_edge_ok;
 static uint32_t drelva_half_edge(uint32_t t0)   /* the estimated edge of this half; lost halves to dv_clock_skip */
@@ -55,13 +57,13 @@ static uint32_t drelva_half_edge(uint32_t t0)   /* the estimated edge of this ha
     }
     uint32_t predicted = drelva_edge + HALF_TICKS;
     int32_t late = (int32_t)(t0 - predicted);
-    if (late < 0) {
-        drelva_edge = t0;                        /* earlier than thought: the codec runs a little fast */
-    } else if (late >= (int32_t)HALF_TICKS) {
-        lost = (uint32_t)late / HALF_TICKS;      /* whole halves went by unrendered */
+    if (late < -(int32_t)(HALF_TICKS / 2u)) {
+        drelva_edge = t0;                        /* clock jumped backwards or reset */
+    } else if (late >= (int32_t)(HALF_TICKS * 3u / 4u)) {
+        lost = (uint32_t)(late + (int32_t)(HALF_TICKS / 2u)) / HALF_TICKS;   /* whole halves went by unrendered */
         drelva_edge = predicted + lost * HALF_TICKS;
-    } else if (late < (int32_t)(HALF_TICKS / 8u)) {
-        drelva_edge = predicted + (uint32_t)late / 32u;   /* follow the codec's crystal slowly */
+    } else if (late > -(int32_t)(HALF_TICKS / 8u) && late < (int32_t)(HALF_TICKS / 8u)) {
+        drelva_edge = (uint32_t)((int32_t)predicted + late / 32);   /* follow the codec's crystal smoothly */
     } else {
         drelva_edge = predicted;                 /* only delayed (the last half overran, or TIMER5) */
     }
@@ -75,6 +77,7 @@ static uint32_t drelva_clock_ms;
 static void drelva_midi_in(uint32_t ref)       /* ref: the timer time of the block's first sample */
 {
     while (mi_r != mi_w) {
+        RING_PUBLISH();
         uint32_t at = mi_r % MQ, pkt = midi_in_q[at], st = (pkt >> 8) & 0xFFu;
         uint8_t src = midi_in_source[at];
         int32_t early = (int32_t)(midi_in_time[at] - ref);
@@ -83,20 +86,28 @@ static void drelva_midi_in(uint32_t ref)       /* ref: the timer time of the blo
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {
             if (drelva_clock_src && src != drelva_clock_src && fm1_ms - drelva_clock_ms < 500u)
                 continue;                        /* another master: ignored while this one runs */
-            if (st == 0xF8u) { drelva_clock_src = src; drelva_clock_ms = fm1_ms; }
+            if (st == 0xF8u || (st == 0xFAu && (!drelva_clock_src || fm1_ms - drelva_clock_ms >= 500u))) {
+                drelva_clock_src = src;
+                drelva_clock_ms = fm1_ms;
+            }
             /* how long ago it was sent (Bluetooth: from the packet's timestamps; USB, TRS: on arrival) */
-            uint32_t ago = early >= 0 ? 0u : (uint32_t)(-early) * 256u / TPS_Q8;
-            dv_midi_realtime_late((uint8_t)st, ago < (uint32_t)FS / 4u ? ago : 0u);
+            uint32_t ago = early >= 0 ? 0u : (uint32_t)(-early) / DAC_TICKS;
+            if (ago >= (uint32_t)FS / 4u) continue;   /* stale >250 ms tick: discard instead of stamping 0 */
+            dv_midi_realtime_late((uint8_t)st, ago);
         }
     }
-    midi_in_overflow = 0;
 }
 
 static void drelva_block(int32_t *out, uint32_t ref)   /* DV_BLOCK frames, interleaved stereo */
 {
     uint32_t i, b;
+    uint8_t sync[4];
     drelva_midi_in(ref);
     dv_render(dv_stems, dv_left, dv_right);
+    {
+        unsigned ns = dv_clock_out(sync, 4u);
+        for (i = 0; i < ns; i++) midi_sync_emit(sync[i]);
+    }
     for (i = 0; i < DV_BLOCK; i++) {
         dv_mix_q15[2u * i] = q15(dv_left[i]);
         dv_mix_q15[2u * i + 1u] = q15(dv_right[i]);
@@ -112,8 +123,14 @@ static void drelva_block(int32_t *out, uint32_t ref)   /* DV_BLOCK frames, inter
         fm1_irq_on();
     }
 #endif
-    for (i = 0; i < 2u * DV_BLOCK; i++)
-        out[i] = ((dv_mix_q15[i] * (int32_t)drelva_master_q12) >> 12) * (1 << OUT_SHIFT);
+    uint32_t g0 = prev_master_q12, g1 = drelva_master_q12;
+    int32_t dg = (int32_t)g1 - (int32_t)g0;
+    for (i = 0; i < DV_BLOCK; i++) {
+        int32_t g = (int32_t)g0 + (dg * (int32_t)i) / (int32_t)DV_BLOCK;
+        out[2u * i] = ((dv_mix_q15[2u * i] * g) >> 12) * (1 << OUT_SHIFT);
+        out[2u * i + 1u] = ((dv_mix_q15[2u * i + 1u] * g) >> 12) * (1 << OUT_SHIFT);
+    }
+    prev_master_q12 = g1;
 }
 
 void fm1_alnk0_irq(void)                         /* via isr_alnk0 (hal/fm1_isr.S) */

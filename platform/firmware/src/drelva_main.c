@@ -161,7 +161,9 @@ static void drelva_ble(void)
         mb_saved.magic = MEL_BLE_MAGIC;
         if (st_save(DRELVA_BLE_OBJ, &mb_saved, sizeof mb_saved) == 0) mb_committed = rev;
     }
-    const char *status = !want ? 0 : !res_ok ? "NO RADIO DATA" : !mb.on && !quiet ? "STOP TO START" : mel_ble_status();
+    const char *status = !want ? 0 : !res_ok ? "NO RADIO DATA"
+        : !mb.on && !quiet ? (dv_is_playing() ? "STOP TO START" : "USB AUDIO ON")
+        : mel_ble_status();
     dv_set_bluetooth(status, mb.ready);
 }
 #endif
@@ -243,8 +245,8 @@ static void drelva_remote(void)
     if (!n) return;
 #if MELODEE_BLE
     if (via_ble) {
-        uint32_t c = p[4];                       /* an "ok" to PARAM MIX SELECT MUTE PLAY TEMPO ACTION: not sent */
-        if (n == 7u && (c == 16u || c == 17u || (c >= 19u && c <= 22u) || c == 24u)) { dv_remote_sent(); return; }
+        uint32_t c = p[4];                       /* an "ok" to PARAM MIX SELECT MUTE PLAY TEMPO: not sent */
+        if (n == 7u && (c == 16u || c == 17u || (c >= 19u && c <= 22u))) { dv_remote_sent(); return; }
         if (mel_ble_sx_send(p, n, &ble_at)) { ble_at = 0; dv_remote_sent(); }
         return;
     }
@@ -307,8 +309,9 @@ static void drelva_screen(void)
                 first = 0xFFu;
             }
         }
-        drelva_input();
+        dv_mod_tick();                           /* LFOs keep ticking between bands; UI input waits for frame end */
     }
+    drelva_input();
 }
 
 static void drelva_input(void)
@@ -320,8 +323,9 @@ static void drelva_input(void)
     if (fm1_in.notes != notes_seen) { notes_seen = fm1_in.notes; dv_keys(notes_seen); }
     for (e = 0; e < FM1_NENC; e++) {
         int32_t steps = fm1_enc_take(e);
-        for (; steps > 0; steps--) dv_encoder(e, 1);
-        for (; steps < 0; steps++) dv_encoder(e, -1);
+        if (steps > 12) steps = 12;
+        if (steps < -12) steps = -12;
+        if (steps) dv_encoder(e, (int)steps);
     }
 }
 
@@ -384,6 +388,18 @@ static void drelva_choose_os(void)
     drelva_os_screen(at, -1);                    /* chosen: STARTING */
 }
 
+static uint32_t drelva_lock_ie, drelva_lock_depth;
+static void drelva_lock(void)
+{
+    uint32_t ie = fm1_icfg();
+    fm1_irq_off();
+    if (!drelva_lock_depth++) drelva_lock_ie = ie;
+}
+static void drelva_unlock(void)
+{
+    if (drelva_lock_depth && --drelva_lock_depth == 0u) fm1_icfg_set(drelva_lock_ie);
+}
+
 static void fm1_main(void)
 {
     int32_t knob = 512 * 16;
@@ -411,6 +427,7 @@ static void fm1_main(void)
     drelva_ble_load();
     mel_ble_boot();                              /* IRQs still off; the radio starts later, from SYSTEM */
 #endif
+    dv_set_lock(drelva_lock, drelva_unlock);
     dv_init();                                   /* reads presets and settings through dv_store_read */
     dv_set_ticker(drelva_ticks, FM1_TICKS_PER_US * 1000000u);   /* SYSTEM shows each track's share */
     audio_init();

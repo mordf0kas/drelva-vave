@@ -87,9 +87,9 @@ for (let t = 0; t < 2; t++) {
 }
 homeKey(ex, TRACK_KEY[1]);                                     // track 2 (Bleeps)
 // one turn of the MACHINE menu from Bleeps walks: Elastico, Liga, Mini Atlantis, Perc Box, Phrase Box,
-// Prisma, Pulsar, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) Umbra
-const order = ["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "PULSAR", "STAB BOX", "UMBRA"];
-const synths = new Set(["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PRISMA", "PULSAR", "STAB BOX", "UMBRA"]);
+// Prisma, Pulsar, (Sismo Box is on track 1) Stab Box, (Swarm Engine and Textura are on tracks 4 and 3) TFAM, Umbra
+const order = ["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PERC BOX", "PHRASE BOX", "PRISMA", "PULSAR", "STAB BOX", "TFAM", "UMBRA"];
+const synths = new Set(["BLEEPS", "ELASTICO", "LIGA", "MINI ATLANTIS", "PRISMA", "PULSAR", "STAB BOX", "TFAM", "UMBRA"]);
 function note(key, seconds) {
   ex.web_keys(1 << key);
   const x = render(seconds);
@@ -104,12 +104,12 @@ for (let i = 0; i < order.length; i++) {
   render(0.3);
   press(BTN.EDIT);                                             // KEYS
   render(0.6);                                                 // whatever the sequencer left rings out
-  // the plucked voices are measured early; Bleeps, Elastico, Prisma and Umbra once their pitch has settled
-  const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" || name === "UMBRA" ? [0.12, 0.42] : [0.02, 0.2];
+  // the plucked voices are measured early; Bleeps, Elastico, Prisma, TFAM and Umbra once their pitch has settled
+  const [from, to] = name === "BLEEPS" || name === "ELASTICO" || name === "PRISMA" || name === "TFAM" || name === "UMBRA" ? [0.12, 0.42] : [0.02, 0.2];
   const g = note(KEY_G, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
   const a = note(KEY_G + 2, 0.5).subarray(Math.round(from * FS), Math.round(to * FS));
   // Stab Box a chord: its root alone in 70 .. 130 Hz; Umbra its G2 drone; Liga its lowest mode (G3), the others inharmonic
-  const measure = name === "STAB BOX" || name === "UMBRA" || name === "PULSAR" ? (x) => peak(x, 70, 130) : name === "LIGA" ? (x) => peak(x, 150, 260) : pitch;
+  const measure = name === "STAB BOX" || name === "TFAM" || name === "UMBRA" || name === "PULSAR" ? (x) => peak(x, 70, 130) : name === "LIGA" ? (x) => peak(x, 150, 260) : pitch;
   const fg = measure(g), fa = measure(a), step = semis(fa) - semis(fg);
   check(fg > 0 && pc(semis(fg)) === 7 && Math.abs(step - 2) < 0.35,
         `${name}: G key ${fg.toFixed(1)} Hz (midi ${semis(fg).toFixed(2)}), A key ${step.toFixed(2)} semitones up`);
@@ -117,9 +117,9 @@ for (let i = 0; i < order.length; i++) {
 }
 
 // recording, on Elastico
-// back from Umbra: Stab Box, Pulsar, Prisma, Phrase Box, Perc Box, Mini Atlantis, Liga, Elastico
+// back from Umbra: TFAM, Stab Box, Pulsar, Prisma, Phrase Box, Perc Box, Mini Atlantis, Liga, Elastico
 press(BTN.REC);
-for (let i = 0; i < 8; i++) ex.web_encoder(ENC_SELECT, -1);
+for (let i = 0; i < 9; i++) ex.web_encoder(ENC_SELECT, -1);
 press(BTN.REC);
 press(BTN.EDIT);
 render(0.5);

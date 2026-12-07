@@ -22,6 +22,7 @@ static const char *const PAGES[3] = {"HOOVER", "RIFF", "LEVEL"};
 static int16_t values[NPARAM];
 static int8_t riff[NSTEP];
 static volatile uint8_t at, regen = 1, lit;
+static int16_t seen_seed = -1, seen_hits = -1;
 static volatile int8_t root = 4;
 static struct { float detune, cutoff, drive, decay, level; } k;
 static struct { float ph[4], hz, bend, env, peak, att, pw; dv_svf2_t f; } v;
@@ -44,11 +45,23 @@ static void update(void)
     k.decay = dv_decay_ms(80.0f * dv_exp2((float)values[DECAY] * 0.045f));
     float l = (float)values[LEVEL] * 0.01f;
     k.level = l * l;
+    if (seen_seed >= 0 && (values[SEED] != seen_seed || values[HITS] != seen_hits)) {
+        generate();
+        regen = 0;
+    }
+    seen_seed = values[SEED]; seen_hits = values[HITS];
 }
-static void init(void) { for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def; update(); generate(); }
+static void init(void)
+{
+    for (int i = 0; i < NPARAM; i++) values[i] = PARAMS[i].def;
+    seen_seed = values[SEED]; seen_hits = values[HITS];
+    generate();
+    regen = 0;
+    update();
+}
 static void reset(void) { at = 0; }
 static void action(void) { values[SEED] = (int16_t)((values[SEED] + 1) & 127); regen = 1; }
-static void key(int note) { if (note >= 0) root = (int8_t)(note % 12); }
+static void key(int note) { if (note >= 0) root = (int8_t)((note + 5) % 12); }
 static void stab(int semis)                      /* semis over E (root 4 = E3, as the riff) */
 {
     v.hz = 164.8f * dv_exp2((float)(semis - 4 + 12 * values[OCTAVE]) * (1.0f / 12.0f));
@@ -84,11 +97,12 @@ static void render(float *out, unsigned n)
         if (v.att > 0.0f) { v.env += (v.peak - v.env) / v.att; v.att -= 1.0f; } else v.env *= k.decay;
         hz += hz_step;
         v.pw += 0.3f * inv; if (v.pw >= 1.0f) v.pw -= 1.0f;
+        float pw_off = 0.35f + 0.25f * dv_sin(v.pw);
         float sum = 0.0f;
         for (int o = 0; o < 4; o++) {
             float inc = hz * (1.0f + spread[o] * k.detune) * inv;
             v.ph[o] += inc; if (v.ph[o] >= 1.0f) v.ph[o] -= 1.0f;
-            float p2 = v.ph[o] + 0.35f + 0.25f * dv_sin(v.pw); if (p2 >= 1.0f) p2 -= 1.0f;
+            float p2 = v.ph[o] + pw_off; if (p2 >= 1.0f) p2 -= 1.0f;
             sum += dv_saw_blep(v.ph[o], inc) - dv_saw_blep(p2, inc) * 0.7f;
         }
         float x = dv_svf2_lp(&v.f, sum * 0.2f);

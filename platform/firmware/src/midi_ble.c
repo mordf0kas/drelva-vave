@@ -19,7 +19,9 @@ static struct {
     uint8_t on, started, cal, scanning, attempt, was_ready, connected, was_pairing, closing, forgetting;
     uint8_t boot, relink, relink_scan;          /* radio start owed from power-on; looking for the last device */
     uint8_t idx[BLE_SCAN_N], count;
-    uint32_t epoch_ms, deadline, aged, generation, relink_t;
+    uint32_t epoch_ms, deadline, aged, generation, relink_t, ts_anchor_local;
+    uint16_t ts_anchor_peer;
+    uint8_t ts_init;
     char shown[24];                             /* "VISIBLE 1A2B": Melodee 1A2B on the computer */
     struct ble_rf_trims trims;
     struct ble_scan_tab found;
@@ -89,10 +91,37 @@ BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last)
         status == 0xF2u || status == 0xF8u || status == 0xFAu || status == 0xFBu || status == 0xFCu)) return;
     if (mb.rw - mb.rr >= MBQ) { mb.overflow = 1; return; }
     mb.epoch_ms = fm1_ms;
-    uint32_t at = mb.rw % MBQ, back = (last - ts) & 0x1FFFu;
+    uint32_t at = mb.rw % MBQ, now_t = MIDI_TIME_NOW(), stamp = now_t;
+    (void)last;
+    if (!mb.ts_init) {
+        mb.ts_init = 1;
+        mb.ts_anchor_peer = ts;
+        mb.ts_anchor_local = now_t;
+    } else {
+        int32_t d_peer = (int32_t)(((ts - mb.ts_anchor_peer + 2048u) & 0x1FFFu) - 2048u);
+        if (d_peer < -500 || d_peer > 3000) {
+            mb.ts_anchor_peer = ts;
+            mb.ts_anchor_local = now_t;
+        } else {
+            uint32_t est = mb.ts_anchor_local + (uint32_t)(d_peer * (int32_t)MIDI_TICKS_PER_MS);
+            int32_t delay = (int32_t)(now_t - est);
+            if (delay < 0 || delay > (int32_t)(200u * MIDI_TICKS_PER_MS)) {
+                mb.ts_anchor_peer = ts;
+                mb.ts_anchor_local = now_t;
+                stamp = now_t;
+            } else {
+                if (delay > (int32_t)MIDI_TICKS_PER_MS)
+                    mb.ts_anchor_local += (uint32_t)delay / 256u;
+                stamp = est;
+                if (d_peer > 1000) {
+                    mb.ts_anchor_peer = ts;
+                    mb.ts_anchor_local = stamp;
+                }
+            }
+        }
+    }
     mb.rx[at] = pkt;
-    /* Preserve relative timing within the packet without trusting the peer's epoch. */
-    mb.time[at] = MIDI_TIME_NOW() - (back < 1000u ? back : 0u) * MIDI_TICKS_PER_MS;
+    mb.time[at] = stamp;
     RING_PUBLISH(); mb.rw++;
 }
 BLE_API void ble_app_state(void)
@@ -106,7 +135,7 @@ BLE_API void ble_app_state(void)
     }
     mb.connected = connected;
     mb.ready = ready;
-    if (!ready) { mb.tr = mb.tw; mb.rt_r = mb.rt_w; }
+    if (!ready) { mb.tr = mb.tw; mb.rt_r = mb.rt_w; mb.ts_init = 0; }
 }
 BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
 {
